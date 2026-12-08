@@ -109,9 +109,8 @@ export class SkyRenderer {
     this.width = width;
     this.height = height;
     this.dpr = dpr;
-    this.gl.setPixelRatio(dpr);
     // The stylesheet sizes the canvas. Only the drawing buffer follows.
-    this.gl.setSize(width, height, false);
+    this.gl.setDrawingBufferSize(width, height, dpr);
     this.hooks.resize(width, height);
     this.invalidate();
   };

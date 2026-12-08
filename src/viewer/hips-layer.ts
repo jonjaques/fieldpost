@@ -204,21 +204,22 @@ export class HipsLayer {
   /**
    * Upload the tiles that have arrived, as far as this frame's budget goes,
    * and give each its mesh. Only tiles this frame still wants are uploaded.
-   * Returns true while a wanted tile is still waiting, so that another frame
-   * follows.
+   *
+   * Returns true when another frame is needed: a wanted tile is still
+   * waiting, or one was just uploaded. This frame counted that tile as
+   * missing, and if it is too fine to show here, no fade brings the frame
+   * that counts it again.
    */
   private uploadArrivals(info: FrameInfo): boolean {
-    let waiting = false;
+    let uploaded = false;
     for (const record of this.arrivals) {
       if (record.lastUsed !== info.frame) continue;
-      if (!info.upload(record.texture!)) {
-        waiting = true;
-        break;
-      }
+      if (!info.upload(record.texture!)) return true;
       this.arrivals.delete(record);
       this.addMesh(record, info.now);
+      uploaded = true;
     }
-    return waiting;
+    return uploaded;
   }
 
   private record(tile: HealpixTile): Tile {

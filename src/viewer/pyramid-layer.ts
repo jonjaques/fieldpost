@@ -319,21 +319,23 @@ export class PyramidLayer {
    * Upload the tiles that have arrived, as far as this frame's budget goes,
    * and give each its mesh. Only tiles this frame still wants are uploaded:
    * during a fast zoom many arrive after the view has moved on, and they wait
-   * here until the view returns or they are evicted. Returns true while a
-   * wanted tile is still waiting, so that another frame follows.
+   * here until the view returns or they are evicted.
+   *
+   * Returns true when another frame is needed: a wanted tile is still
+   * waiting, or one was just uploaded. This frame counted that tile as
+   * missing, and if finer tiles hide it, no fade brings the frame that
+   * counts it again.
    */
   private uploadArrivals(info: FrameInfo): boolean {
-    let waiting = false;
+    let uploaded = false;
     for (const tile of this.arrivals) {
       if (tile.lastUsed !== info.frame) continue;
-      if (!info.upload(tile.texture!)) {
-        waiting = true;
-        break;
-      }
+      if (!info.upload(tile.texture!)) return true;
       this.arrivals.delete(tile);
       this.addMesh(tile, info.now);
+      uploaded = true;
     }
-    return waiting;
+    return uploaded;
   }
 
   private tileUrl(level: number, col: number, row: number): string {
