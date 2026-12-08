@@ -21,6 +21,21 @@ interface Flight {
 const ZOOM_EASE_MS = 90;
 const INERTIA_DECAY_MS = 320;
 
+/** True when an arrow key pressed on `target` scrolls it, or something it sits in, natively. */
+function scrollsWithKey(target: EventTarget | null, key: string): boolean {
+  const vertical = key === 'ArrowUp' || key === 'ArrowDown';
+  if (!vertical && key !== 'ArrowLeft' && key !== 'ArrowRight') return false;
+  for (let node = target instanceof Element ? target : null; node; node = node.parentElement) {
+    // More than a pixel of room: fractional layout can leave a stray pixel of overflow.
+    const room = vertical ? node.scrollHeight - node.clientHeight : node.scrollWidth - node.clientWidth;
+    if (room <= 1) continue;
+    const style = getComputedStyle(node);
+    const overflow = vertical ? style.overflowY : style.overflowX;
+    if (overflow === 'auto' || overflow === 'scroll') return true;
+  }
+  return false;
+}
+
 /**
  * Pointer, wheel, touch and keyboard input for a SkyView, plus the animations
  * that follow from them: eased zoom, drag inertia and fly-to.
@@ -264,9 +279,14 @@ export class SkyControls {
   };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    // A focused widget that has already used the key keeps it. The backdrop
+    // picker, for one, moves between its options with the arrows.
+    if (event.defaultPrevented) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // So does a list that scrolls. Taking its arrows would leave it out of reach of the keyboard.
+    if (scrollsWithKey(event.target, event.key)) return;
     const { view } = this;
     const step = Math.min(view.width, view.height) * 0.18;
     const cx = view.width / 2;

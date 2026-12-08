@@ -28,8 +28,9 @@ fetch_one() {
   local key="$1" id="$2" rendition="$3" expected="$4"
   local dir="$DEST/$key" out="$DEST/$key/$rendition"
   mkdir -p "$dir"
+  # wc, not stat, for the size: stat's flags differ between BSD and GNU.
   local have=0
-  [ -f "$out" ] && have=$(stat -f %z "$out")
+  [ -f "$out" ] && have=$(wc -c < "$out" | tr -d '[:space:]')
   if [ "$have" = "$expected" ]; then
     echo "[$key] already complete ($expected bytes)"
     return 0
@@ -40,7 +41,7 @@ fetch_one() {
     --user-agent "roman-viewer-mirror/0.1" \
     --output "$out" \
     "$BASE/$id.jpg/jcr:content/renditions/$rendition"
-  have=$(stat -f %z "$out")
+  have=$(wc -c < "$out" | tr -d '[:space:]')
   if [ "$have" != "$expected" ]; then
     echo "[$key] SIZE MISMATCH: got $have, expected $expected" >&2
     return 1

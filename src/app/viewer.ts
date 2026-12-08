@@ -54,12 +54,9 @@ export class Viewer {
   resize(width: number, height: number): void {
     this.engine.resize(width, height);
     // The home view depends on the viewport's shape, which is only known now.
-    // Refit it on every resize until the visitor moves.
-    if (this.atHome && !this.controls.busy) {
-      this.engine.view.set(this.homeView());
-      // The address stays bare: the opening view needs no parameters.
-      this.writtenUrl = formatUrl(this.engine.view.state, this.engine.survey.id);
-    }
+    // Refit it on every resize until the visitor moves. The address needs no
+    // update: it names no coordinates while the view is at home (see writeUrl).
+    if (this.atHome && !this.controls.busy) this.engine.view.set(this.homeView());
   }
 
   /** Called from the render loop after every frame. */
@@ -146,19 +143,25 @@ export class Viewer {
   };
 
   private writeUrl(): void {
-    const url = formatUrl(this.engine.view.state, this.engine.survey.id);
+    // The home view is written without coordinates. It is refitted on every
+    // resize, so any written here would go stale, and a link to it should open
+    // on the home view fitted to the recipient's own screen.
+    const url = formatUrl(this.atHome ? null : this.engine.view.state, this.engine.survey.id);
     if (url === this.writtenUrl) return;
     this.writtenUrl = url;
     // replaceState, not pushState: panning should not fill the back button with stops.
-    window.history.replaceState(null, '', url);
+    // An empty query has to be spelled as the path, or the old query would stay.
+    window.history.replaceState(null, '', url || window.location.pathname);
   }
 
   private readonly onPopState = (): void => {
     const next = parseUrl(window.location.search);
     this.controls.stop();
-    this.atHome = false;
-    this.engine.view.set(next.view);
-    if (next.surveyId) this.setSurvey(next.surveyId);
+    // Read the address the way the constructor does: no coordinates means the
+    // home view, and no bg means the default backdrop.
+    this.atHome = Object.keys(next.view).length === 0;
+    this.engine.view.set(this.atHome ? this.homeView() : next.view);
+    this.setSurvey(next.surveyId ?? DEFAULT_SURVEY_ID);
     invalidate();
   };
 }

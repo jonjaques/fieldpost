@@ -131,7 +131,12 @@ export class HipsLayer {
       const targetOrder = orderAt(record.center);
 
       // Request the target order and every second order above it, like the image pyramids.
-      const wanted = tile.order === 0 || (targetOrder - tile.order) % 2 === 0;
+      // The target is measured at each tile's own center, so in a wide view a child can
+      // want a coarser order than the parent that descended into it. The walk ends at
+      // that child, so it is requested as well. Otherwise neither it nor its parent
+      // is, and that patch of sky stays on a much coarser ancestor.
+      const wanted =
+        tile.order === 0 || tile.order >= targetOrder || (targetOrder - tile.order) % 2 === 0;
       if (wanted && !record.mesh && info.now >= record.retryAt) {
         const url = `${this.survey.baseUrl}/Norder${tile.order}/Dir${Math.floor(tile.ipix / 10000) * 10000}/Npix${tile.ipix}.${this.survey.extension}`;
         requests.push({ key: record.key, url, priority: tile.order * 1000 + fromCenter / (record.radius || 1) });
@@ -311,7 +316,10 @@ export class HipsLayer {
     if (!record.mesh) return;
     this.group.remove(record.mesh);
     record.mesh.geometry.dispose();
-    (record.mesh.material.uniforms.map!.value as Texture).dispose();
+    const texture = record.mesh.material.uniforms.map!.value as Texture;
+    // The bitmap is closed on upload. A tile released before it was ever drawn still holds its own.
+    (texture.image as ImageBitmap | null)?.close();
+    texture.dispose();
     record.mesh.material.dispose();
     record.mesh = null;
   }

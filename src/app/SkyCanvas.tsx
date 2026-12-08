@@ -27,6 +27,13 @@ function Scene({ viewer }: { viewer: Viewer }) {
   return <primitive object={viewer.engine.root} />;
 }
 
+/**
+ * An event layer that is switched off and connects to nothing. Leaving the
+ * `events` prop undefined would not do: r3f then falls back to its own pointer
+ * events and listens on the canvas all the same.
+ */
+const NO_EVENTS = () => ({ enabled: false, priority: 0 });
+
 export function SkyCanvas({ viewer }: { viewer: Viewer }) {
   return (
     <Canvas
@@ -36,7 +43,7 @@ export function SkyCanvas({ viewer }: { viewer: Viewer }) {
       camera={viewer.engine.camera}
       gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
       // The engine handles its own pointer input, so skip r3f's raycasting events.
-      events={undefined}
+      events={NO_EVENTS}
     >
       <color attach="background" args={['#000000']} />
       <Scene viewer={viewer} />

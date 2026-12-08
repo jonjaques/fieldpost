@@ -29,9 +29,12 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CATALOG_BY_ID, type PyramidSource } from '../shared/catalog';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: the latter stays percent-encoded, so a
+// checkout under a folder with a space in its name would not be found.
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** Where download-originals.sh put each full-resolution master. */
 const ORIGINALS: Record<string, string> = {
@@ -52,6 +55,10 @@ const quality = flag('quality', 90);
 const tileSize = flag('tile', 512);
 const overlap = 1;
 const activate = args.includes('--activate');
+if (!Number.isInteger(tileSize) || tileSize < 64 || !Number.isInteger(quality) || quality < 1 || quality > 100) {
+  console.error('--tile takes a whole number of pixels, 64 or more, and --quality a whole number from 1 to 100');
+  process.exit(2);
+}
 
 const image = id ? CATALOG_BY_ID.get(id) : undefined;
 if (!id || !image) {
@@ -96,7 +103,10 @@ await rm(`${scratch}.dzi`, { force: true });
 await rm(join(output, 'vips-properties.xml'), { force: true });
 
 const maxLevel = Math.ceil(Math.log2(Math.max(image.width, image.height)));
-const pyramid: PyramidSource = { tileSize, overlap, format: 'webp', maxLevel, minLevel: Math.log2(tileSize) };
+// Level n is at most 2^n pixels on its long side, so the finest level that
+// fits one tile is floor(log2(tileSize)). Rounded down so a tile size that is
+// not a power of two still gets a whole-numbered level.
+const pyramid: PyramidSource = { tileSize, overlap, format: 'webp', maxLevel, minLevel: Math.floor(Math.log2(tileSize)) };
 
 let tiles = 0;
 let bytes = 0;

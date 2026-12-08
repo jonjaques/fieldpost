@@ -41,9 +41,16 @@ interface Job {
   row: number;
 }
 
+/** The levels to mirror for an image: --levels, clipped to the pyramid. */
+function levelBounds(image: CatalogImage): [number, number] {
+  return [
+    Math.max(0, levelRange?.[0] ?? 0),
+    Math.min(image.pyramid.maxLevel, levelRange?.[1] ?? image.pyramid.maxLevel),
+  ];
+}
+
 function* jobs(image: CatalogImage): Generator<Job> {
-  const lo = Math.max(0, levelRange?.[0] ?? 0);
-  const hi = Math.min(image.pyramid.maxLevel, levelRange?.[1] ?? image.pyramid.maxLevel);
+  const [lo, hi] = levelBounds(image);
   // Coarse levels first, so a partial mirror is still a usable pyramid.
   for (let level = lo; level <= hi; level++) {
     const { cols, rows } = levelGrid(image, level);
@@ -98,13 +105,17 @@ async function fetchTile(job: Job): Promise<void> {
 }
 
 async function mirror(image: CatalogImage): Promise<void> {
+  // The counters and the total cover this image and the levels asked for, so
+  // the progress lines add up when --levels is set or several images are named.
+  Object.assign(stats, { done: 0, skipped: 0, failed: 0, bytes: 0 });
+  const [lo, hi] = levelBounds(image);
   let total = 0;
-  for (let level = 0; level <= image.pyramid.maxLevel; level++) {
+  for (let level = lo; level <= hi; level++) {
     const { cols, rows } = levelGrid(image, level);
     await mkdir(dirname(join(DEST, tilePath(image, level, 0, 0))), { recursive: true });
     total += cols * rows;
   }
-  console.log(`[${image.id}] ${total} tiles in the full pyramid, concurrency ${concurrency}`);
+  console.log(`[${image.id}] ${total} tiles in levels ${lo} to ${hi}, concurrency ${concurrency}`);
 
   const queue = jobs(image);
   const started = Date.now();

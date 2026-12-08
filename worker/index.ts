@@ -28,11 +28,19 @@ import {
 
 const TILE_PATH = /^\/tiles\/([a-z0-9-]+)\/(\d{1,2})\/(\d{1,5})_(\d{1,5})\.([a-z0-9]+)$/;
 
-const CONTENT_TYPE: Record<CatalogImage['pyramid']['format'], string> = {
+type Format = CatalogImage['pyramid']['format'];
+
+const CONTENT_TYPE: Record<Format, string> = {
   jpg: 'image/jpeg',
   png: 'image/png',
   webp: 'image/webp',
   avif: 'image/avif',
+};
+
+/** The first bytes of a tile in each format NASA publishes. Our own formats never come from upstream. */
+const SIGNATURE: Partial<Record<Format, number[]>> = {
+  jpg: [0xff, 0xd8, 0xff],
+  png: [0x89, 0x50, 0x4e, 0x47],
 };
 
 /** Tiles never change once published, so browsers and the edge may keep them for a year. */
@@ -65,13 +73,16 @@ async function serveTile(
   const col = Number(match[3]);
   const row = Number(match[4]);
   if (match[5] !== image.pyramid.format || !isValidTile(image, level, col, row)) return notFound();
+  // One address per tile. "08/0_0" names the same tile as "8/0_0", and every
+  // such spelling would get its own cache entry and its own read of the bucket.
+  const key = tilePath(image, level, col, row);
+  if (url.pathname !== `/tiles/${key}`) return notFound();
 
   const cache = caches.default;
   const cacheKey = new Request(`${url.origin}${url.pathname}`, { method: 'GET' });
   const cached = await cache.match(cacheKey);
   if (cached) return withSource(cached, 'edge');
 
-  const key = tilePath(image, level, col, row);
   const contentType = CONTENT_TYPE[image.pyramid.format];
 
   const object = await env.TILES.get(key);
@@ -84,24 +95,34 @@ async function serveTile(
   }
 
   // A repackaged image exists only in the bucket: NASA's tiles use a different grid.
-  if (env.UPSTREAM_FALLBACK !== 'on' || !image.mirrorsUpstream) return notFound();
-
-  const upstream = await fetch(upstreamTileUrl(image, level, col, row), {
-    headers: { 'user-agent': 'roman-viewer (tile mirror)' },
-  });
-  if (!upstream.ok) {
-    console.error(
-      JSON.stringify({ message: 'upstream tile fetch failed', key, status: upstream.status }),
-    );
-    return upstream.status === 404 || upstream.status === 403
-      ? notFound()
-      : new Response('Upstream error', { status: 502, headers: { 'cache-control': 'no-store' } });
-  }
+  if (!isOn(env.UPSTREAM_FALLBACK) || !image.mirrorsUpstream) return notFound();
 
   // Tiles are at most a few hundred kilobytes, so buffering one to send it two
   // ways is cheaper than coordinating a tee'd stream.
-  const bytes = await upstream.arrayBuffer();
-  if (env.MIRROR_ON_READ === 'on') {
+  let status: number;
+  let bytes: ArrayBuffer | undefined;
+  try {
+    const upstream = await fetch(upstreamTileUrl(image, level, col, row), {
+      headers: { 'user-agent': 'roman-viewer (tile mirror)' },
+    });
+    status = upstream.status;
+    if (upstream.ok) bytes = await upstream.arrayBuffer();
+  } catch (error) {
+    // The connection failed or the body was cut short. Answer as for any other upstream fault.
+    console.error(JSON.stringify({ message: 'upstream tile fetch failed', key, error: String(error) }));
+    return upstreamError();
+  }
+  if (!bytes) {
+    console.error(JSON.stringify({ message: 'upstream tile fetch failed', key, status }));
+    return status === 404 || status === 403 ? notFound() : upstreamError();
+  }
+  // Whatever goes into the bucket and the cache is served as immutable for a year, so make sure it is a tile.
+  if (!isImage(bytes, image.pyramid.format)) {
+    console.error(JSON.stringify({ message: 'upstream tile is not an image', key, bytes: bytes.byteLength }));
+    return upstreamError();
+  }
+
+  if (isOn(env.MIRROR_ON_READ)) {
     ctx.waitUntil(env.TILES.put(key, bytes, { httpMetadata: { contentType, cacheControl: CACHE_CONTROL } }));
   }
   const response = new Response(bytes, {
@@ -114,6 +135,28 @@ async function serveTile(
 function notFound(): Response {
   // Short TTL: a tile that is missing now may exist after the next upload.
   return new Response('Not found', { status: 404, headers: { 'cache-control': 'public, max-age=60' } });
+}
+
+function upstreamError(): Response {
+  return new Response('Upstream error', { status: 502, headers: { 'cache-control': 'no-store' } });
+}
+
+/**
+ * Read an "on"/"off" var. Wrangler types each var as the literal written in
+ * wrangler.jsonc, so comparing one to 'on' directly stops compiling once the
+ * var is switched to "off" and the types are regenerated.
+ */
+function isOn(value: string): boolean {
+  return value === 'on';
+}
+
+/** True when the bytes start the way a tile of this format does. */
+function isImage(bytes: ArrayBuffer, format: Format): boolean {
+  const signature = SIGNATURE[format];
+  if (!signature) return bytes.byteLength > 0;
+  if (bytes.byteLength < signature.length) return false;
+  const head = new Uint8Array(bytes, 0, signature.length);
+  return signature.every((byte, index) => head[index] === byte);
 }
 
 /** Tag where a tile came from. Useful when checking that R2 and the edge cache are doing their jobs. */

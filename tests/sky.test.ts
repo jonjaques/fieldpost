@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { CATALOG_BY_ID } from '../shared/catalog';
-import { ARCSEC, DEG, galacticToVec, radecToVec, separation, vecToGalactic, vecToRadec } from '../src/sky/coords';
+import { ARCSEC, DEG, formatRa, galacticToVec, radecToVec, separation, vecToGalactic, vecToRadec } from '../src/sky/coords';
 import { childTiles, faceToVec, tileContaining, tileFromIndex, tilePoint } from '../src/sky/healpix';
 import { TanPlane } from '../src/sky/wcs';
 import { SkyView, wrapDegrees } from '../src/viewer/view';
@@ -29,6 +29,12 @@ describe('coords', () => {
     expect(radecToVec(0, 90)[1]).toBeCloseTo(1, 12);
     // Looking toward RA 0 (+Z) with +Y up, screen-right is -X. Increasing RA moves toward +X, i.e. left.
     expect(radecToVec(1, 0)[0]).toBeGreaterThan(0);
+  });
+  test('right ascension is written in hours and wraps at 24', () => {
+    expect(formatRa(83.8221)).toBe('05h 35m 17.3s');
+    // A hair short of a full turn rounds up to 24h exactly, which is 00h.
+    expect(formatRa(359.9999, 1)).toBe('00h 00m 00.0s');
+    expect(formatRa(359.999, 0)).toBe('00h 00m 00s');
   });
 });
 

@@ -119,7 +119,7 @@ export function vecToGalactic(v: Vec3): [number, number] {
 /** "05h 35m 17.3s" */
 export function formatRa(raDeg: number, decimals = 1): string {
   const hours = (((raDeg % 360) + 360) % 360) / 15;
-  return sexagesimal(hours, decimals, 'h', 'm', 's');
+  return sexagesimal(hours, decimals, 'h', 'm', 's', 24);
 }
 
 /** "−05° 23′ 28″" */
@@ -128,9 +128,11 @@ export function formatDec(decDeg: number, decimals = 0): string {
   return sign + sexagesimal(Math.abs(decDeg), decimals, '°', '′', '″');
 }
 
-function sexagesimal(value: number, decimals: number, a: string, b: string, c: string): string {
+function sexagesimal(value: number, decimals: number, a: string, b: string, c: string, wrap?: number): string {
   const unit = 10 ** decimals;
-  const total = Math.round(value * 3600 * unit);
+  let total = Math.round(value * 3600 * unit);
+  // Rounding can carry a value just short of a full turn up to the turn itself: 23h 59m 59.97s is 00h, not 24h.
+  if (wrap !== undefined) total %= wrap * 3600 * unit;
   const whole = Math.floor(total / (3600 * unit));
   const minutes = Math.floor((total % (3600 * unit)) / (60 * unit));
   const seconds = (total % (60 * unit)) / unit;

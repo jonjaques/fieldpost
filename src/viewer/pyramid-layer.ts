@@ -558,7 +558,10 @@ export class PyramidLayer {
   private release(tile: Tile): void {
     if (!tile.mesh) return;
     this.group.remove(tile.mesh);
-    tile.mesh.material.uniforms.map!.value.dispose();
+    const texture = tile.mesh.material.uniforms.map!.value as Texture;
+    // The bitmap is closed on upload. A tile released before it was ever drawn still holds its own.
+    (texture.image as ImageBitmap | null)?.close();
+    texture.dispose();
     tile.mesh.material.dispose();
     tile.mesh = null;
   }

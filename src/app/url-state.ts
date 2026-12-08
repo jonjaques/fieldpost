@@ -42,14 +42,22 @@ function positionDecimals(fov: number): number {
   return Math.max(3, Math.min(8, Math.ceil(3.5 - Math.log10(fov))));
 }
 
-export function formatUrl(view: ViewState, surveyId: string): string {
-  const decimals = positionDecimals(view.fov);
+/**
+ * The query string for a view, or an empty string when there is nothing to
+ * say. Pass null for the home view: it is refitted to every viewport, so it
+ * has no coordinates of its own and its address names at most a backdrop.
+ */
+export function formatUrl(view: ViewState | null, surveyId: string): string {
   const params = new URLSearchParams();
-  params.set('ra', trim(view.ra.toFixed(decimals)));
-  params.set('dec', trim(view.dec.toFixed(decimals)));
-  params.set('fov', trim(Number(view.fov.toPrecision(4)).toString()));
+  if (view) {
+    const decimals = positionDecimals(view.fov);
+    params.set('ra', trim(view.ra.toFixed(decimals)));
+    params.set('dec', trim(view.dec.toFixed(decimals)));
+    params.set('fov', trim(Number(view.fov.toPrecision(4)).toString()));
+  }
   if (surveyId !== DEFAULT_SURVEY_ID) params.set('bg', surveyId);
-  return `?${params.toString()}`;
+  const query = params.toString();
+  return query ? `?${query}` : '';
 }
 
 function trim(value: string): string {
