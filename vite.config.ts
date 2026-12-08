@@ -9,14 +9,8 @@ import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import assets, { INK } from './pwa-assets.config';
 import { ABOUT, BRAND_NAME, viewTitle } from './shared/brand';
+import { readTilePath, tileContentType, type TileSource } from './shared/tile-address';
 import { catalogShortcuts } from './shared/web-app-manifest';
-
-const TILE_TYPES: Record<string, string> = {
-  jpg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  avif: 'image/avif',
-};
 
 /**
  * Development only: tiles that exist under data/ are served straight from
@@ -32,13 +26,16 @@ function localTiles(): Plugin {
     configureServer(server) {
       server.middlewares.use('/tiles', (request, response, next) => {
         const path = (request.url ?? '').split('?')[0] ?? '';
-        // The pattern admits nothing but a tile address, so the path cannot climb out of the roots.
-        const match = /^\/[a-z0-9-]+\/\d{1,2}\/\d{1,5}_\d{1,5}\.(jpg|png|webp|avif)$/.exec(path);
-        const file = match && roots.map((root) => join(root, path)).find((candidate) => existsSync(candidate));
-        if (!match || !file) return next();
-        response.setHeader('content-type', TILE_TYPES[match[1]!]!);
+        // Only an address the catalog knows, spelled as tilePath writes it, gets
+        // this far, and the file is named from the tile, not from the request.
+        // A key is <id>/<level>/<col>_<row>.<format> with no dot segments, so
+        // it cannot climb out of the roots.
+        const tile = readTilePath(`/tiles${path}`);
+        const file = tile && roots.map((root) => join(root, tile.key)).find((candidate) => existsSync(candidate));
+        if (!tile || !file) return next();
+        response.setHeader('content-type', tileContentType(tile.image.pyramid.format));
         response.setHeader('cache-control', 'no-cache');
-        response.setHeader('x-tile-source', 'disk');
+        response.setHeader('x-tile-source', 'disk' satisfies TileSource);
         createReadStream(file).pipe(response);
       });
     },

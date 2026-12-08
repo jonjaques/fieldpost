@@ -30,7 +30,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CATALOG_BY_ID, type PyramidSource } from '../shared/catalog';
+import { CATALOG_BY_ID, singleTileLevel, type PyramidSource } from '../shared/catalog';
 
 // fileURLToPath, not URL.pathname: the latter stays percent-encoded, so a
 // checkout under a folder with a space in its name would not be found.
@@ -105,8 +105,9 @@ await rm(join(output, 'vips-properties.xml'), { force: true });
 const maxLevel = Math.ceil(Math.log2(Math.max(image.width, image.height)));
 // Level n is at most 2^n pixels on its long side, so the finest level that
 // fits one tile is floor(log2(tileSize)). Rounded down so a tile size that is
-// not a power of two still gets a whole-numbered level.
-const pyramid: PyramidSource = { tileSize, overlap, format: 'webp', maxLevel, minLevel: Math.floor(Math.log2(tileSize)) };
+// not a power of two still gets a whole-numbered level. The catalog uses the
+// same rule for NASA's pyramids.
+const pyramid: PyramidSource = { tileSize, overlap, format: 'webp', maxLevel, minLevel: singleTileLevel(tileSize) };
 
 let tiles = 0;
 let bytes = 0;
