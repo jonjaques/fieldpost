@@ -161,7 +161,8 @@ export class HipsLayer {
       const wanted =
         tile.order === 0 || tile.order >= targetOrder || (targetOrder - tile.order) % 2 === 0;
       // Only tiles on screen count as missing. The base tiles behind the viewer load all the same.
-      if (wanted && !record.mesh && visible) {
+      // A tile waiting to upload has arrived. It is only waiting to be drawn.
+      if (wanted && !record.mesh && !record.texture && visible) {
         this.missing.pending++;
         if (record.attempts >= REPEATED_FAILURES) this.missing.failing++;
       }
@@ -174,14 +175,16 @@ export class HipsLayer {
     for (const tile of this.baseTiles) visit(tile);
     this.fetcher.want(requests);
 
-    let animating = this.uploadArrivals(info);
+    const shows = (record: Tile): boolean =>
+      separation(view.forward, record.center) < view.radius + record.radius &&
+      record.tile.order <= orderAt(record.center) + 1;
+
+    let animating = this.uploadArrivals(info, shows);
     let drawn = 0;
     for (const record of this.tiles.values()) {
       const mesh = record.mesh;
       if (!mesh) continue;
-      const show =
-        separation(view.forward, record.center) < view.radius + record.radius &&
-        record.tile.order <= orderAt(record.center) + 1;
+      const show = shows(record);
       mesh.visible = show;
       if (!show) continue;
       drawn++;
@@ -202,24 +205,19 @@ export class HipsLayer {
   }
 
   /**
-   * Upload the tiles that have arrived, as far as this frame's budget goes,
-   * and give each its mesh. Only tiles this frame still wants are uploaded.
-   *
-   * Returns true when another frame is needed: a wanted tile is still
-   * waiting, or one was just uploaded. This frame counted that tile as
-   * missing, and if it is too fine to show here, no fade brings the frame
-   * that counts it again.
+   * Upload the arrived tiles that this frame draws, as far as its budget
+   * goes, and give each its mesh. Returns true while some still wait for
+   * budget, so that another frame follows. The rest stay decoded until they
+   * would be drawn, or are freed on eviction (see PyramidLayer.uploadArrivals).
    */
-  private uploadArrivals(info: FrameInfo): boolean {
-    let uploaded = false;
+  private uploadArrivals(info: FrameInfo, shows: (record: Tile) => boolean): boolean {
     for (const record of this.arrivals) {
-      if (record.lastUsed !== info.frame) continue;
+      if (!shows(record)) continue;
       if (!info.upload(record.texture!)) return true;
       this.arrivals.delete(record);
-      this.addMesh(record, info.now);
-      uploaded = true;
+      this.addMesh(record);
     }
-    return uploaded;
+    return false;
   }
 
   private record(tile: HealpixTile): Tile {
@@ -264,12 +262,14 @@ export class HipsLayer {
     };
     record.texture = texture;
     record.attempts = 0;
+    // The fade runs from arrival, not from upload, as in PyramidLayer.
+    record.readyAt = performance.now();
     this.arrivals.add(record);
     this.onChange();
   }
 
   /** Build the mesh for a tile whose texture has just been uploaded. */
-  private addMesh(record: Tile, now: number): void {
+  private addMesh(record: Tile): void {
     const material = new ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -295,7 +295,6 @@ export class HipsLayer {
 
     record.mesh = mesh;
     record.texture = null;
-    record.readyAt = now;
     this.group.add(mesh);
   }
 
