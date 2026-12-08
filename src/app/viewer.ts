@@ -1,16 +1,15 @@
 import { createContext, useContext } from 'react';
 import type { Texture } from 'three';
 import { create } from 'zustand';
-import { viewTitle } from '../../shared/brand';
-import { CATALOG_BY_ID } from '../../shared/catalog';
 import type { Insets } from '../../shared/footprint';
-import { readLink, writeLink } from '../../shared/link';
+import { readLink } from '../../shared/link';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot } from '../viewer/engine';
 import { SkyMotion } from '../viewer/motion';
 import { SkyRenderer } from '../viewer/renderer';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
 import { SkyStatusTracker, type SkyStatus } from '../viewer/tile-status';
+import { ViewAddress } from './view-address';
 
 /** Whether the sky has everything it needs. `offline` is a failure while the browser reports no network. */
 export type SkyLoadState = SkyStatus | 'offline';
@@ -33,28 +32,23 @@ export const useViewerStore = create<ViewerStore>(() => ({
 }));
 
 const READOUT_INTERVAL_MS = 80;
-const SETTLE_MS = 280;
 /** How long "Link copied" stays up. */
 const COPIED_MS = 2000;
 
 /**
  * Owns the engine, its canvas and its input handling, and bridges them to
- * React: it feeds the readout store at a modest rate and writes the view to
- * the URL once the sky stops moving.
+ * React: it feeds the readout store at a modest rate, and does the writes
+ * ViewAddress asks for once the sky stops moving.
  */
 export class Viewer {
   readonly engine: SkyEngine;
   readonly motion: SkyMotion;
   readonly controls: SkyControls;
   private readonly renderer: SkyRenderer;
+  /** Whether the view is at home, and what the address and the title say. */
+  private readonly address: ViewAddress;
   private lastReadout = 0;
-  private settleTimer: ReturnType<typeof setTimeout> | undefined;
-  private writtenUrl = '';
   private dpr = 1;
-  /** The view as of the last frame, to tell a moving sky from tiles fading in. */
-  private seen = { lon: NaN, lat: NaN, fov: NaN };
-  /** True until the opening view has been fitted to the real viewport. */
-  private atHome: boolean;
   private readonly status = new SkyStatusTracker();
   private statusTimer: ReturnType<typeof setTimeout> | undefined;
   private statusDueAt: number | null = null;
@@ -72,9 +66,23 @@ export class Viewer {
     const survey = surveyById(link.backdrop);
     this.engine = new SkyEngine(survey);
     // A link that names a view goes there. A bare address opens on the home view.
-    this.atHome = link.view === null;
     if (link.view) this.engine.view.set(link.view);
     this.motion = new SkyMotion(this.engine.view, () => this.invalidate());
+    this.address = new ViewAddress(
+      { home: link.view === null, backdrop: survey.id },
+      {
+        view: this.engine.view,
+        motion: this.motion,
+        writer: {
+          // replaceState, not pushState: panning should not fill the back button with stops.
+          replace: (query) => window.history.replaceState(null, '', query || window.location.pathname),
+          settle: (title) => {
+            useViewerStore.setState({ frame: this.engine.snapshot(this.dpr) });
+            document.title = title;
+          },
+        },
+      },
+    );
     this.controls = new SkyControls(this.motion, element);
     // Last: the renderer measures the canvas at once and reports its size through resize().
     this.renderer = new SkyRenderer(canvas, this.engine.camera, this.engine.root, {
@@ -96,14 +104,14 @@ export class Viewer {
    * viewport's shape and on what the interface covers, so it is refitted on
    * every resize and once the interface is on screen, until the visitor
    * moves. The address needs no update: it names no coordinates while the
-   * view is at home (see writeUrl).
+   * view is at home (see ViewAddress).
    */
   refitHome(): void {
     if (this.fitHome()) this.invalidate();
   }
 
   private fitHome(): boolean {
-    if (!this.atHome || this.motion.busy) return false;
+    if (!this.address.refitsHome) return false;
     this.engine.view.set(this.homeView());
     return true;
   }
@@ -135,22 +143,19 @@ export class Viewer {
       useViewerStore.setState({ frame: this.engine.snapshot(dpr) });
     }
     this.updateStatus();
-    // Frames also render while tiles load and fade, long after the sky has
-    // stopped. Only a change of view restarts the wait.
-    const { lon, lat, fov } = this.engine.view;
-    if (lon !== this.seen.lon || lat !== this.seen.lat || fov !== this.seen.fov) {
-      if (this.motion.busy) this.atHome = false;
-      this.seen = { lon, lat, fov };
-      clearTimeout(this.settleTimer);
-      this.settleTimer = setTimeout(this.settle, SETTLE_MS);
-    }
+    this.address.frame();
   }
 
   setSurvey(id: string): void {
+    this.address.setBackdrop(this.showSurvey(id));
+  }
+
+  /** Show a backdrop by id, falling back as surveyById does. Returns the id shown. */
+  private showSurvey(id: string): string {
     const survey = surveyById(id);
     this.engine.setSurvey(survey);
     useViewerStore.setState({ surveyId: survey.id });
-    this.writeUrl();
+    return survey.id;
   }
 
   flyToImage(id: string): void {
@@ -163,11 +168,7 @@ export class Viewer {
    * is home again: it refits on resize and its address drops the coordinates.
    */
   goHome(): void {
-    this.motion.flyTo(this.homeView(), performance.now(), {
-      onArrive: () => {
-        this.atHome = true;
-      },
-    });
+    this.motion.flyTo(this.homeView(), performance.now(), { onArrive: this.address.arrivedHome });
   }
 
   private homeView() {
@@ -197,7 +198,7 @@ export class Viewer {
 
   /** The address of the current view, for the share button. */
   shareUrl(): string {
-    this.writeUrl();
+    this.address.writeNow();
     return window.location.href;
   }
 
@@ -222,7 +223,7 @@ export class Viewer {
   }
 
   dispose(): void {
-    clearTimeout(this.settleTimer);
+    this.address.dispose();
     clearTimeout(this.copiedTimer);
     clearTimeout(this.statusTimer);
     window.removeEventListener('popstate', this.onPopState);
@@ -262,42 +263,12 @@ export class Viewer {
     this.updateStatus();
   };
 
-  private readonly settle = (): void => {
-    if (this.motion.busy) {
-      this.settleTimer = setTimeout(this.settle, SETTLE_MS);
-      return;
-    }
-    const frame = this.engine.snapshot(this.dpr);
-    useViewerStore.setState({ frame });
-    this.writeUrl();
-    this.writeTitle(frame.activeImageId);
-  };
-
-  /** Title the page for what is in view, by the same rules as link previews (worker/meta.ts). */
-  private writeTitle(activeImageId: string | null): void {
-    const active = activeImageId ? CATALOG_BY_ID.get(activeImageId) : undefined;
-    document.title = viewTitle(this.atHome, active?.title ?? null);
-  }
-
-  private writeUrl(): void {
-    // The home view is written without coordinates. It is refitted on every
-    // resize, so any written here would go stale, and a link to it should open
-    // on the home view fitted to the recipient's own screen.
-    const url = writeLink(this.atHome ? null : this.engine.view.state, this.engine.survey.id);
-    if (url === this.writtenUrl) return;
-    this.writtenUrl = url;
-    // replaceState, not pushState: panning should not fill the back button with stops.
-    // An empty query has to be spelled as the path, or the old query would stay.
-    window.history.replaceState(null, '', url || window.location.pathname);
-  }
-
   private readonly onPopState = (): void => {
     const next = readLink(window.location.search);
     this.motion.stop();
-    // The same reading as the constructor's: no coordinates means the home view.
-    this.atHome = next.view === null;
     this.engine.view.set(next.view ?? this.homeView());
-    this.setSurvey(next.backdrop);
+    // The same reading as the constructor's: no coordinates means the home view.
+    this.address.reopened(next.view === null, this.showSurvey(next.backdrop));
     this.invalidate();
   };
 }
