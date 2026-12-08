@@ -86,6 +86,9 @@ async function serveApp(request: Request, url: URL, env: Env): Promise<Response>
     .on('meta[property="og:description"]', setContent(meta.description))
     .on('meta[property="og:url"]', setContent(url.href))
     .on('meta[property="og:image"]', absolute)
+    .on('link[rel="canonical"]', {
+      element: (element) => void element.setAttribute('href', `${url.origin}/`),
+    })
     .transform(response);
   // The rewritten page depends on this Worker's code as well as on index.html,
   // so the asset's ETag no longer identifies it. Drop it rather than let a

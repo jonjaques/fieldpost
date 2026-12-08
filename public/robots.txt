@@ -1,0 +1,6 @@
+User-agent: *
+# Tiles are image fragments, hundreds of thousands of them. Crawling them
+# only spends Worker requests and R2 reads.
+Disallow: /tiles/
+
+Sitemap: https://fieldpost.jonjaques.com/sitemap.xml

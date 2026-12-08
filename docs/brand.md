@@ -9,6 +9,11 @@ rules. Where its files landed in this repo:
   styles/fieldpost.css                tokens mapped onto shadcn in src/index.css
 
 The PDF guide and the observation-card specimen were not copied in.
+
+Changed since the kit: the lockups' wordmark is re-kerned by hand
+(scripts/wordmark.mjs), and link previews use public/brand/share-carina.jpg,
+built by scripts/share-card.mjs, instead of share-default.png. That card is
+the one surface where a gradient sits over the imagery, behind the lockup.
 -->
 
 # Fieldpost
