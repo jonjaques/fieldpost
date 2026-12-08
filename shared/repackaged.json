@@ -1,1 +1,37 @@
-{}
+{
+  "orion": {
+    "tileSize": 512,
+    "overlap": 1,
+    "format": "webp",
+    "maxLevel": 16,
+    "minLevel": 9
+  },
+  "lmc": {
+    "tileSize": 512,
+    "overlap": 1,
+    "format": "webp",
+    "maxLevel": 16,
+    "minLevel": 9
+  },
+  "carina": {
+    "tileSize": 512,
+    "overlap": 1,
+    "format": "webp",
+    "maxLevel": 16,
+    "minLevel": 9
+  },
+  "fornax-a": {
+    "tileSize": 512,
+    "overlap": 1,
+    "format": "webp",
+    "maxLevel": 15,
+    "minLevel": 9
+  },
+  "abell-3128": {
+    "tileSize": 512,
+    "overlap": 1,
+    "format": "webp",
+    "maxLevel": 15,
+    "minLevel": 9
+  }
+}

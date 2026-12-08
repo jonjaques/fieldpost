@@ -25,11 +25,13 @@
   "r2_buckets": [{ "binding": "TILES", "bucket_name": "fieldpost-tiles" }],
   "vars": {
     // "on": a tile missing from R2 is fetched from NASA's copy on stsci-opo.org.
-    // Turn this off once the bucket holds every pyramid.
-    "UPSTREAM_FALLBACK": "on",
+    // Off: the bucket holds every pyramid (checked against data/ with
+    // `rclone check --one-way --size-only`), so a miss is a bad address.
+    "UPSTREAM_FALLBACK": "off",
     // "on": tiles fetched from upstream are also written to R2, so the bucket
-    // fills itself with whatever people actually look at.
-    "MIRROR_ON_READ": "on"
+    // fills itself with whatever people actually look at. Only matters while
+    // UPSTREAM_FALLBACK is on.
+    "MIRROR_ON_READ": "off"
   },
   "observability": {
     "enabled": true,

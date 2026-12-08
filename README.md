@@ -128,7 +128,7 @@ rclone copy data/dzi/galactic-center r2:fieldpost-tiles/galactic-center --transf
 rclone copy data/tiles/fornax-a      r2:fieldpost-tiles/fornax-a --transfers 64 --exclude pyramid.json
 ```
 
-Once every pyramid is in the bucket, set `UPSTREAM_FALLBACK` and `MIRROR_ON_READ` to `off` in [wrangler.jsonc](wrangler.jsonc).
+Once every pyramid is in the bucket, set `UPSTREAM_FALLBACK` and `MIRROR_ON_READ` to `off` in [wrangler.jsonc](wrangler.jsonc). That is the current state: the bucket holds all six pyramids, about 253,000 objects, and all five repackaged images are active. To confirm the bucket against `data/` after a change, run `rclone check data/tiles r2:fieldpost-tiles --one-way --size-only --exclude pyramid.json`, and the same for `data/dzi`.
 
 ## Deploy
 
