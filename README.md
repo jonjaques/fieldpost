@@ -41,6 +41,8 @@ Each image is a Deep Zoom pyramid. Every frame, [PyramidLayer](src/viewer/pyrami
 - hides a coarse tile once finer tiles cover its visible part
 - cancels requests for tiles that have left the view, and evicts the least recently used
 
+Uploading a decoded tile to the GPU is the one step that can stall a frame. A fast zoom can land twenty tiles at once, so both layers queue arrivals, and [SkyRenderer](src/viewer/renderer.ts) uploads at most four a frame, stopping early once a frame has spent 4 ms on them. Only tiles the current view still wants are uploaded. The rest wait or are dropped. The renderer draws on demand: a frame runs only when the view moves, a tile arrives or a fade is still running.
+
 The mosaics have ragged outlines padded with black. A coverage mask built from the base tile marks the interior as opaque. Near the edge a pixel is opaque only if it has signal, so the padding shows the backdrop instead of hiding it.
 
 A full-resolution view of the galactic center on a 1440 by 900 screen took 80 tile requests and 3.2 MB with NASA's 256 px tiles.
@@ -137,9 +139,12 @@ bunx wrangler r2 bucket create fieldpost-tiles    # once
 bun run deploy
 ```
 
-Two things to know before real traffic:
+Workers Builds deploys from GitHub: a merge to `main` runs `bun run build` and `npx wrangler deploy`, and every pull request gets a Preview from `npx wrangler preview`. That command requires the `previews` block in [wrangler.jsonc](wrangler.jsonc). Previews read the production bucket with both tile switches off, so they never write to it. Each Preview is served at `<preview>.fieldpost.jonjaques.com`, which gets the edge cache, and also on `workers.dev`. Cloudflare creates the wildcard DNS record and certificate. Previews set `SEARCH_INDEXING` off, which adds `X-Robots-Tag: noindex`, because their canonical link names their own origin. The build image picks its Bun version from `packageManager` in [package.json](package.json).
 
-- The Worker is served only at `fieldpost.jonjaques.com`, a Custom Domain declared in [wrangler.jsonc](wrangler.jsonc). The first deploy creates its DNS record and certificate. `workers.dev` is off because the Cache API does nothing there, so every tile request would read R2.
+Things to know before real traffic:
+
+- The Worker is served at `fieldpost.jonjaques.com`, a Custom Domain declared in [wrangler.jsonc](wrangler.jsonc). The first deploy creates its DNS record and certificate. The production `workers.dev` address is off because the Cache API does nothing there, so every tile request would read R2. A Preview's `workers.dev` URL has the same problem, which is fine at review traffic.
+- Vite puts a content hash in every file name under `/assets/`, so [public/_headers](public/_headers) marks them immutable for a year. Everything else keeps the platform default, `max-age=0, must-revalidate`, so a deploy shows up on the next load.
 - Every tile request invokes the Worker even on a cache hit. If request volume matters, give the bucket its own custom domain with CORS enabled and pass that as the tile base URL to `SkyEngine`. Cached tiles then never touch the Worker.
 
 ### Search and analytics
@@ -166,7 +171,7 @@ shared/catalog.ts        the six images: size, astrometry, tile layout, credits
 shared/brand.ts          approved copy and page titles, for the client and the Worker
 shared/view-query.ts     reading ra/dec/fov from an address
 src/sky/                 coordinates, TAN projection, HEALPix
-src/viewer/              view model, controls, tile layers, engine (no React)
+src/viewer/              view model, controls, tile layers, engine, renderer (no React)
 src/app/                 React shell: canvas, panel, toolbar, readout, URL state
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews

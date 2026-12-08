@@ -69,6 +69,8 @@ interface Tile {
   tile: HealpixTile;
   center: Vec3;
   radius: number;
+  /** Decoded and waiting for its turn to upload. See FrameInfo.upload. */
+  texture: Texture | null;
   mesh: Mesh<BufferGeometry, ShaderMaterial> | null;
   readyAt: number;
   lastUsed: number;
@@ -85,6 +87,8 @@ interface Tile {
 export class HipsLayer {
   readonly group = new Group();
   private readonly tiles = new Map<string, Tile>();
+  /** Tiles that have arrived but not yet been uploaded, oldest first. */
+  private readonly arrivals = new Set<Tile>();
   private readonly fetcher: TileFetcher;
   private readonly baseTiles: HealpixTile[] = [];
   /** Shared by every tile's material, so one write dims or brightens the whole sky. */
@@ -161,7 +165,7 @@ export class HipsLayer {
         this.missing.pending++;
         if (record.attempts >= REPEATED_FAILURES) this.missing.failing++;
       }
-      if (wanted && !record.mesh && info.now >= record.retryAt) {
+      if (wanted && !record.mesh && !record.texture && info.now >= record.retryAt) {
         const url = `${this.survey.baseUrl}/Norder${tile.order}/Dir${Math.floor(tile.ipix / 10000) * 10000}/Npix${tile.ipix}.${this.survey.extension}`;
         requests.push({ key: record.key, url, priority: tile.order * 1000 + fromCenter / (record.radius || 1) });
       }
@@ -170,7 +174,7 @@ export class HipsLayer {
     for (const tile of this.baseTiles) visit(tile);
     this.fetcher.want(requests);
 
-    let animating = false;
+    let animating = this.uploadArrivals(info);
     let drawn = 0;
     for (const record of this.tiles.values()) {
       const mesh = record.mesh;
@@ -197,6 +201,27 @@ export class HipsLayer {
     this.tiles.clear();
   }
 
+  /**
+   * Upload the tiles that have arrived, as far as this frame's budget goes,
+   * and give each its mesh. Only tiles this frame still wants are uploaded.
+   *
+   * Returns true when another frame is needed: a wanted tile is still
+   * waiting, or one was just uploaded. This frame counted that tile as
+   * missing, and if it is too fine to show here, no fade brings the frame
+   * that counts it again.
+   */
+  private uploadArrivals(info: FrameInfo): boolean {
+    let uploaded = false;
+    for (const record of this.arrivals) {
+      if (record.lastUsed !== info.frame) continue;
+      if (!info.upload(record.texture!)) return true;
+      this.arrivals.delete(record);
+      this.addMesh(record, info.now);
+      uploaded = true;
+    }
+    return uploaded;
+  }
+
   private record(tile: HealpixTile): Tile {
     const key = `${tile.order}/${tile.ipix}`;
     let record = this.tiles.get(key);
@@ -207,6 +232,7 @@ export class HipsLayer {
         tile,
         center: bounds.center,
         radius: bounds.radius,
+        texture: null,
         mesh: null,
         readyAt: 0,
         lastUsed: 0,
@@ -220,7 +246,7 @@ export class HipsLayer {
 
   private onTileLoaded(key: string, bitmap: ImageBitmap): void {
     const record = this.tiles.get(key);
-    if (this.disposed || !record || record.mesh) {
+    if (this.disposed || !record || record.mesh || record.texture) {
       bitmap.close();
       return;
     }
@@ -236,12 +262,19 @@ export class HipsLayer {
       bitmap.close();
       texture.onUpdate = null;
     };
+    record.texture = texture;
+    record.attempts = 0;
+    this.arrivals.add(record);
+    this.onChange();
+  }
 
+  /** Build the mesh for a tile whose texture has just been uploaded. */
+  private addMesh(record: Tile, now: number): void {
     const material = new ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       uniforms: {
-        map: { value: texture },
+        map: { value: record.texture! },
         opacity: { value: 0 },
         brightness: this.brightness,
         uProjection: this.projection,
@@ -261,10 +294,9 @@ export class HipsLayer {
     mesh.visible = false;
 
     record.mesh = mesh;
-    record.readyAt = performance.now();
-    record.attempts = 0;
+    record.texture = null;
+    record.readyAt = now;
     this.group.add(mesh);
-    this.onChange();
   }
 
   /**
@@ -323,8 +355,9 @@ export class HipsLayer {
   }
 
   private evict(frame: number, limit: number): void {
+    // A tile waiting to upload holds its decoded pixels, so it counts as loaded.
     let loaded = 0;
-    for (const record of this.tiles.values()) if (record.mesh) loaded++;
+    for (const record of this.tiles.values()) if (record.mesh || record.texture) loaded++;
     if (loaded <= limit && this.tiles.size <= limit * 6) return;
 
     const stale = [...this.tiles.values()]
@@ -332,13 +365,20 @@ export class HipsLayer {
       .sort((a, b) => a.lastUsed - b.lastUsed);
     for (const record of stale) {
       if (loaded <= limit && this.tiles.size <= limit * 6) break;
-      if (record.mesh) loaded--;
+      if (record.mesh || record.texture) loaded--;
       this.release(record);
       this.tiles.delete(record.key);
     }
   }
 
   private release(record: Tile): void {
+    if (record.texture) {
+      // Never uploaded, so the bitmap is still open.
+      (record.texture.image as ImageBitmap).close();
+      record.texture.dispose();
+      record.texture = null;
+      this.arrivals.delete(record);
+    }
     if (!record.mesh) return;
     this.group.remove(record.mesh);
     record.mesh.geometry.dispose();

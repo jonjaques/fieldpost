@@ -95,6 +95,8 @@ async function serveApp(request: Request, url: URL, env: Env): Promise<Response>
   // browser revalidate a page written by an older deploy.
   const headers = new Headers(rewritten.headers);
   headers.delete('etag');
+  // A Preview's canonical link names its own origin, so keep it out of search results.
+  if (!isOn(env.SEARCH_INDEXING)) headers.set('X-Robots-Tag', 'noindex');
   return new Response(rewritten.body, { status: rewritten.status, headers });
 }
 

@@ -79,6 +79,10 @@ interface Tile {
   y0: number;
   x1: number;
   y1: number;
+  /** Decoded and waiting for its turn to upload. See FrameInfo.upload. */
+  texture: Texture | null;
+  /** The part of the texture the quad shows, as offset and scale. Set with `texture`. */
+  textureUv: Vector4 | null;
   mesh: Mesh<PlaneGeometry, ShaderMaterial> | null;
   readyAt: number;
   lastUsed: number;
@@ -91,6 +95,11 @@ export interface FrameInfo {
   now: number;
   /** Device pixels per CSS pixel. */
   dpr: number;
+  /**
+   * Send a texture to the GPU now. Returns false, and does nothing, once
+   * this frame's upload budget is spent: try again next frame.
+   */
+  upload: (texture: Texture) => boolean;
 }
 
 /**
@@ -109,6 +118,8 @@ export class PyramidLayer {
   readonly radius: number;
 
   private readonly tiles = new Map<string, Tile>();
+  /** Tiles that have arrived but not yet been uploaded, oldest first. */
+  private readonly arrivals = new Set<Tile>();
   private readonly fetcher: TileFetcher;
   private readonly mask: IUniform<Texture>;
   private readonly baseLevel: number;
@@ -228,7 +239,7 @@ export class PyramidLayer {
     }
     this.fetcher.want(requests);
 
-    let animating = false;
+    let animating = this.uploadArrivals(info);
     let drawn = 0;
     for (const tile of this.tiles.values()) {
       const mesh = tile.mesh;
@@ -304,6 +315,29 @@ export class PyramidLayer {
     this.mask.value.dispose();
   }
 
+  /**
+   * Upload the tiles that have arrived, as far as this frame's budget goes,
+   * and give each its mesh. Only tiles this frame still wants are uploaded:
+   * during a fast zoom many arrive after the view has moved on, and they wait
+   * here until the view returns or they are evicted.
+   *
+   * Returns true when another frame is needed: a wanted tile is still
+   * waiting, or one was just uploaded. This frame counted that tile as
+   * missing, and if finer tiles hide it, no fade brings the frame that
+   * counts it again.
+   */
+  private uploadArrivals(info: FrameInfo): boolean {
+    let uploaded = false;
+    for (const tile of this.arrivals) {
+      if (tile.lastUsed !== info.frame) continue;
+      if (!info.upload(tile.texture!)) return true;
+      this.arrivals.delete(tile);
+      this.addMesh(tile, info.now);
+      uploaded = true;
+    }
+    return uploaded;
+  }
+
   private tileUrl(level: number, col: number, row: number): string {
     return `${this.tileBaseUrl}/${tilePath(this.image, level, col, row)}`;
   }
@@ -324,6 +358,8 @@ export class PyramidLayer {
         y0: row * tileSize * scale,
         x1: Math.min((col + 1) * tileSize, size.width) * scale,
         y1: Math.min((row + 1) * tileSize, size.height) * scale,
+        texture: null,
+        textureUv: null,
         mesh: null,
         readyAt: 0,
         lastUsed: 0,
@@ -342,7 +378,7 @@ export class PyramidLayer {
   }
 
   private request(tile: Tile, priority: number, info: FrameInfo, out: TileRequest[]): void {
-    if (tile.mesh || info.now < tile.retryAt) return;
+    if (tile.mesh || tile.texture || info.now < tile.retryAt) return;
     out.push({ key: tile.key, url: this.tileUrl(tile.level, tile.col, tile.row), priority });
   }
 
@@ -386,13 +422,10 @@ export class PyramidLayer {
 
   private onTileLoaded(key: string, bitmap: ImageBitmap): void {
     const tile = this.tiles.get(key);
-    if (this.disposed || !tile || tile.mesh) {
+    if (this.disposed || !tile || tile.mesh || tile.texture) {
       bitmap.close();
       return;
     }
-    const { overlap, maxLevel } = this.image.pyramid;
-    const scale = 2 ** (maxLevel - tile.level);
-
     if (tile.level === this.baseLevel && !this.maskSize) this.buildMask(bitmap);
 
     const texture = new Texture(bitmap);
@@ -410,27 +443,37 @@ export class PyramidLayer {
 
     // Deep Zoom tiles carry `overlap` extra pixels on each interior edge. Map
     // the quad to the tile's own pixels only, so bilinear filtering at the
-    // edges blends into the neighbor's pixels instead of clamping.
+    // edges blends into the neighbor's pixels instead of clamping. Worked out
+    // now, because the bitmap reads as 0 by 0 once the upload closes it.
+    const { overlap, maxLevel } = this.image.pyramid;
+    const scale = 2 ** (maxLevel - tile.level);
     const padLeft = tile.col > 0 ? overlap : 0;
     const padTop = tile.row > 0 ? overlap : 0;
     const coreWidth = (tile.x1 - tile.x0) / scale;
     const coreHeight = (tile.y1 - tile.y0) / scale;
-    const tileUv = new Vector4(
+    tile.textureUv = new Vector4(
       padLeft / bitmap.width,
       padTop / bitmap.height,
       coreWidth / bitmap.width,
       coreHeight / bitmap.height,
     );
+    tile.texture = texture;
+    tile.attempts = 0;
+    this.arrivals.add(tile);
+    this.onChange();
+  }
 
+  /** Build the mesh for a tile whose texture has just been uploaded. */
+  private addMesh(tile: Tile, now: number): void {
     const material = new ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       uniforms: {
-        map: { value: texture },
+        map: { value: tile.texture! },
         mask: this.mask,
         opacity: { value: 0 },
         uProjection: this.projection,
-        uTileUv: { value: tileUv },
+        uTileUv: { value: tile.textureUv! },
         uMaskUv: { value: this.maskUv(tile) },
       },
       transparent: true,
@@ -462,10 +505,10 @@ export class PyramidLayer {
     mesh.visible = false;
 
     tile.mesh = mesh;
-    tile.readyAt = performance.now();
-    tile.attempts = 0;
+    tile.texture = null;
+    tile.textureUv = null;
+    tile.readyAt = now;
     this.group.add(mesh);
-    this.onChange();
   }
 
   private onTileFailed(key: string): void {
@@ -568,8 +611,9 @@ export class PyramidLayer {
   }
 
   private evict(frame: number, limit: number): void {
+    // A tile waiting to upload holds its decoded pixels, so it counts as loaded.
     let loaded = 0;
-    for (const tile of this.tiles.values()) if (tile.mesh) loaded++;
+    for (const tile of this.tiles.values()) if (tile.mesh || tile.texture) loaded++;
     if (loaded <= limit && this.tiles.size <= limit * 4) return;
 
     const stale = [...this.tiles.values()]
@@ -577,13 +621,21 @@ export class PyramidLayer {
       .sort((a, b) => a.lastUsed - b.lastUsed);
     for (const tile of stale) {
       if (loaded <= limit && this.tiles.size <= limit * 4) break;
-      if (tile.mesh) loaded--;
+      if (tile.mesh || tile.texture) loaded--;
       this.release(tile);
       this.tiles.delete(tile.key);
     }
   }
 
   private release(tile: Tile): void {
+    if (tile.texture) {
+      // Never uploaded, so the bitmap is still open.
+      (tile.texture.image as ImageBitmap).close();
+      tile.texture.dispose();
+      tile.texture = null;
+      tile.textureUv = null;
+      this.arrivals.delete(tile);
+    }
     if (!tile.mesh) return;
     this.group.remove(tile.mesh);
     const texture = tile.mesh.material.uniforms.map!.value as Texture;

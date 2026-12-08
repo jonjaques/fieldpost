@@ -1,10 +1,11 @@
-import { invalidate } from '@react-three/fiber';
 import { createContext, useContext } from 'react';
+import type { Texture } from 'three';
 import { create } from 'zustand';
 import { viewTitle } from '../../shared/brand';
 import { linkView } from '../../shared/view-query';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot, type Insets } from '../viewer/engine';
+import { SkyRenderer } from '../viewer/renderer';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
 import { SkyStatusTracker, type SkyStatus } from '../viewer/tile-status';
 import { formatUrl, parseUrl } from './url-state';
@@ -35,13 +36,14 @@ const SETTLE_MS = 280;
 const COPIED_MS = 2000;
 
 /**
- * Owns the engine and its input handling, and bridges them to React: it feeds
- * the readout store at a modest rate and writes the view to the URL once the
- * sky stops moving.
+ * Owns the engine, its canvas and its input handling, and bridges them to
+ * React: it feeds the readout store at a modest rate and writes the view to
+ * the URL once the sky stops moving.
  */
 export class Viewer {
   readonly engine: SkyEngine;
   readonly controls: SkyControls;
+  private readonly renderer: SkyRenderer;
   private lastReadout = 0;
   private settleTimer: ReturnType<typeof setTimeout> | undefined;
   private writtenUrl = '';
@@ -55,32 +57,73 @@ export class Viewer {
   private statusDueAt: number | null = null;
   private copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly element: HTMLElement) {
+  /**
+   * `element` takes the pointer and keyboard input for the sky. `canvas` sits
+   * inside it and is sized by the stylesheet.
+   */
+  constructor(
+    private readonly element: HTMLElement,
+    canvas: HTMLCanvasElement,
+  ) {
     const initial = parseUrl(window.location.search);
     const survey = surveyById(initial.surveyId);
     this.engine = new SkyEngine(survey);
     // A link that names a view goes there. A bare address opens on the home view.
     this.atHome = Object.keys(initial.view).length === 0;
     if (!this.atHome) this.engine.view.set(linkView(initial.view));
-    this.engine.onInvalidate = () => invalidate();
-    this.controls = new SkyControls(this.engine.view, element, () => invalidate());
+    this.controls = new SkyControls(this.engine.view, element, () => this.invalidate());
+    // Last: the renderer measures the canvas at once and reports its size through resize().
+    this.renderer = new SkyRenderer(canvas, this.engine.camera, this.engine.root, {
+      resize: (width, height) => this.resize(width, height),
+      frame: (now, dpr, upload) => this.frame(now, dpr, upload),
+    });
+    this.engine.onInvalidate = this.invalidate;
     useViewerStore.setState({ surveyId: survey.id });
     window.addEventListener('popstate', this.onPopState);
     window.addEventListener('online', this.onOnline);
     window.addEventListener('offline', this.updateStatus);
   }
 
-  /** Called when the canvas changes size. */
-  resize(width: number, height: number): void {
-    this.engine.resize(width, height);
-    // The home view depends on the viewport's shape, which is only known now.
-    // Refit it on every resize until the visitor moves. The address needs no
-    // update: it names no coordinates while the view is at home (see writeUrl).
-    if (this.atHome && !this.controls.busy) this.engine.view.set(this.homeView());
+  /** Draw a frame soon. */
+  readonly invalidate = (): void => this.renderer.invalidate();
+
+  /**
+   * Fit the home view again, if the view is still there. It depends on the
+   * viewport's shape and on what the interface covers, so it is refitted on
+   * every resize and once the interface is on screen, until the visitor
+   * moves. The address needs no update: it names no coordinates while the
+   * view is at home (see writeUrl).
+   */
+  refitHome(): void {
+    if (this.fitHome()) this.invalidate();
   }
 
-  /** Called from the render loop after every frame. */
-  afterFrame(dpr: number): void {
+  private fitHome(): boolean {
+    if (!this.atHome || this.controls.busy) return false;
+    this.engine.view.set(this.homeView());
+    return true;
+  }
+
+  /**
+   * Called by the renderer when the canvas changes size, first from inside
+   * its constructor. It draws a frame after every resize.
+   */
+  private resize(width: number, height: number): void {
+    this.engine.resize(width, height);
+    this.fitHome();
+  }
+
+  /** Advance input animations and the scene before a frame is drawn. Returns true while another frame is needed. */
+  private frame(now: number, dpr: number, upload: (texture: Texture) => boolean): boolean {
+    const moving = this.controls.tick(now);
+    // True while tiles fade in or wait for upload. Loading progress reaches
+    // the UI through the store instead (see updateStatus), debounced off this loop.
+    const loading = this.engine.update(now, dpr, upload);
+    this.afterFrame(dpr);
+    return moving || loading;
+  }
+
+  private afterFrame(dpr: number): void {
     this.dpr = dpr;
     const now = performance.now();
     if (now - this.lastReadout >= READOUT_INTERVAL_MS) {
@@ -182,6 +225,7 @@ export class Viewer {
     window.removeEventListener('online', this.onOnline);
     window.removeEventListener('offline', this.updateStatus);
     this.controls.dispose();
+    this.renderer.dispose();
     this.engine.dispose();
   }
 
@@ -251,7 +295,7 @@ export class Viewer {
     this.atHome = Object.keys(next.view).length === 0;
     this.engine.view.set(this.atHome ? this.homeView() : linkView(next.view));
     this.setSurvey(next.surveyId ?? DEFAULT_SURVEY_ID);
-    invalidate();
+    this.invalidate();
   };
 }
 
