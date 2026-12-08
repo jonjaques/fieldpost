@@ -91,7 +91,7 @@ export function ImagePanel() {
                     aria-current={active ? 'true' : undefined}
                     onClick={() => viewer.flyToImage(image.id)}
                     className={cn(
-                      'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-s-3 border-transparent py-1.5 ps-1 pe-1.5 text-left transition-colors focus-ring hover:bg-accent/50',
+                      'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-s-3 border-transparent py-1.5 ps-1 pe-1.5 text-left transition-[background-color] focus-ring hover:bg-accent/50',
                       active && 'border-primary bg-accent hover:bg-accent',
                     )}
                   >

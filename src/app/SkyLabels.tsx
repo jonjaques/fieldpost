@@ -75,7 +75,7 @@ export function SkyLabels() {
             On touch screens an invisible ::after grows the 20px tag to a 44px target. It reaches
             12px up and down, which TOUCH_TARGET's 8px cannot, and the ring stays untouched.
           */}
-          <span className="pointer-events-auto absolute top-[calc(var(--ring)/2+6px)] left-0 -translate-x-1/2 cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors group-hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3">
+          <span className="pointer-events-auto absolute top-[calc(var(--ring)/2+6px)] left-0 -translate-x-1/2 cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[background-color] group-hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3">
             {image.title}
           </span>
         </button>
