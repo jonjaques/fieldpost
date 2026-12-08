@@ -15,17 +15,24 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const WIDTH = 1200;
 const HEIGHT = 630;
 
-// Level 13 of the pyramid is the full image at 1/8 scale, 5710 × 3551 px.
-const TILES = 'data/tiles/carina/13';
-const TILE = 512;
-const OVERLAP = 1;
-const LEVEL_WIDTH = Math.ceil(45680 / 8);
-const LEVEL_HEIGHT = Math.ceil(28406 / 8);
+// Level 13 of the pyramid is the full image at 1/8 scale, 5710 × 3551 px. The
+// tile size and overlap come from the pyramid itself, since repackage.ts can
+// cut it with another --tile.
+const PYRAMID = join(ROOT, 'data/tiles/carina');
+const { tileSize: TILE, overlap: OVERLAP, maxLevel } = JSON.parse(
+  readFileSync(join(PYRAMID, 'pyramid.json'), 'utf8'),
+);
+const LEVEL = 13;
+const TILES = join(PYRAMID, String(LEVEL));
+const LEVEL_WIDTH = Math.ceil(45680 / 2 ** (maxLevel - LEVEL));
+const LEVEL_HEIGHT = Math.ceil(28406 / 2 ** (maxLevel - LEVEL));
 
 // The widest 1.905:1 frame that stays inside the mosaic's ragged edges, with
 // the Gum 31 bubble just right of center. In level-13 pixels.
@@ -79,7 +86,7 @@ function cornerShade() {
 
 async function main() {
   const background = await carina();
-  const lockup = await sharp(readFileSync('public/brand/lockup-dark.svg'), { density: 600 })
+  const lockup = await sharp(readFileSync(join(ROOT, 'public/brand/lockup-dark.svg')), { density: 600 })
     .resize(LOCKUP_WIDTH)
     .png()
     .toBuffer({ resolveWithObject: true });
@@ -94,7 +101,7 @@ async function main() {
       },
     ])
     .jpeg({ quality: 86, mozjpeg: true })
-    .toFile('public/brand/share-carina.jpg');
+    .toFile(join(ROOT, 'public/brand/share-carina.jpg'));
   console.log('wrote public/brand/share-carina.jpg');
 }
 

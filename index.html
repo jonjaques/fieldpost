@@ -2,15 +2,16 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <!-- Google Tag Manager. Page views only; the app sends no custom events. -->
-    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5W94B29R"></script>
+    <!--
+      Google Tag Manager. Page views only; the app sends no custom events. The
+      gtm.js event is what fires the container's Page View triggers, so it is
+      queued before the container loads, as in Google's own snippet.
+    -->
     <script>
       window.dataLayer = window.dataLayer || [];
-      function gtag() {
-        dataLayer.push(arguments);
-      }
-      gtag('js', new Date());
+      window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
     </script>
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5W94B29R"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#121517" />

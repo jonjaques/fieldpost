@@ -1,10 +1,10 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Re-sets the outlined "Fieldpost" wordmark in public/brand/lockup-*.svg with
  * hand-kerned spacing. Only the wordmark path changes; the stamp, the colors
  * and the 241 × 50 viewBox stay as the brand kit shipped them.
  *
- *   node scripts/wordmark.mjs <dejavu ttf dir>
+ *   bun scripts/wordmark.mjs <dejavu ttf dir>
  *
  * The wordmark is DejaVu Serif Italic at 44 px on a baseline at y = 38,
  * starting at x = 44 (public/brand/notices.txt). Pass the ttf/ folder of the
@@ -20,11 +20,14 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import opentype from 'opentype.js';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 const fontDir = process.argv[2];
 if (!fontDir) {
-  console.error('usage: node scripts/wordmark.mjs <dejavu ttf dir>');
+  console.error('usage: bun scripts/wordmark.mjs <dejavu ttf dir>');
   process.exit(1);
 }
 
@@ -44,7 +47,9 @@ const KERNING = {
   st: -45,
 };
 
-const font = opentype.parse(readFileSync(join(fontDir, 'DejaVuSerif-Italic.ttf')).buffer);
+// Pass the Buffer itself: opentype copies it into an ArrayBuffer of its own.
+// The Buffer's .buffer can be a shared pool that starts before the file's bytes.
+const font = opentype.parse(readFileSync(join(fontDir, 'DejaVuSerif-Italic.ttf')));
 const scale = SIZE / font.unitsPerEm;
 const word = 'Fieldpost';
 
@@ -59,10 +64,11 @@ const paths = [...word].map((char, index) => {
 const d = paths.join(' ');
 
 for (const file of ['public/brand/lockup-dark.svg', 'public/brand/lockup-light.svg']) {
-  const svg = readFileSync(file, 'utf8');
+  const path = join(ROOT, file);
+  const svg = readFileSync(path, 'utf8');
   // The wordmark is the one path after the stamp's group.
   const pattern = /(<\/g><path fill="#[0-9A-Fa-f]{6}" d=")[^"]+(")/;
   if (!pattern.test(svg)) throw new Error(`${file}: wordmark path not found`);
-  writeFileSync(file, svg.replace(pattern, `$1${d}$2`));
+  writeFileSync(path, svg.replace(pattern, `$1${d}$2`));
   console.log(`wrote ${file}`);
 }

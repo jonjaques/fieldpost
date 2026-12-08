@@ -152,10 +152,10 @@ Google Tag Manager (container `GTM-5W94B29R`) loads from the top of `index.html`
 
 The identity comes from the Fieldpost brand kit. [docs/brand.md](docs/brand.md) holds its copy table and rules. The palette is mapped onto the shadcn tokens in [src/index.css](src/index.css): ink for the canvas and behind every label on the sky, panel for floating surfaces, paper for text, mist for metadata, and coral only for the active state, keyboard focus and the stamp. The UI uses the system sans and monospace, with tabular numerals in the readout. The lockups, stamp, favicons and share card are in [public/](public).
 
-Two scripts rebuild the brand images. Both run under Node and take the `ttf/` folder of the [DejaVu 2.37 release](https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37) where they need it:
+Two scripts rebuild the brand images. The wordmark script takes the `ttf/` folder of the [DejaVu 2.37 release](https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37). The share card runs under Node, because it uses sharp:
 
 ```sh
-node scripts/wordmark.mjs <dejavu ttf dir>   # re-set the hand-kerned wordmark in both lockups
+bun scripts/wordmark.mjs <dejavu ttf dir>    # re-set the hand-kerned wordmark in both lockups
 node scripts/share-card.mjs                  # the Carina link-preview card, from data/tiles/carina
 ```
 
