@@ -5,6 +5,9 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+import { ABOUT, BRAND_NAME, viewTitle } from './shared/brand';
+import { catalogShortcuts } from './shared/web-app-manifest';
 
 const TILE_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -40,8 +43,114 @@ function localTiles(): Plugin {
   };
 }
 
+/** The app's chrome color: the splash screen, title bar and theme-color meta. */
+const SURFACE = '#121517';
+
+/** A month, in seconds: how long the service worker keeps tiles it has cached. */
+const MONTH = 60 * 60 * 24 * 30;
+
+/**
+ * Makes Fieldpost an installable app that opens offline.
+ *
+ * The service worker precaches the app shell (the HTML, the bundle and the
+ * icons), so the installed app starts without the network and every shared
+ * link, which is a query string on "/", opens from the cached page.
+ * Tiles are cached as they are viewed, so a place you have looked at stays
+ * visible offline. They are immutable, so cache-first never serves a stale one.
+ *
+ * Updates wait for the visitor: a new deploy installs in the background and
+ * UpdatePrompt offers a reload, because reloading under someone mid-zoom would
+ * throw away their flight.
+ */
+function pwa(): Plugin[] {
+  const plugins = VitePWA({
+    registerType: 'prompt',
+    // UpdatePrompt registers the worker through virtual:pwa-register/react.
+    injectRegister: false,
+    // The Cloudflare plugin builds the client into dist/client, and the
+    // Worker's own bundle sits beside it in dist/fieldpost. Point the plugin
+    // at the client so the Worker's code never lands in the precache.
+    outDir: 'dist/client',
+    includeManifestIcons: false,
+    manifest: {
+      id: '/',
+      name: viewTitle(true, null),
+      short_name: BRAND_NAME,
+      description: ABOUT,
+      lang: 'en',
+      dir: 'ltr',
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      orientation: 'any',
+      theme_color: SURFACE,
+      background_color: SURFACE,
+      categories: ['education', 'science'],
+      // A shortcut or a link opened while the app is running reuses its
+      // window instead of stacking another WebGL context beside it.
+      launch_handler: { client_mode: ['navigate-existing', 'auto'] },
+      prefer_related_applications: false,
+      icons: [
+        { src: '/pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+        { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },
+      ],
+      shortcuts: catalogShortcuts(),
+    },
+    workbox: {
+      // The plugin adds the manifest itself; the glob already finds its icons.
+      globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+      // Share cards are for crawlers, and the app never shows them.
+      globIgnores: ['brand/share-*'],
+      // One file instead of sw.js plus a workbox-<hash>.js beside it.
+      inlineWorkboxRuntime: true,
+      cleanupOutdatedCaches: true,
+      // The page is "/", not "/index.html": static assets redirect the latter
+      // to the former, and "/" is what the Worker serves. Precache it under
+      // that name so installing never has to follow a redirect.
+      manifestTransforms: [
+        (entries) => ({ manifest: entries.map((entry) => (entry.url === 'index.html' ? { ...entry, url: '/' } : entry)) }),
+      ],
+      // Every view is "/" with a query, so any navigation gets the cached
+      // shell. Tiles are fetched, never navigated to, but keep them out anyway.
+      navigateFallback: '/',
+      navigateFallbackDenylist: [/^\/tiles\//],
+      runtimeCaching: [
+        {
+          // Roman tiles from the Worker. Workbox only lets a RegExp match
+          // other origins from the start of the URL, so match the path in code.
+          urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/tiles/'),
+          handler: 'CacheFirst',
+          options: {
+            cacheName: 'roman-tiles',
+            // Tiles average about 50 KB, so this caps the cache near 75 MB.
+            expiration: { maxEntries: 1500, maxAgeSeconds: MONTH, purgeOnQuotaError: true },
+            cacheableResponse: { statuses: [200] },
+          },
+        },
+        {
+          // The HiPS backdrop from CDS, which sends CORS headers, so the
+          // responses are readable and never opaque. A survey can be
+          // reprocessed, so these expire, but a month is far inside that.
+          urlPattern: /^https:\/\/alasky\.cds\.unistra\.fr\//,
+          handler: 'CacheFirst',
+          options: {
+            cacheName: 'hips-backdrop',
+            expiration: { maxEntries: 800, maxAgeSeconds: MONTH, purgeOnQuotaError: true },
+            cacheableResponse: { statuses: [200] },
+          },
+        },
+      ],
+    },
+  });
+  // Only the client gets a manifest and a service worker, not the Worker's build.
+  return plugins.map((plugin) => ({ ...plugin, applyToEnvironment: (environment) => environment.name === 'client' }));
+}
+
 export default defineConfig({
-  plugins: [localTiles(), react(), tailwindcss(), cloudflare()],
+  plugins: [localTiles(), react(), tailwindcss(), cloudflare(), pwa()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

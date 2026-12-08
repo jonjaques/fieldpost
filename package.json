@@ -11,7 +11,8 @@
     "typecheck": "tsc -b",
     "test": "bun test",
     "types": "wrangler types",
-    "deploy": "bun run build && wrangler deploy"
+    "deploy": "bun run build && wrangler deploy",
+    "icons": "pwa-assets-generator"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -32,12 +33,15 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.1",
     "opentype.js": "^2.0.0",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0",
+    "workbox-window": "^7.4.1",
     "wrangler": "^4.171.1"
   }
 }

@@ -31,6 +31,14 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!--
+      Installed on iOS: the home-screen name, and an opaque status bar. The UI
+      is not inset for the notch, so a translucent bar would cover the toolbar.
+      vite-plugin-pwa adds the manifest link at build time.
+    -->
+    <meta name="apple-mobile-web-app-title" content="Fieldpost" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <!--
       Every view is a query string on "/", and the camera writes a new one as it
       moves, so all of them point search engines at the one page. Absolute,
       because Vite tries to bundle a relative href; the Worker rewrites it for

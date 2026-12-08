@@ -9,6 +9,7 @@ import { SkyLabels } from './SkyLabels';
 import { SkyStatus } from './SkyStatus';
 import { STAGE_KEYS_ID, StageAnnouncer } from './StageAnnouncer';
 import { Toolbar } from './Toolbar';
+import { UpdatePrompt } from './UpdatePrompt';
 import { Viewer, ViewerContext } from './viewer';
 
 export function App() {
@@ -69,6 +70,7 @@ export function App() {
                 */}
                 <div className="flex w-min shrink-0 flex-col items-start gap-2 sm:w-max">
                   {narrow && <LinkCopied placement="stack" />}
+                  <UpdatePrompt />
                   <SkyStatus />
                   <Readout />
                 </div>

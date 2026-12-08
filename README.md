@@ -66,6 +66,18 @@ The selected observation is whichever image the center falls in, once that image
 
 Link previews get the same titles. Crawlers run no script, so the Worker rewrites `index.html` for each shared address with the view's title, its coordinates and field of view, and absolute URLs for `og:url` and the share card ([worker/meta.ts](worker/meta.ts)). Every preview uses one card, [public/brand/share-carina.jpg](public/brand/share-carina.jpg): Roman's wide view of the Carina Nebula complex with the lockup. The app does not render per-view images. The Worker also points `<link rel="canonical">` at the site root for every view, since the camera writes a new query string as it moves.
 
+### Installable app
+
+Fieldpost is a progressive web app, built by [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) in [vite.config.ts](vite.config.ts). Browsers offer to install it, and the installed app opens offline.
+
+- The service worker precaches the app shell: the page, the bundle and the icons. Every view is a query string on `/`, so any shared link opens from the cached page. The page is precached as `/`, the address the Worker serves, because static assets redirect `/index.html` there.
+- Roman tiles and HiPS backdrop tiles are cached as they are viewed, cache first, up to 1,500 and 800 entries and a month old. A place you have looked at stays visible offline.
+- A new deploy installs in the background and waits. [UpdatePrompt](src/app/UpdatePrompt.tsx) offers a reload, and an open window checks for a new version every hour. The view is in the address, so reloading keeps it.
+- The manifest has one app shortcut per catalog image, built from the catalog in [shared/web-app-manifest.ts](shared/web-app-manifest.ts). Its `launch_handler` reuses a running window, so a shortcut does not open a second WebGL context.
+- The install icons in `public/` are cut from the favicon by `bun run icons` ([pwa-assets.config.ts](pwa-assets.config.ts)). They are committed, so builds never need sharp.
+
+The service worker is not registered under `bun run dev`. Use `bun run preview` to try it.
+
 ### The Worker
 
 [worker/index.ts](worker/index.ts) serves `/tiles/<image>/<level>/<col>_<row>.<ext>` and `/`, the address of every shared view, where it adds link-preview tags. Other static assets never invoke it. For a tile it checks the edge cache, then R2, then NASA's copy if `UPSTREAM_FALLBACK` is on. With `MIRROR_ON_READ` it also writes fetched tiles to R2. It validates every address against the catalog first, so the route cannot be used as an open proxy.
@@ -170,12 +182,13 @@ node scripts/share-card.mjs                  # the Carina link-preview card, fro
 shared/catalog.ts        the six images: size, astrometry, tile layout, credits
 shared/brand.ts          approved copy and page titles, for the client and the Worker
 shared/view-query.ts     reading ra/dec/fov from an address
+shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
 src/viewer/              view model, controls, tile layers, engine, renderer (no React)
 src/app/                 React shell: canvas, panel, toolbar, readout, URL state
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews
-public/                  favicons, lockups, stamp, share card, robots.txt, sitemap
+public/                  favicons, install icons, lockups, stamp, share card, robots.txt, sitemap
 scripts/                 download, mirror and repackage the data; build the wordmark and share card
 tests/sky.test.ts        math and link-preview tests
 ```
