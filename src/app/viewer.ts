@@ -2,6 +2,7 @@ import { invalidate } from '@react-three/fiber';
 import { createContext, useContext } from 'react';
 import { create } from 'zustand';
 import { viewTitle } from '../../shared/brand';
+import { linkView } from '../../shared/view-query';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot, type Insets } from '../viewer/engine';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
@@ -60,7 +61,7 @@ export class Viewer {
     this.engine = new SkyEngine(survey);
     // A link that names a view goes there. A bare address opens on the home view.
     this.atHome = Object.keys(initial.view).length === 0;
-    this.engine.view.set(initial.view);
+    if (!this.atHome) this.engine.view.set(linkView(initial.view));
     this.engine.onInvalidate = () => invalidate();
     this.controls = new SkyControls(this.engine.view, element, () => invalidate());
     useViewerStore.setState({ surveyId: survey.id });
@@ -248,7 +249,7 @@ export class Viewer {
     // Read the address the way the constructor does: no coordinates means the
     // home view, and no bg means the default backdrop.
     this.atHome = Object.keys(next.view).length === 0;
-    this.engine.view.set(this.atHome ? this.homeView() : next.view);
+    this.engine.view.set(this.atHome ? this.homeView() : linkView(next.view));
     this.setSurvey(next.surveyId ?? DEFAULT_SURVEY_ID);
     invalidate();
   };

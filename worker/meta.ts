@@ -1,6 +1,6 @@
 import { ABOUT, viewTitle } from '../shared/brand';
 import { CATALOG, type CatalogImage } from '../shared/catalog';
-import { isHomeView, largeEnoughToSelect, parseViewParams } from '../shared/view-query';
+import { isHomeView, largeEnoughToSelect, linkView, parseViewParams } from '../shared/view-query';
 import { formatAngle, formatDec, formatRa, radecToVec } from '../src/sky/coords';
 import { TanPlane } from '../src/sky/wcs';
 
@@ -28,8 +28,10 @@ const FOOTPRINTS = CATALOG.map((image) => {
 /**
  * The Roman image a view centered here is in, if any: the one whose footprint
  * holds the position, provided it is large enough to see at this field of view
- * (the client's rule, SkyEngine.activeImage). A link without a field, or with
- * one the client would clamp to its minimum, skips the size check.
+ * (the client's rule, SkyEngine.activeImage). Without a field, or with one the
+ * client would clamp to its minimum, only the footprint counts. Links pass
+ * through linkView first, so one that names no field is checked at the width
+ * the client opens it at.
  */
 export function imageAt(ra: number, dec: number, fov?: number): CatalogImage | null {
   const direction = radecToVec(ra, dec);
@@ -45,7 +47,7 @@ export function pageMeta(search: URLSearchParams): PageMeta {
 
   const { ra, fov } = view;
   const dec = view.dec === undefined ? undefined : Math.max(-90, Math.min(90, view.dec));
-  const image = ra !== undefined && dec !== undefined ? imageAt(ra, dec, fov) : null;
+  const image = ra !== undefined && dec !== undefined ? imageAt(ra, dec, linkView(view).fov) : null;
   const where = [
     ra !== undefined && `RA ${formatRa(ra, 0)}`,
     dec !== undefined && `Dec ${formatDec(dec, 0)}`,

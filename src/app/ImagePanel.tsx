@@ -21,7 +21,7 @@ export function ImagePanel() {
       data-sky-inset="left"
       className="pointer-events-auto flex max-h-full w-78 max-w-[calc(100vw-5.5rem)] flex-col overflow-hidden rounded-panel border bg-card text-card-foreground shadow-lg shadow-black/40"
     >
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-2.5 pr-2 pl-3">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-2.5 pr-2 pl-3 pointer-coarse:gap-y-4">
         {/*
           The lockup carries outlined lettering, so it needs no font. Its stamp
           is 14px tall at 120px wide, and the padding is the quarter-stamp clear
@@ -42,7 +42,9 @@ export function ImagePanel() {
           the label last. It names the observation in view, because a shared
           link on a phone opens with the list collapsed. The collection name
           shrinks before the title does. The chevron sits in a 28px column, so
-          it lines up under the About button.
+          it lines up under the About button. On coarse pointers both this and
+          About grow 8px past their edges, so the rows sit 16px apart to keep
+          those targets from overlapping.
         */}
         <button
           type="button"

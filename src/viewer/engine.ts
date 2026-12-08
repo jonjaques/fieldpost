@@ -1,6 +1,6 @@
 import { Group, PerspectiveCamera } from 'three';
 import { CATALOG } from '../../shared/catalog';
-import { largeEnoughToSelect } from '../../shared/view-query';
+import { DEFAULT_LINK_FOV, largeEnoughToSelect } from '../../shared/view-query';
 import { DEG, dot, galacticToVec, normalize, vecToRadec } from '../sky/coords';
 import { HipsLayer, type HipsSurvey } from './hips-layer';
 import { createProjectionUniform } from './projection';
@@ -32,7 +32,7 @@ const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** How much of the viewport a Roman image fills when the view flies to it. */
 const IMAGE_FIT = 0.88;
 /** The opening view never gets narrower than this, however large the screen. */
-const MIN_HOME_FOV = 100;
+const MIN_HOME_FOV = DEFAULT_LINK_FOV;
 
 /**
  * The scene and its level-of-detail logic, independent of React.

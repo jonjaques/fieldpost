@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ABOUT, viewTitle } from '../shared/brand';
 import { CATALOG, CATALOG_BY_ID } from '../shared/catalog';
-import { isHomeView, largeEnoughToSelect, parseViewParams } from '../shared/view-query';
+import { DEFAULT_LINK_FOV, isHomeView, largeEnoughToSelect, linkView, parseViewParams } from '../shared/view-query';
 import { ARCSEC, DEG, formatRa, galacticToVec, radecToVec, separation, vecToGalactic, vecToRadec } from '../src/sky/coords';
 import { childTiles, faceToVec, tileContaining, tileFromIndex, tilePoint } from '../src/sky/healpix';
 import { TanPlane } from '../src/sky/wcs';
@@ -312,6 +312,15 @@ describe('link previews', () => {
     // The phone home view is about this wide, and its center lands in Carina.
     expect(pageMeta(centeredOn('carina', 108)).title).toBe('A sky view · Fieldpost');
     expect(pageMeta(centeredOn('carina', 8)).title).toBe('Carina Nebula Complex · Fieldpost');
+  });
+
+  test('a link with no field is titled at the width the client opens it at', () => {
+    // The client opens it at DEFAULT_LINK_FOV, where Orion is a speck.
+    const orion = CATALOG_BY_ID.get('orion')!;
+    const [ra, dec] = vecToRadec(plane('orion').pixelToWorld(orion.width / 2, orion.height / 2));
+    expect(pageMeta(new URLSearchParams(`ra=${ra}&dec=${dec}`)).title).toBe('A sky view · Fieldpost');
+    expect(linkView({ ra, dec })).toEqual({ ra, dec, fov: DEFAULT_LINK_FOV });
+    expect(linkView({ ra, dec, fov: 2 })).toEqual({ ra, dec, fov: 2 });
   });
 
   test('every image can be found from its own middle', () => {
