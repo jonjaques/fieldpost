@@ -68,7 +68,10 @@ export function zoomPath(fovFrom: number, fovTo: number, distance: number, rho =
       const u = (w0 / rho2) * (coshR0 * Math.tanh(rho * s + r0) - sinhR0);
       const fov = (w0 * coshR0) / Math.cosh(rho * s + r0);
       // Land exactly: the closed form drifts by rounding at the far end.
-      return t >= 1 ? { progress: 1, fov: w1 } : { progress: u / u1, fov };
+      if (t >= 1) return { progress: 1, fov: w1 };
+      // A near-pure zoom across a sliver of sky makes b huge, and u then cancels
+      // to rounding noise that can read as several times the trip. Keep it in range.
+      return { progress: Math.min(1, Math.max(0, u / u1)), fov };
     },
   };
 }

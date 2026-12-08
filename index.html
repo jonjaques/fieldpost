@@ -31,9 +31,10 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!--
-      Installed on iOS: the home-screen name, and an opaque status bar. The UI
-      is not inset for the notch, so a translucent bar would cover the toolbar.
-      vite-plugin-pwa adds the manifest link at build time.
+      Installed on iOS: the home-screen name, and an opaque status bar. With
+      viewport-fit=cover the installed app runs under the notch and the home
+      indicator, so the corner UI pads itself clear of them (p-safe-* in
+      src/index.css). vite-plugin-pwa adds the manifest link at build time.
     -->
     <meta name="apple-mobile-web-app-title" content="Fieldpost" />
     <meta name="mobile-web-app-capable" content="yes" />

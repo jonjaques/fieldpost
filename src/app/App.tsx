@@ -58,7 +58,7 @@ export function App() {
         {viewer && (
           <ViewerContext.Provider value={viewer}>
             <SkyLabels />
-            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-3 p-3 sm:p-4">
+            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-3 p-safe-3 sm:p-safe-4">
               <div className="flex min-h-0 items-start justify-between gap-3">
                 <ImagePanel />
                 <Toolbar />

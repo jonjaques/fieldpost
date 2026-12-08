@@ -107,6 +107,10 @@ function pwa(): Plugin[] {
       // One file instead of sw.js plus a workbox-<hash>.js beside it.
       inlineWorkboxRuntime: true,
       cleanupOutdatedCaches: true,
+      // Take the page that installed the worker, so the tiles of a first visit
+      // are cached too: most visitors arrive from a link and may never reload.
+      // Only an uncontrolled page is claimed, so updates still wait for Reload.
+      clientsClaim: true,
       // The page is "/", not "/index.html": static assets redirect the latter
       // to the former, and "/" is what the Worker serves. Precache it under
       // that name so installing never has to follow a redirect.
@@ -115,8 +119,11 @@ function pwa(): Plugin[] {
       ],
       // Every view is "/" with a query, so any navigation gets the cached
       // shell. Tiles are fetched, never navigated to, but keep them out anyway.
+      // So are files opened directly, such as robots.txt and sitemap.xml (a dot
+      // in the path, not the query, where "fov=2.81" has one), and Cloudflare's
+      // own /cdn-cgi/ pages.
       navigateFallback: '/',
-      navigateFallbackDenylist: [/^\/tiles\//],
+      navigateFallbackDenylist: [/^\/tiles\//, /^\/cdn-cgi\//, /^\/[^?]*\.\w+(?:\?|$)/],
       runtimeCaching: [
         {
           // Roman tiles from the Worker. Workbox only lets a RegExp match

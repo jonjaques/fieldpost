@@ -12,10 +12,12 @@ export default defineConfig({
   preset: {
     // The favicon already sits on its own dark tile, so it needs no padding.
     transparent: { sizes: [64, 192, 512], favicons: [], padding: 0 },
-    // Launchers crop maskable icons to their own shape, keeping only the
-    // central 80% for sure. Filling the corners with the tile color hides the
-    // favicon's rounded corners, and the padding keeps the stamp inside that zone.
-    maskable: { sizes: [512], padding: 0.3, resizeOptions: { background: '#121517' } },
+    // Launchers crop maskable icons to their own shape, keeping only a central
+    // circle 80% across for sure. Filling the corners with the tile color hides
+    // the favicon's rounded corners, and the padding keeps the stamp inside that
+    // circle: its corners sit 0.6 of the favicon's width from the center, so the
+    // favicon may span at most 0.4 / 0.6 of the icon. 0.3 left them 8px out.
+    maskable: { sizes: [512], padding: 0.35, resizeOptions: { background: '#121517' } },
     apple: { sizes: [] },
   },
   images: ['public/favicon.svg'],
