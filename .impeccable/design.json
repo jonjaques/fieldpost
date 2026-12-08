@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T02:12:50.454214+00:00",
+  "title": "Design System: Fieldpost",
+  "extensions": {
+    "colorMeta": {
+      "postmark-coral": {
+        "role": "primary",
+        "displayName": "Postmark Coral",
+        "canonical": "#ffa184",
+        "tonalRamp": [
+          "oklch(15% 0.12 40)",
+          "oklch(25% 0.12 40)",
+          "oklch(35% 0.12 40)",
+          "oklch(45% 0.12 40)",
+          "oklch(55% 0.12 40)",
+          "oklch(65% 0.12 40)",
+          "oklch(80% 0.12 40)",
+          "oklch(95% 0.12 40)"
+        ]
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "Night Ink",
+        "canonical": "#121517",
+        "tonalRamp": [
+          "oklch(15% 0.006 230)",
+          "oklch(25% 0.006 230)",
+          "oklch(35% 0.006 230)",
+          "oklch(45% 0.006 230)",
+          "oklch(55% 0.006 230)",
+          "oklch(65% 0.006 230)",
+          "oklch(80% 0.006 230)",
+          "oklch(95% 0.006 230)"
+        ]
+      },
+      "panel-slate": {
+        "role": "neutral",
+        "displayName": "Panel Slate",
+        "canonical": "#1c2124",
+        "tonalRamp": [
+          "oklch(15% 0.008 225)",
+          "oklch(25% 0.008 225)",
+          "oklch(35% 0.008 225)",
+          "oklch(45% 0.008 225)",
+          "oklch(55% 0.008 225)",
+          "oklch(65% 0.008 225)",
+          "oklch(80% 0.008 225)",
+          "oklch(95% 0.008 225)"
+        ]
+      },
+      "letter-paper": {
+        "role": "neutral",
+        "displayName": "Letter Paper",
+        "canonical": "#f5f1e8",
+        "tonalRamp": [
+          "oklch(15% 0.012 85)",
+          "oklch(25% 0.012 85)",
+          "oklch(35% 0.012 85)",
+          "oklch(45% 0.012 85)",
+          "oklch(55% 0.012 85)",
+          "oklch(65% 0.012 85)",
+          "oklch(80% 0.012 85)",
+          "oklch(95% 0.012 85)"
+        ]
+      },
+      "mist": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "#b1babd",
+        "tonalRamp": [
+          "oklch(15% 0.01 210)",
+          "oklch(25% 0.01 210)",
+          "oklch(35% 0.01 210)",
+          "oklch(45% 0.01 210)",
+          "oklch(55% 0.01 210)",
+          "oklch(65% 0.01 210)",
+          "oklch(80% 0.01 210)",
+          "oklch(95% 0.01 210)"
+        ]
+      },
+      "selected-graphite": {
+        "role": "neutral",
+        "displayName": "Selected Graphite",
+        "canonical": "#303639",
+        "tonalRamp": [
+          "oklch(15% 0.008 220)",
+          "oklch(25% 0.008 220)",
+          "oklch(35% 0.008 220)",
+          "oklch(45% 0.008 220)",
+          "oklch(55% 0.008 220)",
+          "oklch(65% 0.008 220)",
+          "oklch(80% 0.008 220)",
+          "oklch(95% 0.008 220)"
+        ]
+      },
+      "divider-pewter": {
+        "role": "neutral",
+        "displayName": "Divider Pewter",
+        "canonical": "#485155",
+        "tonalRamp": [
+          "oklch(15% 0.012 220)",
+          "oklch(25% 0.012 220)",
+          "oklch(35% 0.012 220)",
+          "oklch(45% 0.012 220)",
+          "oklch(55% 0.012 220)",
+          "oklch(65% 0.012 220)",
+          "oklch(80% 0.012 220)",
+          "oklch(95% 0.012 220)"
+        ]
+      },
+      "deep-space": {
+        "role": "neutral",
+        "displayName": "Deep Space",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(35% 0 0)",
+          "oklch(45% 0 0)",
+          "oklch(55% 0 0)",
+          "oklch(65% 0 0)",
+          "oklch(80% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "error-red": {
+        "role": "error",
+        "displayName": "Error Red",
+        "canonical": "oklch(0.704 0.191 22.216)",
+        "tonalRamp": [
+          "oklch(15% 0.191 22.2)",
+          "oklch(25% 0.191 22.2)",
+          "oklch(35% 0.191 22.2)",
+          "oklch(45% 0.191 22.2)",
+          "oklch(55% 0.191 22.2)",
+          "oklch(65% 0.191 22.2)",
+          "oklch(80% 0.191 22.2)",
+          "oklch(95% 0.191 22.2)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "Observation names in the list (600). The popover title uses 500."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Popover body text and button labels."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Collection line, metadata, blurbs, tooltips, sky labels (at 600)."
+      },
+      "credit": {
+        "displayName": "Credit",
+        "purpose": "Per-image credits and backdrop attribution; the floor size."
+      },
+      "readout": {
+        "displayName": "Readout",
+        "purpose": "Coordinates, filter IDs and URLs in tabular monospace."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sky-lift",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4)",
+        "purpose": "Every floating panel and control group over the sky, including popovers."
+      },
+      {
+        "name": "tip-lift",
+        "value": "0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.4)",
+        "purpose": "Tooltips and the Link copied status."
+      },
+      {
+        "name": "ring-keyline",
+        "value": "0 0 0 1px rgb(0 0 0 / 0.45)",
+        "purpose": "Dark keyline outside sky-label rings."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 5px #121517",
+        "purpose": "Ink halo behind the 2px coral focus outline (offset 2px)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.4, 0, 0.2, 1) 150ms",
+        "purpose": "Hover fills, border and color transitions."
+      },
+      {
+        "name": "popover-in-out",
+        "value": "fade + zoom 95% → 100%, 100ms",
+        "purpose": "Popover and tooltip enter/exit."
+      },
+      {
+        "name": "tooltip-delay",
+        "value": "300ms",
+        "purpose": "Delay before a tooltip opens."
+      },
+      {
+        "name": "status-dwell",
+        "value": "2000ms",
+        "purpose": "How long Link copied stays before fading."
+      },
+      {
+        "name": "label-fade",
+        "value": "opacity tracks field size, 8% → 16% of short side",
+        "purpose": "Sky labels fade out as a field grows on screen."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "lockup-min",
+        "value": "359px",
+        "purpose": "At or below this width the lockup drops to its 104px minimum."
+      },
+      {
+        "name": "sm",
+        "value": "640px",
+        "purpose": "Observation list opens by default; backdrop toggles go horizontal; gutter grows to 16px."
+      },
+      {
+        "name": "pointer-coarse",
+        "value": "(pointer: coarse)",
+        "purpose": "Controls reach a 44px hit area."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Toolbar stack",
+      "kind": "button",
+      "refersTo": "button-ghost-icon",
+      "description": "Ghost icon buttons stacked in a Panel Slate group with Sky lift; the zoom, home and link controls.",
+      "html": "<div class=\"ds-stack\"><button class=\"ds-icon-btn\" aria-label=\"Zoom in\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg></button><button class=\"ds-icon-btn\" aria-label=\"Zoom out\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg></button><hr class=\"ds-sep\"><button class=\"ds-icon-btn\" aria-label=\"Copy link to view\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/></svg></button></div>",
+      "css": ".ds-stack { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; background: #1c2124; border: 1px solid #485155; border-radius: 8px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); } .ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #f5f1e8; cursor: pointer; transition: background 150ms cubic-bezier(0.4,0,0.2,1); } .ds-icon-btn:hover { background: rgb(48 54 57 / 0.5); } .ds-icon-btn:active { transform: translateY(1px); } .ds-icon-btn:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); } .ds-sep { width: 100%; height: 1px; margin: 2px 0; border: 0; background: #485155; }"
+    },
+    {
+      "name": "Backdrop toggle",
+      "kind": "chip",
+      "refersTo": "backdrop-toggle",
+      "description": "Segmented outlined toggles joined edge to edge; the pressed backdrop is the one coral fill.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Sky backdrop\"><button class=\"ds-seg-item\" aria-pressed=\"true\">2MASS</button><button class=\"ds-seg-item\" aria-pressed=\"false\">DSS2</button><button class=\"ds-seg-item\" aria-pressed=\"false\">Gaia</button></div>",
+      "css": ".ds-seg { display: inline-flex; background: #1c2124; border-radius: 8px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); } .ds-seg-item { height: 28px; padding: 0 10px; font: 500 0.8rem/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: #f5f1e8; background: transparent; border: 1px solid #485155; border-left-width: 0; cursor: pointer; transition: background 150ms cubic-bezier(0.4,0,0.2,1); } .ds-seg-item:first-child { border-left-width: 1px; border-radius: 8px 0 0 8px; } .ds-seg-item:last-child { border-radius: 0 8px 8px 0; } .ds-seg-item:hover { background: #303639; } .ds-seg-item[aria-pressed=true] { background: #ffa184; color: #121517; } .ds-seg-item[aria-pressed=true]:hover { background: rgb(255 161 132 / 0.9); } .ds-seg-item:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); } .ds-seg-item:focus-visible { position: relative; z-index: 1; }"
+    },
+    {
+      "name": "Observation list",
+      "kind": "nav",
+      "refersTo": "observation-row-current",
+      "description": "The panel's navigation rows; the current observation gets a 3px coral leading rule and a filled background.",
+      "html": "<ul class=\"ds-list\"><li><button class=\"ds-row\" aria-current=\"true\"><span class=\"ds-thumb\"></span><span class=\"ds-row-text\"><span class=\"ds-row-title\">Orion Nebula</span><span class=\"ds-row-meta\">3.2 gigapixels · 8 October 2026</span></span></button></li><li><button class=\"ds-row\"><span class=\"ds-thumb\"></span><span class=\"ds-row-text\"><span class=\"ds-row-title\">Carina Nebula Complex</span><span class=\"ds-row-meta\">1.3 gigapixels · 23 October 2026</span></span></button></li></ul>",
+      "css": ".ds-list { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; width: 300px; background: #1c2124; border-radius: 12px; } .ds-row { display: flex; width: 100%; align-items: center; gap: 10px; padding: 6px 6px 6px 4px; border: 0; border-inline-start: 3px solid transparent; border-radius: 8px; background: transparent; color: #f5f1e8; text-align: left; cursor: pointer; transition: background 150ms cubic-bezier(0.4,0,0.2,1); } .ds-row:hover { background: rgb(48 54 57 / 0.5); } .ds-row[aria-current=true] { border-inline-start-color: #ffa184; background: #303639; } .ds-row:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); } .ds-thumb { width: 44px; height: 44px; flex-shrink: 0; border-radius: 6.4px; background: radial-gradient(circle at 40% 40%, #6b5a4a, #1a1f22); } .ds-row-text { min-width: 0; display: flex; flex-direction: column; } .ds-row-title { font: 600 0.875rem/1.43 system-ui, -apple-system, \"Segoe UI\", sans-serif; } .ds-row-meta { font: 400 0.75rem/1.33 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: #b1babd; }"
+    },
+    {
+      "name": "Sky label",
+      "kind": "custom",
+      "refersTo": "sky-label",
+      "description": "Ring plus a name tag on solid ink marking a Roman field on the sky; only the name is clickable.",
+      "html": "<div class=\"ds-sky\"><button class=\"ds-label\"><span class=\"ds-ring\"></span><span class=\"ds-tag\">Fornax A</span></button></div>",
+      "css": ".ds-sky { position: relative; width: 220px; height: 120px; background: radial-gradient(ellipse at 50% 40%, #3a3428, #000 70%); border-radius: 8px; } .ds-label { position: absolute; left: 50%; top: 40%; width: 0; height: 0; padding: 0; border: 0; background: none; outline: none; } .ds-ring { position: absolute; left: 0; top: 0; width: 36px; height: 36px; transform: translate(-50%,-50%); border: 1px solid rgb(245 241 232 / 0.7); border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45); transition: border-color 150ms; } .ds-label:hover .ds-ring { border-color: #f5f1e8; } .ds-tag { position: absolute; left: 0; top: 24px; transform: translateX(-50%); padding: 2px 6px; border-radius: 4.8px; background: #121517; color: #f5f1e8; font: 600 0.75rem/1.33 system-ui, -apple-system, \"Segoe UI\", sans-serif; white-space: nowrap; cursor: pointer; transition: background 150ms; } .ds-label:hover .ds-tag { background: #303639; } .ds-label:focus-visible .ds-tag { outline: 2px solid #ffa184; outline-offset: 2px; box-shadow: 0 0 0 5px #121517; }"
+    },
+    {
+      "name": "Coordinate readout",
+      "kind": "custom",
+      "refersTo": "readout",
+      "description": "Night Ink plate with tabular monospace RA, Dec, Field and Zoom.",
+      "html": "<dl class=\"ds-readout\"><dt>RA</dt><dd>17h 45m 40.04s</dd><dt>Dec</dt><dd>−29° 00′ 28.1″</dd><dt>Field</dt><dd>1′ 39″</dd><dt>Zoom</dt><dd>100%</dd></dl>",
+      "css": ".ds-readout { display: inline-grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 12px; row-gap: 2px; margin: 0; padding: 8px 12px; background: #121517; color: #f5f1e8; border: 1px solid #485155; border-radius: 8px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); font: 400 0.75rem/1.5 ui-monospace, \"SFMono-Regular\", Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-readout dt { color: #b1babd; } .ds-readout dd { margin: 0; }"
+    },
+    {
+      "name": "Filter chip",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "Static monospace pill for a Roman filter ID.",
+      "html": "<span class=\"ds-chips\"><span class=\"ds-chip\">F062</span><span class=\"ds-chip\">F158</span><span class=\"ds-chip\">F213</span></span>",
+      "css": ".ds-chips { display: inline-flex; gap: 4px; } .ds-chip { display: inline-flex; align-items: center; height: 20px; padding: 2px 8px; border-radius: 9999px; background: #303639; color: #f5f1e8; font: 500 0.75rem/1 ui-monospace, \"SFMono-Regular\", Consolas, monospace; }"
+    },
+    {
+      "name": "Panel popover",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Panel Slate surface with a pewter border, 12px radius and Sky lift; used for the About popover and the URL card.",
+      "html": "<div class=\"ds-panel\"><p class=\"ds-panel-title\">A sky atlas for the Nancy Grace Roman Space Telescope</p><p class=\"ds-panel-desc\">Explore images from the Nancy Grace Roman Space Telescope in the context of the full sky. Zoom in and share a link to the exact view.</p></div>",
+      "css": ".ds-panel { width: 288px; display: flex; flex-direction: column; gap: 2px; padding: 12px; background: #1c2124; color: #f5f1e8; border: 1px solid #485155; border-radius: 12px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); font: 400 0.875rem/1.43 system-ui, -apple-system, \"Segoe UI\", sans-serif; } .ds-panel p { margin: 0; } .ds-panel-title { font-weight: 500; } .ds-panel-desc { color: #b1babd; }"
+    },
+    {
+      "name": "URL input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Read-only monospace field for copying a view link by hand when the clipboard is refused.",
+      "html": "<input class=\"ds-input\" readonly value=\"https://fieldpost.example/?ra=266.4168&amp;dec=-29.0078&amp;fov=0.0275\">",
+      "css": ".ds-input { width: 240px; height: 32px; padding: 4px 10px; border: 1px solid #485155; border-radius: 8px; background: rgb(72 81 85 / 0.3); color: #f5f1e8; font: 400 0.75rem/1 ui-monospace, \"SFMono-Regular\", Consolas, monospace; transition: border-color 150ms; } .ds-input:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Postmarked Sky",
+    "overview": "The sky is the letter, and the interface is its envelope and postmark. Roman's imagery and the all-sky backdrop fill the whole window edge to edge. Everything Fieldpost adds sits around that view: a few dark, quiet surfaces in the corners, so the view can be read, framed and sent on. The stamp's small tilted window, like a Roman footprint on the sky, is the one emblem. Coral is the ink of the postmark. It appears only where something is active, focused or branded.\n\nThe system is dark-only and dense, and it stays out of the way. Panels float just above the sky, each with a single dark shadow that keeps them separate from bright stretches of the Milky Way. Controls are compact and exact, with system type and tabular numerals. Precision shows in true footprints, solid backing behind every label, and coordinates that gain digits as you zoom. Ornament plays no part. The imagery and its scientific color mappings are never tinted, overlaid with gradients, or framed by decoration.",
+    "keyCharacteristics": [
+      "The sky fills the full viewport. UI floats in the four corners and never letterboxes the view.",
+      "One night palette with no light theme: ink, panel slate, letter paper and mist.",
+      "Postmark Coral is reserved for the active state, keyboard focus and the stamp.",
+      "Each label or readout over the sky has solid ink behind it.",
+      "System sans for the interface, tabular monospace for coordinates.",
+      "Flat surfaces, plus one dark drop shadow that separates them from the imagery."
+    ],
+    "rules": [
+      {
+        "name": "The Postmark Rule",
+        "section": "colors",
+        "body": "Coral marks only what is active, focused or branded. A coral hover, heading, link, icon or decorative accent breaks the rule. If coral appears somewhere that isn't the current selection, a pressed toggle, keyboard focus or the stamp, it is a mistake."
+      },
+      {
+        "name": "The Hands-Off Imagery Rule",
+        "section": "colors",
+        "body": "UI color never touches the science. Don't tint, grade, vignette or overlay a gradient on Roman mosaics or backdrop surveys."
+      },
+      {
+        "name": "The Error Exception",
+        "section": "colors",
+        "body": "error-red exists only for invalid form state inherited from the component library. The viewer has no error surfaces that use it today. Don't promote it into an accent."
+      },
+      {
+        "name": "The Tabular Rule",
+        "section": "typography",
+        "body": "Every number that changes as the sky moves is set in monospace with tabular-nums. A proportional coordinate is a bug."
+      },
+      {
+        "name": "The No-Headline Rule",
+        "section": "typography",
+        "body": "The viewer has no display or headline type. The lockup is the only large identity element, and it is artwork. Don't introduce big type over the sky."
+      },
+      {
+        "name": "The Corners Rule",
+        "section": "layout",
+        "body": "UI sits in the four corners and leaves the center of the sky clear. A new persistent control joins an existing corner stack. It never adds a fifth floating island in the middle of the view."
+      },
+      {
+        "name": "The One Shadow Rule",
+        "section": "elevation",
+        "body": "A surface over the sky gets Sky lift and nothing more. No colored glows, inner shadows, stacked elevations or glassy blur."
+      }
+    ],
+    "dos": [
+      "Do put solid Night Ink behind any text drawn over the sky, including labels, readouts, attribution and status.",
+      "Do keep coral to the current observation's 3px rule, the pressed backdrop, keyboard focus and the stamp.",
+      "Do use the shared `focus-ring` (2px coral, 2px offset, 5px ink halo) on every interactive element.",
+      "Do give coarse-pointer controls a 44px hit area, using `TOUCH_TARGET` where the control can't grow.",
+      "Do set coordinates, filter IDs and URLs in tabular monospace.",
+      "Do use the outlined lockup SVGs from `public/brand/`, at 120px wide with a quarter-stamp of clear space and a 104px minimum. Below that size, use the stamp alone at 20–24px."
+    ],
+    "donts": [
+      "Don't add a light theme. The interface is dark-only by design (`color-scheme: dark`).",
+      "Don't tint, grade, blur or overlay gradients on the Roman imagery or the backdrop surveys.",
+      "Don't use coral for hover, links, headings, icons or decoration.",
+      "Don't add colored glows, glassmorphism, or more than one shadow per surface.",
+      "Don't place persistent UI in the middle of the sky. Join a corner stack.",
+      "Don't use pure white text. Letter Paper is the lightest text color.",
+      "Don't set type under 11px."
+    ]
+  }
+}
