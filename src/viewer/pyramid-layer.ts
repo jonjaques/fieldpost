@@ -4,12 +4,10 @@ import {
   DoubleSide,
   Group,
   LinearFilter,
-  LinearMipmapLinearFilter,
   Mesh,
   NormalBlending,
   PlaneGeometry,
   RedFormat,
-  SRGBColorSpace,
   ShaderMaterial,
   Texture,
   UnsignedByteType,
@@ -20,10 +18,13 @@ import { levelGrid, levelSize, tilePath, type CatalogImage } from '../../shared/
 import { footprintOf, nativeScale } from '../../shared/footprint';
 import { separation, type Vec3 } from '../sky/coords';
 import type { TanPlane } from '../sky/wcs';
+import { coverageMask } from './coverage-mask';
 import { PROJECT_FRAGMENT, PROJECT_VERTEX, type ProjectionUniform } from './projection';
-import { TileFetcher, type TileRequest } from './tile-fetcher';
-import { REPEATED_FAILURES, type TileProgress } from './tile-status';
+import { browserTiles, Tile, TileLifetime, type FrameInfo, type TileEnvironment } from './tile-lifetime';
+import type { TileProgress } from './tile-status';
 import type { SkyView } from './view';
+
+export type { FrameInfo } from './tile-lifetime';
 
 /** Unit quad spanning (0,0)-(1,1) with y pointing down the image. Shared by every tile. */
 const QUAD = new PlaneGeometry(1, 1).translate(0.5, 0.5, 0);
@@ -63,44 +64,28 @@ void main() {
 
 const FADE_MS = 180;
 const RETRY_MS = [1500, 5000, 15000];
-/** The base tile's blank padding never exceeds this 8-bit value. Real sky does. */
-const BLANK_THRESHOLD = 4;
-/** How far the coverage mask is pulled in from the footprint's edge, in base-tile pixels. */
-const MASK_INSET = 2;
 /** Points sampled along each viewport edge when working out what is on screen. */
 const OUTLINE_SAMPLES = 8;
 
-interface Tile {
-  key: string;
-  level: number;
-  col: number;
-  row: number;
-  /** Footprint in full-resolution raster pixels. */
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  /** Decoded and waiting for its turn to upload. See FrameInfo.upload. */
-  texture: Texture | null;
-  /** The part of the texture the quad shows, as offset and scale. Set with `texture`. */
-  textureUv: Vector4 | null;
-  mesh: Mesh<PlaneGeometry, ShaderMaterial> | null;
-  readyAt: number;
-  lastUsed: number;
-  attempts: number;
-  retryAt: number;
-}
+class ImageTile extends Tile {
+  /** The part of the texture the quad shows, as offset and scale. Set on arrival. */
+  textureUv: Vector4 | null = null;
 
-export interface FrameInfo {
-  frame: number;
-  now: number;
-  /** Device pixels per CSS pixel. */
-  dpr: number;
-  /**
-   * Send a texture to the GPU now. Returns false, and does nothing, once
-   * this frame's upload budget is spent: try again next frame.
-   */
-  upload: (texture: Texture) => boolean;
+  constructor(
+    key: string,
+    url: string,
+    pinned: boolean,
+    readonly level: number,
+    readonly col: number,
+    readonly row: number,
+    /** Footprint in full-resolution raster pixels. */
+    readonly x0: number,
+    readonly y0: number,
+    readonly x1: number,
+    readonly y1: number,
+  ) {
+    super(key, url, pinned);
+  }
 }
 
 /**
@@ -118,22 +103,17 @@ export class PyramidLayer {
   /** Angle from the image center to its farthest corner, radians. */
   readonly radius: number;
 
-  private readonly tiles = new Map<string, Tile>();
-  /** Tiles that have arrived but not yet been uploaded, oldest first. */
-  private readonly arrivals = new Set<Tile>();
-  private readonly fetcher: TileFetcher;
+  private readonly tiles: TileLifetime<ImageTile>;
   private readonly mask: IUniform<Texture>;
   private readonly baseLevel: number;
   private maskSize: { width: number; height: number } | null = null;
-  private disposed = false;
-  /** What the last frame was still waiting for. See `progress`. */
-  private readonly missing: TileProgress = { pending: 0, failing: 0 };
 
   constructor(
     readonly image: CatalogImage,
     private readonly tileBaseUrl: string,
     private readonly projection: ProjectionUniform,
-    private readonly onChange: () => void,
+    onChange: () => void,
+    private readonly environment: TileEnvironment = browserTiles,
   ) {
     const footprint = footprintOf(image);
     this.plane = footprint.plane;
@@ -147,11 +127,21 @@ export class PyramidLayer {
     white.needsUpdate = true;
     this.mask = { value: white };
 
-    this.fetcher = new TileFetcher({
-      concurrency: 10,
-      onLoad: (key, bitmap) => this.onTileLoaded(key, bitmap),
-      onError: (key) => this.onTileFailed(key),
-    });
+    this.tiles = new TileLifetime<ImageTile>(
+      {
+        group: this.group,
+        concurrency: 10,
+        fadeMs: FADE_MS,
+        retryMs: RETRY_MS,
+        keepLoaded: 160,
+        keepKnown: 4,
+        sharedGeometry: QUAD,
+        onChange,
+        arrive: (tile, bitmap) => this.onTileArrived(tile, bitmap),
+        buildMesh: (tile, texture) => this.buildMesh(tile, texture),
+      },
+      environment,
+    );
   }
 
   /** URL of the single tile that shows the whole image. Handy as a thumbnail. */
@@ -166,37 +156,30 @@ export class PyramidLayer {
 
   /** Tiles the current view still lacks, as of the last update. Zero while the image is off screen. */
   get progress(): Readonly<TileProgress> {
-    return this.missing;
+    return this.tiles.progress;
   }
 
   /** Forget the backoff and ask for every failed tile again, as when the network comes back. */
   retryNow(): void {
-    for (const tile of this.tiles.values()) {
-      tile.attempts = 0;
-      tile.retryAt = 0;
-    }
-    this.onChange();
+    this.tiles.retryNow();
   }
 
   /** Returns true while tiles are still fading in and another frame is needed. */
   update(view: SkyView, info: FrameInfo): boolean {
     const { image } = this;
     const { maxLevel } = image.pyramid;
-    const requests: TileRequest[] = [];
-
-    // The base tile is always kept: it is the fallback under everything, the
-    // source of the coverage mask, and what you see when the image is a speck.
-    const base = this.tile(this.baseLevel, 0, 0);
-    base.lastUsed = info.frame;
-    this.request(base, -1, info, requests);
+    this.tiles.begin(info);
 
     const inView = separation(view.forward, this.center) < view.radius + this.radius;
     const rect = inView ? this.visibleRect(view) : null;
     this.group.visible = rect !== null;
-    this.missing.pending = 0;
-    this.missing.failing = 0;
-    // The base tile loads even while the image is off screen, but only counts as missing on screen.
-    if (rect) this.countMissing(base);
+
+    // The base tile is always kept: it is the fallback under everything, the
+    // source of the coverage mask, and what you see when the image is a speck.
+    // It loads even while the image is off screen, but only counts as missing on screen.
+    const base = this.tile(this.baseLevel, 0, 0);
+    base.lastUsed = info.frame;
+    this.tiles.want(base, -1, rect !== null);
 
     let targetLevel = this.baseLevel;
     if (rect) {
@@ -218,21 +201,19 @@ export class PyramidLayer {
             const tile = this.tile(level, col, row);
             tile.lastUsed = info.frame;
             if (tile.mesh) continue;
-            this.countMissing(tile);
             // Coarse levels first, then nearest to the center of the view.
             const dx = (tile.x0 + tile.x1) / 2 - focus[0];
             const dy = (tile.y0 + tile.y1) / 2 - focus[1];
             const distance = Math.hypot(dx, dy) / span;
-            this.request(tile, (level - this.baseLevel) * 1000 + distance, info, requests);
+            this.tiles.want(tile, (level - this.baseLevel) * 1000 + distance, true);
           }
         }
       }
     }
-    this.fetcher.want(requests);
 
     // Tiles one level finer than needed stay visible: after zooming out they
     // are sharper than the coarse fallback until the right level arrives.
-    const shows = (tile: Tile): boolean =>
+    const shows = (tile: ImageTile): boolean =>
       rect !== null &&
       tile.level <= targetLevel + 1 &&
       tile.x1 > rect.x0 &&
@@ -241,22 +222,7 @@ export class PyramidLayer {
       tile.y0 < rect.y1 &&
       !this.hiddenByFinerTiles(tile, rect, targetLevel, info.now);
 
-    let animating = this.uploadArrivals(info, shows);
-    let drawn = 0;
-    for (const tile of this.tiles.values()) {
-      const mesh = tile.mesh;
-      if (!mesh) continue;
-      const show = shows(tile);
-      mesh.visible = show;
-      if (!show) continue;
-      drawn++;
-      const opacity = Math.min(1, (info.now - tile.readyAt) / FADE_MS);
-      mesh.material.uniforms.opacity!.value = opacity;
-      if (opacity < 1) animating = true;
-    }
-
-    this.evict(info.frame, Math.max(160, drawn * 2));
-    return animating;
+    return this.tiles.draw(shows);
   }
 
   /**
@@ -270,7 +236,7 @@ export class PyramidLayer {
    * correctly transparent.
    */
   private hiddenByFinerTiles(
-    tile: Tile,
+    tile: ImageTile,
     rect: { x0: number; y0: number; x1: number; y1: number },
     targetLevel: number,
     now: number,
@@ -289,7 +255,7 @@ export class PyramidLayer {
       for (let row = Math.floor(y0 / span); row < r1 && covered; row++) {
         for (let col = Math.floor(x0 / span); col < c1; col++) {
           const finer = this.tiles.get(`${level}/${col}_${row}`);
-          if (!finer?.mesh || now - finer.readyAt < FADE_MS) {
+          if (!finer || !this.tiles.faded(finer, now)) {
             covered = false;
             break;
           }
@@ -301,79 +267,35 @@ export class PyramidLayer {
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.fetcher.dispose();
-    for (const tile of this.tiles.values()) this.release(tile);
-    this.tiles.clear();
+    this.tiles.dispose();
     this.mask.value.dispose();
-  }
-
-  /**
-   * Upload the arrived tiles that this frame draws, as far as its budget
-   * goes, and give each its mesh. Returns true while some still wait for
-   * budget, so that another frame follows.
-   *
-   * The rest stay here, decoded: hidden under finer tiles, too fine for the
-   * view, or off screen after a fast zoom. Each is uploaded once it would be
-   * drawn, or freed on eviction. This is when three.js uploaded a texture
-   * before the queue, too: the first time its mesh was drawn. Uploading by
-   * whether a tile is requested instead holds back what should show (only
-   * every second level is requested, so a tile that lands just after the
-   * target level moves by one is not) and spends the budget on what will not.
-   */
-  private uploadArrivals(info: FrameInfo, shows: (tile: Tile) => boolean): boolean {
-    for (const tile of this.arrivals) {
-      if (!shows(tile)) continue;
-      if (!info.upload(tile.texture!)) return true;
-      this.arrivals.delete(tile);
-      this.addMesh(tile);
-    }
-    return false;
   }
 
   private tileUrl(level: number, col: number, row: number): string {
     return `${this.tileBaseUrl}/${tilePath(this.image, level, col, row)}`;
   }
 
-  private tile(level: number, col: number, row: number): Tile {
+  private tile(level: number, col: number, row: number): ImageTile {
     const key = `${level}/${col}_${row}`;
-    let tile = this.tiles.get(key);
-    if (!tile) {
-      const { tileSize, maxLevel } = this.image.pyramid;
-      const scale = 2 ** (maxLevel - level);
-      const size = levelSize(this.image, level);
-      tile = {
+    const known = this.tiles.get(key);
+    if (known) return known;
+    const { tileSize, maxLevel } = this.image.pyramid;
+    const scale = 2 ** (maxLevel - level);
+    const size = levelSize(this.image, level);
+    return this.tiles.add(
+      new ImageTile(
         key,
+        this.tileUrl(level, col, row),
+        level === this.baseLevel,
         level,
         col,
         row,
-        x0: col * tileSize * scale,
-        y0: row * tileSize * scale,
-        x1: Math.min((col + 1) * tileSize, size.width) * scale,
-        y1: Math.min((row + 1) * tileSize, size.height) * scale,
-        texture: null,
-        textureUv: null,
-        mesh: null,
-        readyAt: 0,
-        lastUsed: 0,
-        attempts: 0,
-        retryAt: 0,
-      };
-      this.tiles.set(key, tile);
-    }
-    return tile;
-  }
-
-  private countMissing(tile: Tile): void {
-    // A tile waiting to upload has arrived. It is only waiting to be drawn.
-    if (tile.mesh || tile.texture) return;
-    this.missing.pending++;
-    if (tile.attempts >= REPEATED_FAILURES) this.missing.failing++;
-  }
-
-  private request(tile: Tile, priority: number, info: FrameInfo, out: TileRequest[]): void {
-    if (tile.mesh || tile.texture || info.now < tile.retryAt) return;
-    out.push({ key: tile.key, url: this.tileUrl(tile.level, tile.col, tile.row), priority });
+        col * tileSize * scale,
+        row * tileSize * scale,
+        Math.min((col + 1) * tileSize, size.width) * scale,
+        Math.min((row + 1) * tileSize, size.height) * scale,
+      ),
+    );
   }
 
   /**
@@ -414,26 +336,8 @@ export class PyramidLayer {
     return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
   }
 
-  private onTileLoaded(key: string, bitmap: ImageBitmap): void {
-    const tile = this.tiles.get(key);
-    if (this.disposed || !tile || tile.mesh || tile.texture) {
-      bitmap.close();
-      return;
-    }
+  private onTileArrived(tile: ImageTile, bitmap: ImageBitmap): void {
     if (tile.level === this.baseLevel && !this.maskSize) this.buildMask(bitmap);
-
-    const texture = new Texture(bitmap);
-    texture.colorSpace = SRGBColorSpace;
-    texture.flipY = false;
-    texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
-    texture.magFilter = LinearFilter;
-    texture.minFilter = LinearMipmapLinearFilter;
-    texture.generateMipmaps = true;
-    texture.needsUpdate = true;
-    texture.onUpdate = () => {
-      bitmap.close();
-      texture.onUpdate = null;
-    };
 
     // Deep Zoom tiles carry `overlap` extra pixels on each interior edge. Map
     // the quad to the tile's own pixels only, so bilinear filtering at the
@@ -451,23 +355,15 @@ export class PyramidLayer {
       coreWidth / bitmap.width,
       coreHeight / bitmap.height,
     );
-    tile.texture = texture;
-    tile.attempts = 0;
-    // The fade runs from arrival, not from upload. A tile uploaded only once
-    // it comes into view, long after it arrived, then shows at once instead
-    // of fading in from the backdrop.
-    tile.readyAt = performance.now();
-    this.arrivals.add(tile);
-    this.onChange();
   }
 
   /** Build the mesh for a tile whose texture has just been uploaded. */
-  private addMesh(tile: Tile): void {
+  private buildMesh(tile: ImageTile, texture: Texture): Mesh<PlaneGeometry, ShaderMaterial> {
     const material = new ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       uniforms: {
-        map: { value: tile.texture! },
+        map: { value: texture },
         mask: this.mask,
         opacity: { value: 0 },
         uProjection: this.projection,
@@ -500,27 +396,11 @@ export class PyramidLayer {
       0, 0, 0, 1,
     );
     mesh.matrixWorldNeedsUpdate = true;
-    mesh.visible = false;
-
-    tile.mesh = mesh;
-    tile.texture = null;
     tile.textureUv = null;
-    this.group.add(mesh);
+    return mesh;
   }
 
-  private onTileFailed(key: string): void {
-    const tile = this.tiles.get(key);
-    if (!tile) return;
-    const delay = RETRY_MS[Math.min(tile.attempts, RETRY_MS.length - 1)]!;
-    tile.attempts++;
-    tile.retryAt = performance.now() + delay;
-    // Draw a frame now so the failure is counted, and wake the loop again
-    // when the retry is due so the request goes out again.
-    this.onChange();
-    setTimeout(() => !this.disposed && this.onChange(), delay + 20);
-  }
-
-  private maskUv(tile: Tile): Vector4 {
+  private maskUv(tile: ImageTile): Vector4 {
     if (!this.maskSize) return new Vector4(0, 0, 0, 0);
     const scale = 2 ** (this.image.pyramid.maxLevel - this.baseLevel);
     const w = this.maskSize.width * scale;
@@ -528,73 +408,12 @@ export class PyramidLayer {
     return new Vector4(tile.x0 / w, tile.y0 / h, (tile.x1 - tile.x0) / w, (tile.y1 - tile.y0) / h);
   }
 
-  /**
-   * Derive the coverage mask from the base tile: flood-fill the near-black
-   * padding inward from the borders, then pull the footprint in by one pixel
-   * so the mask only vouches for pixels that are certainly inside.
-   */
+  /** Derive the coverage mask from the base tile. See coverageMask. */
   private buildMask(bitmap: ImageBitmap): void {
     const { width, height } = bitmap;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) return;
-    context.drawImage(bitmap, 0, 0);
-    const rgba = context.getImageData(0, 0, width, height).data;
-
-    const outside = new Uint8Array(width * height);
-    const stack: number[] = [];
-    const visit = (x: number, y: number) => {
-      if (x < 0 || y < 0 || x >= width || y >= height) return;
-      const i = y * width + x;
-      if (outside[i]) return;
-      if (Math.max(rgba[i * 4]!, rgba[i * 4 + 1]!, rgba[i * 4 + 2]!) > BLANK_THRESHOLD) return;
-      outside[i] = 1;
-      stack.push(i);
-    };
-    for (let x = 0; x < width; x++) {
-      visit(x, 0);
-      visit(x, height - 1);
-    }
-    for (let y = 0; y < height; y++) {
-      visit(0, y);
-      visit(width - 1, y);
-    }
-    while (stack.length) {
-      const i = stack.pop()!;
-      const x = i % width;
-      const y = (i - x) / width;
-      visit(x + 1, y);
-      visit(x - 1, y);
-      visit(x, y + 1);
-      visit(x, y - 1);
-    }
-
-    // Pull the mask in by two pixels. One pixel of this tile spans hundreds of
-    // full-resolution pixels, and an edge pixel that passed the test may be
-    // mostly padding. Bilinear sampling spreads each mask pixel one pixel
-    // outward, so after two rounds the mask is positive only over pixels whose
-    // whole neighborhood held signal.
-    const inside = new Uint8Array(width * height);
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        let solid = true;
-        for (let dy = -MASK_INSET; dy <= MASK_INSET && solid; dy++) {
-          for (let dx = -MASK_INSET; dx <= MASK_INSET; dx++) {
-            const nx = x + dx;
-            const ny = y + dy;
-            if (nx < 0 || ny < 0 || nx >= width || ny >= height || outside[ny * width + nx]) {
-              solid = false;
-              break;
-            }
-          }
-        }
-        inside[y * width + x] = solid ? 255 : 0;
-      }
-    }
-
-    const texture = new DataTexture(inside, width, height, RedFormat, UnsignedByteType);
+    const rgba = this.environment.pixels(bitmap);
+    if (!rgba) return;
+    const texture = new DataTexture(coverageMask(rgba, width, height), width, height, RedFormat, UnsignedByteType);
     texture.magFilter = texture.minFilter = LinearFilter;
     texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
     texture.unpackAlignment = 1;
@@ -605,41 +424,5 @@ export class PyramidLayer {
     for (const tile of this.tiles.values()) {
       if (tile.mesh) tile.mesh.material.uniforms.uMaskUv!.value = this.maskUv(tile);
     }
-  }
-
-  private evict(frame: number, limit: number): void {
-    // A tile waiting to upload holds its decoded pixels, so it counts as loaded.
-    let loaded = 0;
-    for (const tile of this.tiles.values()) if (tile.mesh || tile.texture) loaded++;
-    if (loaded <= limit && this.tiles.size <= limit * 4) return;
-
-    const stale = [...this.tiles.values()]
-      .filter((tile) => tile.lastUsed < frame && tile.level !== this.baseLevel)
-      .sort((a, b) => a.lastUsed - b.lastUsed);
-    for (const tile of stale) {
-      if (loaded <= limit && this.tiles.size <= limit * 4) break;
-      if (tile.mesh || tile.texture) loaded--;
-      this.release(tile);
-      this.tiles.delete(tile.key);
-    }
-  }
-
-  private release(tile: Tile): void {
-    if (tile.texture) {
-      // Never uploaded, so the bitmap is still open.
-      (tile.texture.image as ImageBitmap).close();
-      tile.texture.dispose();
-      tile.texture = null;
-      tile.textureUv = null;
-      this.arrivals.delete(tile);
-    }
-    if (!tile.mesh) return;
-    this.group.remove(tile.mesh);
-    const texture = tile.mesh.material.uniforms.map!.value as Texture;
-    // The bitmap is closed on upload. A tile released before it was ever drawn still holds its own.
-    (texture.image as ImageBitmap | null)?.close();
-    texture.dispose();
-    tile.mesh.material.dispose();
-    tile.mesh = null;
   }
 }

@@ -1,16 +1,4 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  ClampToEdgeWrapping,
-  DoubleSide,
-  Group,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  Mesh,
-  ShaderMaterial,
-  SRGBColorSpace,
-  Texture,
-} from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, ShaderMaterial, type Texture } from 'three';
 import { separation, type Vec3 } from '../sky/coords';
 import {
   childTiles,
@@ -20,9 +8,8 @@ import {
   type HealpixTile,
 } from '../sky/healpix';
 import { PROJECT_FRAGMENT, PROJECT_VERTEX, type ProjectionUniform } from './projection';
-import type { FrameInfo } from './pyramid-layer';
-import { TileFetcher, type TileRequest } from './tile-fetcher';
-import { REPEATED_FAILURES, type TileProgress } from './tile-status';
+import { browserTiles, Tile, TileLifetime, type FrameInfo, type TileEnvironment } from './tile-lifetime';
+import type { TileProgress } from './tile-status';
 import type { SkyView } from './view';
 
 /** An all-sky survey published as HiPS (Hierarchical Progressive Survey) tiles. */
@@ -59,23 +46,24 @@ void main() {
 }`;
 
 const FADE_MS = 260;
+/** 2 s doubling with each failure in a row, up to 30 s. */
+const RETRY_MS = [2000, 4000, 8000, 16000, 30000];
 /** Angular width of a HEALPix base face, sqrt(4π / 12) radians. */
 const FACE_ANGLE = Math.sqrt(Math.PI / 3);
 /** Grid subdivisions per tile edge, by order. Coarse tiles curve more. */
 const SUBDIVISIONS = [16, 12, 8, 6, 4, 4, 2, 2];
 
-interface Tile {
-  key: string;
-  tile: HealpixTile;
-  center: Vec3;
-  radius: number;
-  /** Decoded and waiting for its turn to upload. See FrameInfo.upload. */
-  texture: Texture | null;
-  mesh: Mesh<BufferGeometry, ShaderMaterial> | null;
-  readyAt: number;
-  lastUsed: number;
-  attempts: number;
-  retryAt: number;
+class SkyTile extends Tile {
+  constructor(
+    key: string,
+    url: string,
+    readonly tile: HealpixTile,
+    readonly center: Vec3,
+    readonly radius: number,
+  ) {
+    // The 12 base tiles are always kept so the sky is never empty.
+    super(key, url, tile.order === 0);
+  }
 }
 
 /**
@@ -86,30 +74,33 @@ interface Tile {
  */
 export class HipsLayer {
   readonly group = new Group();
-  private readonly tiles = new Map<string, Tile>();
-  /** Tiles that have arrived but not yet been uploaded, oldest first. */
-  private readonly arrivals = new Set<Tile>();
-  private readonly fetcher: TileFetcher;
+  private readonly tiles: TileLifetime<SkyTile>;
   private readonly baseTiles: HealpixTile[] = [];
   /** Shared by every tile's material, so one write dims or brightens the whole sky. */
   private readonly brightness = { value: 1 };
-  private disposed = false;
-  /** What the last frame was still waiting for. See `progress`. */
-  private readonly missing: TileProgress = { pending: 0, failing: 0 };
 
   constructor(
     readonly survey: HipsSurvey,
     private readonly projection: ProjectionUniform,
     private readonly onChange: () => void,
+    environment: TileEnvironment = browserTiles,
   ) {
     this.group.name = `hips:${survey.id}`;
     this.group.matrixAutoUpdate = false;
     for (let face = 0; face < 12; face++) this.baseTiles.push(tileFromFaceXy(0, face, 0, 0));
-    this.fetcher = new TileFetcher({
-      concurrency: 8,
-      onLoad: (key, bitmap) => this.onTileLoaded(key, bitmap),
-      onError: (key) => this.onTileFailed(key),
-    });
+    this.tiles = new TileLifetime<SkyTile>(
+      {
+        group: this.group,
+        concurrency: 8,
+        fadeMs: FADE_MS,
+        retryMs: RETRY_MS,
+        keepLoaded: 72,
+        keepKnown: 6,
+        onChange,
+        buildMesh: (record, texture) => this.buildMesh(record, texture),
+      },
+      environment,
+    );
   }
 
   setBrightness(value: number): void {
@@ -119,16 +110,12 @@ export class HipsLayer {
 
   /** Tiles the current view still lacks, as of the last update. */
   get progress(): Readonly<TileProgress> {
-    return this.missing;
+    return this.tiles.progress;
   }
 
   /** Forget the backoff and ask for every failed tile again, as when the network comes back. */
   retryNow(): void {
-    for (const record of this.tiles.values()) {
-      record.attempts = 0;
-      record.retryAt = 0;
-    }
-    this.onChange();
+    this.tiles.retryNow();
   }
 
   update(view: SkyView, info: FrameInfo): boolean {
@@ -141,9 +128,7 @@ export class HipsLayer {
       return Math.max(0, Math.min(this.survey.maxOrder, Math.ceil(ideal - 0.6)));
     };
 
-    const requests: TileRequest[] = [];
-    this.missing.pending = 0;
-    this.missing.failing = 0;
+    this.tiles.begin(info);
     const visit = (tile: HealpixTile) => {
       const record = this.record(tile);
       const fromCenter = separation(view.forward, record.center);
@@ -161,120 +146,38 @@ export class HipsLayer {
       const wanted =
         tile.order === 0 || tile.order >= targetOrder || (targetOrder - tile.order) % 2 === 0;
       // Only tiles on screen count as missing. The base tiles behind the viewer load all the same.
-      // A tile waiting to upload has arrived. It is only waiting to be drawn.
-      if (wanted && !record.mesh && !record.texture && visible) {
-        this.missing.pending++;
-        if (record.attempts >= REPEATED_FAILURES) this.missing.failing++;
-      }
-      if (wanted && !record.mesh && !record.texture && info.now >= record.retryAt) {
-        const url = `${this.survey.baseUrl}/Norder${tile.order}/Dir${Math.floor(tile.ipix / 10000) * 10000}/Npix${tile.ipix}.${this.survey.extension}`;
-        requests.push({ key: record.key, url, priority: tile.order * 1000 + fromCenter / (record.radius || 1) });
-      }
+      if (wanted) this.tiles.want(record, tile.order * 1000 + fromCenter / (record.radius || 1), visible);
       if (visible && tile.order < targetOrder) for (const child of childTiles(tile)) visit(child);
     };
     for (const tile of this.baseTiles) visit(tile);
-    this.fetcher.want(requests);
 
-    const shows = (record: Tile): boolean =>
+    const shows = (record: SkyTile): boolean =>
       separation(view.forward, record.center) < view.radius + record.radius &&
       record.tile.order <= orderAt(record.center) + 1;
 
-    let animating = this.uploadArrivals(info, shows);
-    let drawn = 0;
-    for (const record of this.tiles.values()) {
-      const mesh = record.mesh;
-      if (!mesh) continue;
-      const show = shows(record);
-      mesh.visible = show;
-      if (!show) continue;
-      drawn++;
-      const opacity = Math.min(1, (info.now - record.readyAt) / FADE_MS);
-      mesh.material.uniforms.opacity!.value = opacity;
-      if (opacity < 1) animating = true;
-    }
-
-    this.evict(info.frame, Math.max(72, drawn * 2));
-    return animating;
+    return this.tiles.draw(shows);
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.fetcher.dispose();
-    for (const record of this.tiles.values()) this.release(record);
-    this.tiles.clear();
+    this.tiles.dispose();
   }
 
-  /**
-   * Upload the arrived tiles that this frame draws, as far as its budget
-   * goes, and give each its mesh. Returns true while some still wait for
-   * budget, so that another frame follows. The rest stay decoded until they
-   * would be drawn, or are freed on eviction (see PyramidLayer.uploadArrivals).
-   */
-  private uploadArrivals(info: FrameInfo, shows: (record: Tile) => boolean): boolean {
-    for (const record of this.arrivals) {
-      if (!shows(record)) continue;
-      if (!info.upload(record.texture!)) return true;
-      this.arrivals.delete(record);
-      this.addMesh(record);
-    }
-    return false;
-  }
-
-  private record(tile: HealpixTile): Tile {
+  private record(tile: HealpixTile): SkyTile {
     const key = `${tile.order}/${tile.ipix}`;
-    let record = this.tiles.get(key);
-    if (!record) {
-      const bounds = tileBounds(tile);
-      record = {
-        key,
-        tile,
-        center: bounds.center,
-        radius: bounds.radius,
-        texture: null,
-        mesh: null,
-        readyAt: 0,
-        lastUsed: 0,
-        attempts: 0,
-        retryAt: 0,
-      };
-      this.tiles.set(key, record);
-    }
-    return record;
-  }
-
-  private onTileLoaded(key: string, bitmap: ImageBitmap): void {
-    const record = this.tiles.get(key);
-    if (this.disposed || !record || record.mesh || record.texture) {
-      bitmap.close();
-      return;
-    }
-    const texture = new Texture(bitmap);
-    texture.colorSpace = SRGBColorSpace;
-    texture.flipY = false;
-    texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
-    texture.magFilter = LinearFilter;
-    texture.minFilter = LinearMipmapLinearFilter;
-    texture.generateMipmaps = true;
-    texture.needsUpdate = true;
-    texture.onUpdate = () => {
-      bitmap.close();
-      texture.onUpdate = null;
-    };
-    record.texture = texture;
-    record.attempts = 0;
-    // The fade runs from arrival, not from upload, as in PyramidLayer.
-    record.readyAt = performance.now();
-    this.arrivals.add(record);
-    this.onChange();
+    const known = this.tiles.get(key);
+    if (known) return known;
+    const bounds = tileBounds(tile);
+    const url = `${this.survey.baseUrl}/Norder${tile.order}/Dir${Math.floor(tile.ipix / 10000) * 10000}/Npix${tile.ipix}.${this.survey.extension}`;
+    return this.tiles.add(new SkyTile(key, url, tile, bounds.center, bounds.radius));
   }
 
   /** Build the mesh for a tile whose texture has just been uploaded. */
-  private addMesh(record: Tile): void {
+  private buildMesh(record: SkyTile, texture: Texture): Mesh<BufferGeometry, ShaderMaterial> {
     const material = new ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       uniforms: {
-        map: { value: record.texture! },
+        map: { value: texture },
         opacity: { value: 0 },
         brightness: this.brightness,
         uProjection: this.projection,
@@ -291,11 +194,7 @@ export class HipsLayer {
     mesh.matrixAutoUpdate = false;
     mesh.matrix.makeTranslation(record.center[0], record.center[1], record.center[2]);
     mesh.matrixWorldNeedsUpdate = true;
-    mesh.visible = false;
-
-    record.mesh = mesh;
-    record.texture = null;
-    this.group.add(mesh);
+    return mesh;
   }
 
   /**
@@ -305,7 +204,7 @@ export class HipsLayer {
    * Texture orientation was determined empirically against real tiles: the
    * image column follows HEALPix y and the image row follows HEALPix x.
    */
-  private buildGeometry(record: Tile): BufferGeometry {
+  private buildGeometry(record: SkyTile): BufferGeometry {
     const n = SUBDIVISIONS[record.tile.order] ?? 2;
     const positions = new Float32Array((n + 1) * (n + 1) * 3);
     const uvs = new Float32Array((n + 1) * (n + 1) * 2);
@@ -340,52 +239,5 @@ export class HipsLayer {
     geometry.setAttribute('uv', new BufferAttribute(uvs, 2));
     geometry.setIndex(indices);
     return geometry;
-  }
-
-  private onTileFailed(key: string): void {
-    const record = this.tiles.get(key);
-    if (!record) return;
-    const delay = Math.min(30000, 2000 * 2 ** record.attempts);
-    record.attempts++;
-    record.retryAt = performance.now() + delay;
-    // Draw a frame now so the failure is counted, and another when the retry is due.
-    this.onChange();
-    setTimeout(() => !this.disposed && this.onChange(), delay + 20);
-  }
-
-  private evict(frame: number, limit: number): void {
-    // A tile waiting to upload holds its decoded pixels, so it counts as loaded.
-    let loaded = 0;
-    for (const record of this.tiles.values()) if (record.mesh || record.texture) loaded++;
-    if (loaded <= limit && this.tiles.size <= limit * 6) return;
-
-    const stale = [...this.tiles.values()]
-      .filter((record) => record.lastUsed < frame && record.tile.order > 0)
-      .sort((a, b) => a.lastUsed - b.lastUsed);
-    for (const record of stale) {
-      if (loaded <= limit && this.tiles.size <= limit * 6) break;
-      if (record.mesh || record.texture) loaded--;
-      this.release(record);
-      this.tiles.delete(record.key);
-    }
-  }
-
-  private release(record: Tile): void {
-    if (record.texture) {
-      // Never uploaded, so the bitmap is still open.
-      (record.texture.image as ImageBitmap).close();
-      record.texture.dispose();
-      record.texture = null;
-      this.arrivals.delete(record);
-    }
-    if (!record.mesh) return;
-    this.group.remove(record.mesh);
-    record.mesh.geometry.dispose();
-    const texture = record.mesh.material.uniforms.map!.value as Texture;
-    // The bitmap is closed on upload. A tile released before it was ever drawn still holds its own.
-    (texture.image as ImageBitmap | null)?.close();
-    texture.dispose();
-    record.mesh.material.dispose();
-    record.mesh = null;
   }
 }
