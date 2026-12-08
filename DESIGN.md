@@ -22,6 +22,11 @@ typography:
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.43
+  control-label:
+    fontFamily: "system-ui, -apple-system, \"Segoe UI\", sans-serif"
+    fontSize: "0.8rem"
+    fontWeight: 500
+    lineHeight: 1
   label:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", sans-serif"
     fontSize: "0.75rem"
@@ -67,12 +72,29 @@ components:
   backdrop-toggle:
     backgroundColor: "{colors.panel-slate}"
     textColor: "{colors.letter-paper}"
+    typography: "{typography.control-label}"
     rounded: "{rounded.row}"
     height: "28px"
     padding: "0 10px"
   backdrop-toggle-pressed:
     backgroundColor: "{colors.postmark-coral}"
     textColor: "{colors.night-ink}"
+  copy-link:
+    backgroundColor: "{colors.panel-slate}"
+    textColor: "{colors.letter-paper}"
+    typography: "{typography.body}"
+    rounded: "{rounded.row}"
+    height: "36px"
+    padding: "0 12px"
+  panel-toggle:
+    backgroundColor: "transparent"
+    textColor: "{colors.mist}"
+    typography: "{typography.label}"
+    rounded: "{rounded.control}"
+    height: "24px"
+    padding: "0 0 0 4px"
+  panel-toggle-hover:
+    backgroundColor: "{colors.selected-graphite}"
   observation-row:
     backgroundColor: "transparent"
     textColor: "{colors.letter-paper}"
@@ -102,6 +124,12 @@ components:
   tooltip:
     backgroundColor: "{colors.night-ink}"
     textColor: "{colors.letter-paper}"
+    rounded: "{rounded.control}"
+    padding: "6px 12px"
+  status-plate:
+    backgroundColor: "{colors.night-ink}"
+    textColor: "{colors.letter-paper}"
+    typography: "{typography.label}"
     rounded: "{rounded.control}"
     padding: "6px 12px"
   input:
@@ -138,8 +166,8 @@ A cool, near-black night palette with warm paper text and a single warm coral po
 - **Postmark Coral** (`postmark-coral`): The active state and nothing else. It marks the pressed backdrop toggle, the 3 px leading rule on the current observation, the keyboard focus outline, and the brand stamp in the lockup. Text on coral is Night Ink.
 
 ### Neutral
-- **Night Ink** (`night-ink`): The canvas edge, the `theme-color`, and the solid backing behind every element drawn over the sky: sky labels, the coordinate readout, the attribution, tooltips and the "Link copied" status. Night Ink also forms the halo behind the focus ring.
-- **Panel Slate** (`panel-slate`): Floating UI surfaces, namely the observation panel, the toolbar stack, the backdrop toggle group, the About popover and the manual-copy URL card.
+- **Night Ink** (`night-ink`): The canvas edge, the `theme-color`, and the solid backing behind every element drawn over the sky: sky labels, the coordinate readout, the attribution, tooltips, the "Link copied" status and the sky status. Night Ink also forms the halo behind the focus ring, and the inset that keeps the ring apart from a coral fill.
+- **Panel Slate** (`panel-slate`): Floating UI surfaces, namely the observation panel, the toolbar stack, the backdrop toggle group, the "Copy link to view" panel, the About popover and the manual-copy URL card.
 - **Letter Paper** (`letter-paper`): Primary text and icons. It is a warm off-white, never pure white.
 - **Mist** (`mist`): Metadata, including the collection line, image size and date, blurbs, credits, readout keys and popover descriptions.
 - **Selected Graphite** (`selected-graphite`): The filled surface of the current observation row, filter chips, and hover fills (at 50% in ghost controls and list rows).
@@ -164,7 +192,8 @@ A cool, near-black night palette with warm paper text and a single warm coral po
 ### Hierarchy
 - **Title** (600, 14px, 1.43): Observation names in the list. The popover title uses weight 500.
 - **Body** (400, 14px, 1.43): Popover body text and button labels (buttons are weight 500).
-- **Label** (400, 12px, 1.625 for prose): The collection line, image size and date, blurbs, tooltips, About definitions and backdrop toggle labels. Sky labels use this size at weight 600.
+- **Control label** (500, 12.8px, 1): Backdrop toggle labels and other `sm` controls. It sits between Label and Body so a segmented control reads as a control, not as metadata.
+- **Label** (400, 12px, 1.625 for prose): The collection line and the panel toggle, image size and date, blurbs, tooltips, status, About definitions, and the phone label under the link icon. Sky labels use this size at weight 600, and the observation name in the panel toggle uses weight 500 in Letter Paper.
 - **Credit** (400, 11px, 1.375): Per-image credit lines and the backdrop attribution. This is the floor size. Don't go smaller.
 - **Readout** (400, 12px mono, tabular numerals): RA, Dec, Field and Zoom values, filter chips and the shareable URL.
 
@@ -178,11 +207,11 @@ A cool, near-black night palette with warm paper text and a single warm coral po
 The sky fills the viewport (`fixed inset-0`). A pointer-transparent overlay holds the UI in a two-row flex frame with a 12px gutter (16px from 640px up):
 
 - **Top left:** the observation panel, 312px wide, never wider than the viewport minus 88px. It grows to full height and scrolls inside.
-- **Top right:** the toolbar. The backdrop toggle group is horizontal from 640px up and stacks vertically below that. Under it sit the zoom, home and link controls, stacked vertically.
-- **Bottom left:** the coordinate readout.
+- **Top right:** the toolbar. The backdrop toggle group is horizontal from 640px up and stacks vertically below that. Under it, at the same width, sits the "Copy link to view" panel, and under that the zoom and home controls, stacked vertically.
+- **Bottom left:** the status stack: status plates above the coordinate readout, left-aligned. On phones the readout sets the stack's width, so a long status wraps instead of pushing into the attribution.
 - **Bottom right:** the attribution, right-aligned, capped at 55% width on phones and 448px on larger screens.
 
-Below 640px the observation list starts collapsed, so it doesn't cover the sky. The link control stays reachable at every size. Under 360px the lockup drops from 120px to its 104px minimum. On coarse pointers each control reaches 44px, either by growing to `size-11` or through an invisible `-inset-2` hit area (`TOUCH_TARGET`) where there is no room to draw it larger.
+Below 640px the observation list starts collapsed, so it doesn't cover the sky, and the panel toggle names the observation in view. The link control stays reachable at every size. The open panel never reaches the bottom row, so on phones transient status ("Link copied") goes to the status stack rather than beside its control, where it would cover the panel. Under 360px the lockup drops from 120px to its 104px minimum. On coarse pointers each control reaches 44px, either by growing to `size-11` or through an invisible `-inset-2` hit area (`TOUCH_TARGET`) where there is no room to draw it larger.
 
 Internal rhythm is tight and built on 2, 4, 6, 8 and 12px steps. List rows are separated by 2px, the list is padded 6px, and the panel header is padded 10px vertically and 12px at the start. Panels and controls sit 8–12px apart.
 
@@ -194,7 +223,7 @@ Surfaces are flat and tonal. Night Ink is the deepest, Panel Slate is one step u
 
 ### Shadow Vocabulary
 - **Sky lift** (`box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4)`): Every floating panel and control group, including popovers.
-- **Tip lift** (`box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.4)`): Tooltips and the "Link copied" status.
+- **Tip lift** (`box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.4)`): Tooltips, the zoom explanation, and the status plates ("Link copied" and the sky status).
 - **Ring keyline** (`box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45)`): The thin dark keyline outside each sky-label ring, so the 70% paper circle reads against stars.
 
 ### Named Rules
@@ -202,7 +231,7 @@ Surfaces are flat and tonal. Night Ink is the deepest, Panel Slate is one step u
 
 ## Shapes
 
-The corners are gently rounded, and radius grows with surface size: labels 4.8px, small controls and thumbnails 6.4px, buttons, rows, toggles and the readout 8px, panels and popovers 12px. Filter chips are full pills. Observation footprints and sky-label rings are drawn true to the sky. Rings are perfect circles at 1.5 times the field's radius, never shorter than 18px. All borders are 1px Divider Pewter, apart from the current row's 3px coral leading rule.
+The corners are gently rounded, and radius grows with surface size: labels 4.8px, small controls, thumbnails, the panel toggle, tooltips and status plates 6.4px, buttons, rows, toggles, the link panel and the readout 8px, panels and popovers 12px. Filter chips are full pills. Observation footprints and sky-label rings are drawn true to the sky. Rings are perfect circles at 1.5 times the field's radius, never shorter than 18px. All borders are 1px Divider Pewter, apart from the current row's 3px coral leading rule.
 
 ## Components
 
@@ -210,11 +239,14 @@ The corners are gently rounded, and radius grows with surface size: labels 4.8px
 Compact, quiet and exact. Nearly every button in the viewer is a ghost icon button.
 - **Shape:** gently rounded (8px; 6.4px at the `icon-sm` size).
 - **Ghost icon (primary pattern):** transparent with a Letter Paper icon. The toolbar uses 36px buttons, and the panel header uses 28px buttons with a 44px touch hit area.
-- **Hover / Focus:** hover fills with Selected Graphite at 50%. Keyboard focus is a 2px coral outline at a 2px offset, with a 5px Night Ink halo (`focus-ring`). Pressing nudges the button down 1px. Focus never shifts layout.
+- **Hover / Focus:** hover fills with Selected Graphite at 50%. Keyboard focus is a 2px coral outline at a 2px offset, with a 5px Night Ink halo (`focus-ring`). Pressing nudges the button down 1px. Focus never shifts layout, and it appears at once: transitions cover only the fill, the text color and the press nudge, never the outline or halo.
 - **Filled coral (`default`):** exists in the library. Reserve it for a single active or committed action, per the Postmark Rule.
 
+### Copy link panel
+"Copy link to view" is its own Panel Slate panel under the backdrop picker and the same width, so it reads as a peer of the picker rather than a fourth zoom button. It has a 1px Divider Pewter border, 8px radius and Sky lift, with a link icon and the label at 14px weight 500, 36px tall (44px on coarse pointers). Its hover is an opaque mix of Panel Slate and Selected Graphite, because the sky sits right behind it. On phones it stands upright inside the picker's width: icon over the short label "Copy link", at 12px. After a copy the icon becomes a check for 2 seconds. When the clipboard refuses, the URL card opens below it.
+
 ### Backdrop toggle
-A segmented control of outlined toggles (Divider Pewter) on Panel Slate, joined edge to edge. The pressed backdrop fills with Postmark Coral and Night Ink text. Labels are 12.8px, weight 500. The control is 28px tall, or 44px on coarse pointers. A tooltip names each survey.
+A segmented control of outlined toggles (Divider Pewter) on Panel Slate, joined edge to edge. The pressed backdrop fills with Postmark Coral and Night Ink text. Labels use Control label (12.8px, weight 500). The control is 28px tall, or 44px on coarse pointers. A tooltip names each survey. On wide screens it opens to the left of the whole picker, because below a toggle it would cover the link panel and beside one it would cover the next toggle. On phones it opens beside its own toggle. Keyboard focus on the pressed toggle adds a 2px Night Ink inset inside the coral fill, so the coral ring is separated from the fill by a 4px ink band.
 
 ### Chips
 - **Style:** filter IDs as monospace pills, Selected Graphite with Letter Paper text, 20px tall.
@@ -230,26 +262,39 @@ A segmented control of outlined toggles (Divider Pewter) on Panel Slate, joined 
 - **Style:** 32px tall, 1px Divider Pewter stroke, Divider Pewter fill at 30%, 8px radius. The shareable URL is set in 12px monospace and selected on focus.
 - **Focus:** the shared coral focus ring.
 
+### Panel toggle
+The row under the lockup is the list's one toggle: a single tab stop with `aria-expanded`. It reads "{Observation} · Roman · First images", with the observation name in Letter Paper at weight 500 and the collection in Mist; the collection truncates first. With no observation in view it reads "Roman · First images". The chevron sits at the row's end in a 28px column, under the About button, and turns over when the list opens. The row is 24px tall (28px plus `TOUCH_TARGET` on coarse pointers), 6.4px radius, with the Selected Graphite 50% hover. The view is in an observation only when the center falls in it and its radius spans at least 8% of the short side, the size at which its sky label starts to fade. Below that the image is a speck: the sky label names it and the panel toggle does not.
+
 ### Navigation: the observation list
 The panel is the navigation. Each row pairs a 44px thumbnail (6.4px radius) with the observation name (Title) and the size and date (Label, Mist).
 - **Hover:** Selected Graphite at 50%.
 - **Current:** a 3px Postmark Coral leading rule, a filled Selected Graphite background, and `aria-current="true"`. The current row expands below to show the blurb, monospace filter chips, the credit line and an external "Caption and downloads at NASA" link with an up-right arrow.
 
 ### Sky label (signature)
-A circle and a name tag on the sky for each Roman field. The ring is 1px Letter Paper at 70% with a dark keyline, and becomes fully opaque on hover. The name sits 6px below the ring, at 12px weight 600, on solid Night Ink with a 4.8px radius. Only the name takes clicks, so a drag that starts over the field still moves the sky. Labels fade out as a field grows from 8% to 16% of the shorter screen side.
+A circle and a name tag on the sky for each Roman field. The ring is 1px Letter Paper at 70% with a dark keyline, and becomes fully opaque on hover. The name sits 6px below the ring, at 12px weight 600, on solid Night Ink with a 4.8px radius. Only the name takes clicks, so a drag that starts over the field still moves the sky. On coarse pointers an invisible area grows the name to a 44px target without touching the ring. Labels fade out as a field grows from 8% to 16% of the shorter screen side. The layer is a pointer shortcut only: the observation list offers the same fly-to, so the labels are hidden from assistive tech and kept out of the Tab order.
 
 ### Coordinate readout (signature)
-A Night Ink plate in the bottom-left corner, 8px radius, with a 1px border and Sky lift. It is a two-column definition list in tabular monospace: RA, Dec, Field, and Zoom inside an image. Keys are Mist and values are Letter Paper. Precision grows below a 1° field.
+A Night Ink plate in the bottom-left corner, 8px radius, with a 1px border and Sky lift. It is a two-column definition list in tabular monospace: RA, Dec, Field, and Zoom while the view is in an observation. Keys are Mist and values are Letter Paper. Precision grows below a 1° field. The value column is at least 14ch wide, the width of the finest coordinates, so the plate holds its size as digits come and go.
+
+The Zoom key explains itself: a dotted underline in Mist marks it as a button, and on hover, tap, Enter or Space it opens "100% is one Roman pixel per screen pixel" above the whole plate, so the tip never covers the value. The tip wears the tooltip plate.
+
+### Sky stage
+The sky itself is focusable (`role="application"`, named "Sky view") and described by its keyboard instructions: arrow keys pan, plus and minus zoom. Because the stage fills the window, its focus ring is drawn inset over the canvas: a 2px coral outline inside a 5px Night Ink band. After a fly-to lands, the stage names the observation once in a polite status region that is never drawn.
 
 ### Tooltips and status
-Night Ink, 6.4px radius, 12px text, Tip lift. They appear after a 300ms delay. "Link copied" uses the same plate beside the link control in a polite status region and fades out after 2 seconds.
+Night Ink, 6.4px radius, 12px text, Tip lift, no border. Tooltips appear after a 300ms delay. Status plates wear the same plate: the bordered plate belongs to the readout, the instrument, and status is the tip that sits on it.
+
+- **Link copied:** "Link copied" over a short form of the link in 11px Mist monospace, so the sender can see which view went out. It sits beside the link control on wide screens and at the top of the status stack on phones, taking the readout's width. It stays up for 2 seconds.
+- **Sky status:** above the readout, with a Mist icon: "Loading the sky…" (the icon spins unless reduced motion is set), "Some tiles couldn't load. Retrying." and "You're offline. Retrying when you reconnect." It is debounced, so ordinary panning never shows it.
+
+**The Quiet Status Rule.** Three polite regions speak: "Link copied", sky trouble, and the observation name on arrival. Loading is shown but never announced, because the sky has nothing to read and "Loading" after every flight would talk over the arrival. A new status joins one of these regions or the visible stack. It never adds another voice.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** put solid Night Ink behind any text drawn over the sky, including labels, readouts, attribution and status.
 - **Do** keep coral to the current observation's 3px rule, the pressed backdrop, keyboard focus and the stamp.
-- **Do** use the shared `focus-ring` (2px coral, 2px offset, 5px ink halo) on every interactive element.
+- **Do** use the shared `focus-ring` (2px coral, 2px offset, 5px ink halo) on every interactive element, and let it appear at once. Transition the fill, never `all`.
 - **Do** give coarse-pointer controls a 44px hit area, using `TOUCH_TARGET` where the control can't grow.
 - **Do** set coordinates, filter IDs and URLs in tabular monospace.
 - **Do** use the outlined lockup SVGs from `public/brand/`, at 120px wide with a quarter-stamp of clear space and a 104px minimum. Below that size, use the stamp alone at 20–24px.

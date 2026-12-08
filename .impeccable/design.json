@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-08T02:12:50.454214+00:00",
+  "generatedAt": "2026-12-08T02:47:32.228278+00:00",
   "title": "Design System: Fieldpost",
   "extensions": {
     "colorMeta": {
@@ -149,9 +149,13 @@
         "displayName": "Body",
         "purpose": "Popover body text and button labels."
       },
+      "control-label": {
+        "displayName": "Control label",
+        "purpose": "Backdrop toggle labels and other sm controls (12.8px, 500)."
+      },
       "label": {
         "displayName": "Label",
-        "purpose": "Collection line, metadata, blurbs, tooltips, sky labels (at 600)."
+        "purpose": "Collection line and panel toggle, metadata, blurbs, tooltips, status, sky labels (at 600)."
       },
       "credit": {
         "displayName": "Credit",
@@ -171,7 +175,7 @@
       {
         "name": "tip-lift",
         "value": "0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.4)",
-        "purpose": "Tooltips and the Link copied status."
+        "purpose": "Tooltips, the zoom explanation, and the status plates (Link copied, sky status)."
       },
       {
         "name": "ring-keyline",
@@ -181,14 +185,14 @@
       {
         "name": "focus-halo",
         "value": "0 0 0 5px #121517",
-        "purpose": "Ink halo behind the 2px coral focus outline (offset 2px)."
+        "purpose": "Ink halo behind the 2px coral focus outline (offset 2px). On a pressed coral toggle a 2px ink inset is added inside the fill."
       }
     ],
     "motion": [
       {
         "name": "ease-standard",
         "value": "cubic-bezier(0.4, 0, 0.2, 1) 150ms",
-        "purpose": "Hover fills, border and color transitions."
+        "purpose": "Hover fills, text color and the press nudge. Never the focus outline or halo: focus appears at once."
       },
       {
         "name": "popover-in-out",
@@ -203,12 +207,12 @@
       {
         "name": "status-dwell",
         "value": "2000ms",
-        "purpose": "How long Link copied stays before fading."
+        "purpose": "How long Link copied stays up."
       },
       {
         "name": "label-fade",
         "value": "opacity tracks field size, 8% → 16% of short side",
-        "purpose": "Sky labels fade out as a field grows on screen."
+        "purpose": "Sky labels fade out as a field grows on screen. At 8% the view counts as in that observation and the panel toggle names it."
       }
     ],
     "breakpoints": [
@@ -234,17 +238,33 @@
       "name": "Toolbar stack",
       "kind": "button",
       "refersTo": "button-ghost-icon",
-      "description": "Ghost icon buttons stacked in a Panel Slate group with Sky lift; the zoom, home and link controls.",
-      "html": "<div class=\"ds-stack\"><button class=\"ds-icon-btn\" aria-label=\"Zoom in\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg></button><button class=\"ds-icon-btn\" aria-label=\"Zoom out\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg></button><hr class=\"ds-sep\"><button class=\"ds-icon-btn\" aria-label=\"Copy link to view\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/></svg></button></div>",
-      "css": ".ds-stack { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; background: #1c2124; border: 1px solid #485155; border-radius: 8px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); } .ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #f5f1e8; cursor: pointer; transition: background 150ms cubic-bezier(0.4,0,0.2,1); } .ds-icon-btn:hover { background: rgb(48 54 57 / 0.5); } .ds-icon-btn:active { transform: translateY(1px); } .ds-icon-btn:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); } .ds-sep { width: 100%; height: 1px; margin: 2px 0; border: 0; background: #485155; }"
+      "description": "Ghost icon buttons stacked in a Panel Slate group with Sky lift: zoom in, zoom out and Show full sky. The link control is its own panel above it.",
+      "html": "<div class=\"ds-stack\"><button class=\"ds-icon-btn\" aria-label=\"Zoom in\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg></button><button class=\"ds-icon-btn\" aria-label=\"Zoom out\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg></button><hr class=\"ds-sep\"><button class=\"ds-icon-btn\" aria-label=\"Show full sky\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></svg></button></div>",
+      "css": ".ds-stack { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; background: #1c2124; border: 1px solid #485155; border-radius: 8px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); } .ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #f5f1e8; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4,0,0.2,1), translate 150ms cubic-bezier(0.4,0,0.2,1); } .ds-icon-btn:hover { background: rgb(48 54 57 / 0.5); } .ds-icon-btn:active { translate: 0 1px; } .ds-icon-btn:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); } .ds-sep { width: 100%; height: 1px; margin: 2px 0; border: 0; background: #485155; }"
+    },
+    {
+      "name": "Copy link panel",
+      "kind": "button",
+      "refersTo": "copy-link",
+      "description": "\"Copy link to view\" as its own Panel Slate panel under the backdrop picker, at the picker's width, with an opaque hover. The icon becomes a check for 2 seconds after a copy.",
+      "html": "<button class=\"ds-copy\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/></svg><span>Copy link to view</span></button>",
+      "css": ".ds-copy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 168px; height: 36px; padding: 0 12px; border: 1px solid #485155; border-radius: 8px; background: #1c2124; color: #f5f1e8; font: 500 0.875rem/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; cursor: pointer; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); transition: background-color 150ms cubic-bezier(0.4,0,0.2,1), translate 150ms cubic-bezier(0.4,0,0.2,1); } .ds-copy:hover { background: color-mix(in oklch, #1c2124, #303639); } .ds-copy:active { translate: 0 1px; } .ds-copy:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); }"
     },
     {
       "name": "Backdrop toggle",
       "kind": "chip",
       "refersTo": "backdrop-toggle",
-      "description": "Segmented outlined toggles joined edge to edge; the pressed backdrop is the one coral fill.",
-      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Sky backdrop\"><button class=\"ds-seg-item\" aria-pressed=\"true\">2MASS</button><button class=\"ds-seg-item\" aria-pressed=\"false\">DSS2</button><button class=\"ds-seg-item\" aria-pressed=\"false\">Gaia</button></div>",
-      "css": ".ds-seg { display: inline-flex; background: #1c2124; border-radius: 8px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); } .ds-seg-item { height: 28px; padding: 0 10px; font: 500 0.8rem/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: #f5f1e8; background: transparent; border: 1px solid #485155; border-left-width: 0; cursor: pointer; transition: background 150ms cubic-bezier(0.4,0,0.2,1); } .ds-seg-item:first-child { border-left-width: 1px; border-radius: 8px 0 0 8px; } .ds-seg-item:last-child { border-radius: 0 8px 8px 0; } .ds-seg-item:hover { background: #303639; } .ds-seg-item[aria-pressed=true] { background: #ffa184; color: #121517; } .ds-seg-item[aria-pressed=true]:hover { background: rgb(255 161 132 / 0.9); } .ds-seg-item:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); } .ds-seg-item:focus-visible { position: relative; z-index: 1; }"
+      "description": "Segmented outlined toggles joined edge to edge; the pressed backdrop is the one coral fill. Focus on the pressed toggle adds an ink inset so the coral ring stands apart from the fill.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Sky backdrop\"><button class=\"ds-seg-item\" aria-pressed=\"true\">Infrared</button><button class=\"ds-seg-item\" aria-pressed=\"false\">Visible</button><button class=\"ds-seg-item\" aria-pressed=\"false\">Gaia</button></div>",
+      "css": ".ds-seg { display: inline-flex; background: #1c2124; border-radius: 8px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); } .ds-seg-item { height: 28px; padding: 0 10px; font: 500 0.8rem/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; color: #f5f1e8; background: transparent; border: 1px solid #485155; border-left-width: 0; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4,0,0.2,1), color 150ms cubic-bezier(0.4,0,0.2,1); } .ds-seg-item:first-child { border-left-width: 1px; border-radius: 8px 0 0 8px; } .ds-seg-item:last-child { border-radius: 0 8px 8px 0; } .ds-seg-item:hover { background: #303639; } .ds-seg-item[aria-pressed=true] { background: #ffa184; color: #121517; } .ds-seg-item[aria-pressed=true]:hover { background: rgb(255 161 132 / 0.9); } .ds-seg-item:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); } .ds-seg-item:focus-visible { position: relative; z-index: 1; } .ds-seg-item[aria-pressed=true]:focus-visible { box-shadow: inset 0 0 0 2px var(--fp-ink, #121517), 0 0 0 5px var(--fp-ink, #121517); }"
+    },
+    {
+      "name": "Panel toggle",
+      "kind": "nav",
+      "refersTo": "panel-toggle",
+      "description": "The image list's one toggle, under the lockup: the observation in view, the collection, and a chevron in a 28px column under the About button.",
+      "html": "<button class=\"ds-ptoggle\" aria-expanded=\"false\"><span class=\"ds-ptoggle-text\"><span class=\"ds-ptoggle-title\">Orion Nebula</span><span class=\"ds-ptoggle-coll\"> · Roman · First images</span></span><span class=\"ds-ptoggle-chev\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></span></button>",
+      "css": ".ds-ptoggle { display: flex; align-items: center; width: 290px; height: 24px; padding: 0 0 0 4px; border: 0; border-radius: 6.4px; background: transparent; color: #b1babd; font: 400 0.75rem/1 system-ui, -apple-system, \"Segoe UI\", sans-serif; text-align: left; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4,0,0.2,1); } .ds-ptoggle:hover { background: rgb(48 54 57 / 0.5); } .ds-ptoggle:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); } .ds-ptoggle-text { display: flex; flex: 1; min-width: 0; } .ds-ptoggle-title { color: #f5f1e8; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-ptoggle-coll { min-width: 0; flex-shrink: 1000; white-space: pre; overflow: hidden; text-overflow: ellipsis; } .ds-ptoggle-chev { display: grid; place-items: center; width: 28px; flex-shrink: 0; color: #f5f1e8; } .ds-ptoggle[aria-expanded=true] .ds-ptoggle-chev svg { transform: rotate(180deg); }"
     },
     {
       "name": "Observation list",
@@ -266,9 +286,17 @@
       "name": "Coordinate readout",
       "kind": "custom",
       "refersTo": "readout",
-      "description": "Night Ink plate with tabular monospace RA, Dec, Field and Zoom.",
-      "html": "<dl class=\"ds-readout\"><dt>RA</dt><dd>17h 45m 40.04s</dd><dt>Dec</dt><dd>−29° 00′ 28.1″</dd><dt>Field</dt><dd>1′ 39″</dd><dt>Zoom</dt><dd>100%</dd></dl>",
-      "css": ".ds-readout { display: inline-grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 12px; row-gap: 2px; margin: 0; padding: 8px 12px; background: #121517; color: #f5f1e8; border: 1px solid #485155; border-radius: 8px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); font: 400 0.75rem/1.5 ui-monospace, \"SFMono-Regular\", Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-readout dt { color: #b1babd; } .ds-readout dd { margin: 0; }"
+      "description": "Night Ink plate with tabular monospace RA, Dec, Field and Zoom; the value column holds at least 14ch so the plate keeps its width as precision changes.",
+      "html": "<dl class=\"ds-readout\"><dt>RA</dt><dd>17h 45m 40.04s</dd><dt>Dec</dt><dd>−29° 00′ 28.1″</dd><dt>Field</dt><dd>1.6′</dd><dt><button class=\"ds-zoom-key\">Zoom</button></dt><dd>100%</dd></dl>",
+      "css": ".ds-readout { display: inline-grid; grid-template-columns: auto minmax(14ch, auto); align-items: baseline; column-gap: 12px; row-gap: 2px; margin: 0; padding: 8px 12px; background: #121517; color: #f5f1e8; border: 1px solid #485155; border-radius: 8px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); font: 400 0.75rem/1.5 ui-monospace, \"SFMono-Regular\", Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-readout dt { color: #b1babd; } .ds-readout dd { margin: 0; } .ds-zoom-key { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: help; border-radius: 4.8px; text-decoration: underline dotted; text-underline-offset: 2px; } .ds-zoom-key:hover { color: #f5f1e8; } .ds-zoom-key:focus-visible { outline: 2px solid var(--fp-coral, #ffa184); outline-offset: 2px; box-shadow: 0 0 0 5px var(--fp-ink, #121517); }"
+    },
+    {
+      "name": "Status plate",
+      "kind": "custom",
+      "refersTo": "status-plate",
+      "description": "The tip plate for status over the sky: Link copied with the short link, and sky trouble above the readout. No border, 6.4px, Tip lift.",
+      "html": "<div class=\"ds-status-stack\"><p class=\"ds-status\"><span class=\"ds-status-title\">Link copied</span><span class=\"ds-status-url\">fieldpost.app/?ra=83…&amp;fov=0.5</span></p><p class=\"ds-status ds-status-row\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 12v4\"/><path d=\"M12 20h.01\"/><path d=\"M17 18h.5a1 1 0 0 0 0-9h-1.79A7 7 0 1 0 7 17.708\"/></svg><span>Some tiles couldn’t load. Retrying.</span></p></div>",
+      "css": ".ds-status-stack { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 8px; } .ds-status { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 6px 12px; border-radius: 6.4px; background: #121517; color: #f5f1e8; font: 400 0.75rem/1.4 system-ui, -apple-system, \"Segoe UI\", sans-serif; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.4); } .ds-status-title { font-weight: 500; } .ds-status-url { color: #b1babd; font: 400 0.6875rem/1.375 ui-monospace, \"SFMono-Regular\", Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-status-row { flex-direction: row; align-items: flex-start; gap: 6px; } .ds-status-row svg { flex-shrink: 0; margin-top: 2px; color: #b1babd; }"
     },
     {
       "name": "Filter chip",
@@ -284,7 +312,7 @@
       "refersTo": "panel",
       "description": "Panel Slate surface with a pewter border, 12px radius and Sky lift; used for the About popover and the URL card.",
       "html": "<div class=\"ds-panel\"><p class=\"ds-panel-title\">A sky atlas for the Nancy Grace Roman Space Telescope</p><p class=\"ds-panel-desc\">Explore images from the Nancy Grace Roman Space Telescope in the context of the full sky. Zoom in and share a link to the exact view.</p></div>",
-      "css": ".ds-panel { width: 288px; display: flex; flex-direction: column; gap: 2px; padding: 12px; background: #1c2124; color: #f5f1e8; border: 1px solid #485155; border-radius: 12px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); font: 400 0.875rem/1.43 system-ui, -apple-system, \"Segoe UI\", sans-serif; } .ds-panel p { margin: 0; } .ds-panel-title { font-weight: 500; } .ds-panel-desc { color: #b1babd; }"
+      "css": ".ds-panel { width: 288px; display: flex; flex-direction: column; gap: 6px; padding: 12px; background: #1c2124; color: #f5f1e8; border: 1px solid #485155; border-radius: 12px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4); font: 400 0.875rem/1.43 system-ui, -apple-system, \"Segoe UI\", sans-serif; } .ds-panel p { margin: 0; } .ds-panel-title { font-weight: 500; } .ds-panel-desc { color: #b1babd; }"
     },
     {
       "name": "URL input",
@@ -341,12 +369,17 @@
         "name": "The One Shadow Rule",
         "section": "elevation",
         "body": "A surface over the sky gets Sky lift and nothing more. No colored glows, inner shadows, stacked elevations or glassy blur."
+      },
+      {
+        "name": "The Quiet Status Rule",
+        "section": "components",
+        "body": "Three polite regions speak: \"Link copied\", sky trouble, and the observation name on arrival. Loading is shown but never announced, because the sky has nothing to read and \"Loading\" after every flight would talk over the arrival. A new status joins one of these regions or the visible stack. It never adds another voice."
       }
     ],
     "dos": [
       "Do put solid Night Ink behind any text drawn over the sky, including labels, readouts, attribution and status.",
       "Do keep coral to the current observation's 3px rule, the pressed backdrop, keyboard focus and the stamp.",
-      "Do use the shared `focus-ring` (2px coral, 2px offset, 5px ink halo) on every interactive element.",
+      "Do use the shared `focus-ring` (2px coral, 2px offset, 5px ink halo) on every interactive element, and let it appear at once. Transition the fill, never `all`.",
       "Do give coarse-pointer controls a 44px hit area, using `TOUCH_TARGET` where the control can't grow.",
       "Do set coordinates, filter IDs and URLs in tabular monospace.",
       "Do use the outlined lockup SVGs from `public/brand/`, at 120px wide with a quarter-stamp of clear space and a 104px minimum. Below that size, use the stamp alone at 20–24px."
