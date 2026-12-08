@@ -62,7 +62,7 @@ The view lives in the query string and is rewritten, without adding history entr
 
 The selected observation is whichever image the center falls in, once that image is large enough to see: its radius has to span 8% of the screen's short side. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
 
-Link previews get the same titles. Crawlers run no script, so the Worker rewrites `index.html` for each shared address with the view's title, its coordinates and field of view, and absolute URLs for `og:url` and the share card ([worker/meta.ts](worker/meta.ts)). Every preview uses the brand's fallback card image. The app does not render per-view images.
+Link previews get the same titles. Crawlers run no script, so the Worker rewrites `index.html` for each shared address with the view's title, its coordinates and field of view, and absolute URLs for `og:url` and the share card ([worker/meta.ts](worker/meta.ts)). Every preview uses one card, [public/brand/share-carina.jpg](public/brand/share-carina.jpg): Roman's wide view of the Carina Nebula complex with the lockup. The app does not render per-view images. The Worker also points `<link rel="canonical">` at the site root for every view, since the camera writes a new query string as it moves.
 
 ### The Worker
 
@@ -128,7 +128,7 @@ rclone copy data/dzi/galactic-center r2:fieldpost-tiles/galactic-center --transf
 rclone copy data/tiles/fornax-a      r2:fieldpost-tiles/fornax-a --transfers 64 --exclude pyramid.json
 ```
 
-Once every pyramid is in the bucket, set `UPSTREAM_FALLBACK` and `MIRROR_ON_READ` to `off` in [wrangler.jsonc](wrangler.jsonc).
+Once every pyramid is in the bucket, set `UPSTREAM_FALLBACK` and `MIRROR_ON_READ` to `off` in [wrangler.jsonc](wrangler.jsonc). That is the current state: the bucket holds all six pyramids, about 253,000 objects, and all five repackaged images are active. To confirm the bucket against `data/` after a change, run `rclone check data/tiles r2:fieldpost-tiles --one-way --size-only --exclude pyramid.json`, and the same for `data/dzi`.
 
 ## Deploy
 
@@ -142,9 +142,22 @@ Two things to know before real traffic:
 - The Worker is served only at `fieldpost.jonjaques.com`, a Custom Domain declared in [wrangler.jsonc](wrangler.jsonc). The first deploy creates its DNS record and certificate. `workers.dev` is off because the Cache API does nothing there, so every tile request would read R2.
 - Every tile request invokes the Worker even on a cache hit. If request volume matters, give the bucket its own custom domain with CORS enabled and pass that as the tile base URL to `SkyEngine`. Cached tiles then never touch the Worker.
 
+### Search and analytics
+
+[public/robots.txt](public/robots.txt) keeps crawlers out of `/tiles/` and points at [public/sitemap.xml](public/sitemap.xml), which lists only the root. Both name `fieldpost.jonjaques.com`, as does the `WebSite` structured data in [index.html](index.html).
+
+Google Tag Manager (container `GTM-5W94B29R`) loads from the top of `index.html`. The app sends no custom events. The camera rewrites the address with `history.replaceState` as it moves, so in the GA4 data stream's enhanced measurement settings, turn off "Page changes based on browser history events". Otherwise every pan counts as a page view.
+
 ## Brand
 
 The identity comes from the Fieldpost brand kit. [docs/brand.md](docs/brand.md) holds its copy table and rules. The palette is mapped onto the shadcn tokens in [src/index.css](src/index.css): ink for the canvas and behind every label on the sky, panel for floating surfaces, paper for text, mist for metadata, and coral only for the active state, keyboard focus and the stamp. The UI uses the system sans and monospace, with tabular numerals in the readout. The lockups, stamp, favicons and share card are in [public/](public).
+
+Two scripts rebuild the brand images. The wordmark script takes the `ttf/` folder of the [DejaVu 2.37 release](https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37). The share card runs under Node, because it uses sharp:
+
+```sh
+bun scripts/wordmark.mjs <dejavu ttf dir>    # re-set the hand-kerned wordmark in both lockups
+node scripts/share-card.mjs                  # the Carina link-preview card, from data/tiles/carina
+```
 
 ## Layout
 
@@ -157,8 +170,8 @@ src/viewer/              view model, controls, tile layers, engine (no React)
 src/app/                 React shell: canvas, panel, toolbar, readout, URL state
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews
-public/                  favicons, lockups, stamp, share card
-scripts/                 download, mirror and repackage the data
+public/                  favicons, lockups, stamp, share card, robots.txt, sitemap
+scripts/                 download, mirror and repackage the data; build the wordmark and share card
 tests/sky.test.ts        math and link-preview tests
 ```
 

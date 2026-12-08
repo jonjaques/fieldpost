@@ -10,7 +10,7 @@
  * Resumable. Existing non-empty files are skipped, so rerun after a failure.
  *
  *   bun scripts/mirror-dzi.ts                      # galactic-center, all levels
- *   bun scripts/mirror-dzi.ts orion carina         # other images
+ *   bun scripts/mirror-dzi.ts <image id>...        # other images not in shared/repackaged.json
  *   bun scripts/mirror-dzi.ts --levels=0-12        # a level range
  *   bun scripts/mirror-dzi.ts --concurrency=32
  */
@@ -146,6 +146,12 @@ for (const id of ids.length ? ids : ['galactic-center']) {
   const image = CATALOG_BY_ID.get(id);
   if (!image) {
     console.error(`unknown image "${id}". Known: ${[...CATALOG_BY_ID.keys()].join(', ')}`);
+    process.exit(2);
+  }
+  // The catalog gives a repackaged image its own grid, which NASA's tiles do
+  // not follow, and the app no longer reads NASA's copy of it.
+  if (!image.mirrorsUpstream) {
+    console.error(`"${id}" is served from its repackaged pyramid (shared/repackaged.json), so there is nothing to mirror.`);
     process.exit(2);
   }
   await mirror(image);
