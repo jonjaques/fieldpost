@@ -5,17 +5,24 @@ import { viewTitle } from '../../shared/brand';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot, type Insets } from '../viewer/engine';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
+import { SkyStatusTracker, type SkyStatus } from '../viewer/tile-status';
 import { formatUrl, parseUrl } from './url-state';
+
+/** Whether the sky has everything it needs. `offline` is a failure while the browser reports no network. */
+export type SkyLoadState = SkyStatus | 'offline';
 
 interface ViewerStore {
   /** Throttled copy of the view for the readouts. Null until the first frame. */
   frame: FrameSnapshot | null;
   surveyId: string;
+  /** Debounced: changes a few times per load at most, never every frame. */
+  skyStatus: SkyLoadState;
 }
 
 export const useViewerStore = create<ViewerStore>(() => ({
   frame: null,
   surveyId: DEFAULT_SURVEY_ID,
+  skyStatus: 'settled',
 }));
 
 const READOUT_INTERVAL_MS = 80;
@@ -37,6 +44,9 @@ export class Viewer {
   private seen = { lon: NaN, lat: NaN, fov: NaN };
   /** True until the opening view has been fitted to the real viewport. */
   private atHome: boolean;
+  private readonly status = new SkyStatusTracker();
+  private statusTimer: ReturnType<typeof setTimeout> | undefined;
+  private statusDueAt: number | null = null;
 
   constructor(private readonly element: HTMLElement) {
     const initial = parseUrl(window.location.search);
@@ -49,6 +59,8 @@ export class Viewer {
     this.controls = new SkyControls(this.engine.view, element, () => invalidate());
     useViewerStore.setState({ surveyId: survey.id });
     window.addEventListener('popstate', this.onPopState);
+    window.addEventListener('online', this.onOnline);
+    window.addEventListener('offline', this.updateStatus);
   }
 
   /** Called when the canvas changes size. */
@@ -68,6 +80,7 @@ export class Viewer {
       this.lastReadout = now;
       useViewerStore.setState({ frame: this.engine.snapshot(dpr) });
     }
+    this.updateStatus();
     // Frames also render while tiles load and fade, long after the sky has
     // stopped. Only a change of view restarts the wait.
     const { lon, lat, fov } = this.engine.view;
@@ -136,10 +149,42 @@ export class Viewer {
 
   dispose(): void {
     clearTimeout(this.settleTimer);
+    clearTimeout(this.statusTimer);
     window.removeEventListener('popstate', this.onPopState);
+    window.removeEventListener('online', this.onOnline);
+    window.removeEventListener('offline', this.updateStatus);
     this.controls.dispose();
     this.engine.dispose();
   }
+
+  /**
+   * Feed the latest tile counts to the status tracker and publish its verdict
+   * when it changes. Runs after every frame and again whenever the tracker
+   * asks, since frames stop while tiles are in flight.
+   */
+  private readonly updateStatus = (): void => {
+    const now = performance.now();
+    const dueAt = this.status.observe(now, this.engine.progress());
+    if (dueAt !== this.statusDueAt) {
+      clearTimeout(this.statusTimer);
+      this.statusDueAt = dueAt;
+      if (dueAt !== null) {
+        this.statusTimer = setTimeout(() => {
+          this.statusDueAt = null;
+          this.updateStatus();
+        }, dueAt - now);
+      }
+    }
+    const offline = this.status.status === 'failing' && navigator.onLine === false;
+    const skyStatus: SkyLoadState = offline ? 'offline' : this.status.status;
+    if (useViewerStore.getState().skyStatus !== skyStatus) useViewerStore.setState({ skyStatus });
+  };
+
+  /** Back online: retry failed tiles now rather than at the end of their backoff. */
+  private readonly onOnline = (): void => {
+    this.engine.retryNow();
+    this.updateStatus();
+  };
 
   private readonly settle = (): void => {
     if (this.controls.busy) {
