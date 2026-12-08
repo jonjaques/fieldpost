@@ -81,7 +81,7 @@ async function fetchTile(job: Job): Promise<void> {
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const response = await fetch(url, {
-        headers: { 'user-agent': 'roman-viewer-mirror/0.1' },
+        headers: { 'user-agent': 'fieldpost-mirror/0.1' },
         signal: AbortSignal.timeout(60_000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

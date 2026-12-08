@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { cn } from '@/lib/utils';
+import { cn, TOUCH_TARGET } from '@/lib/utils';
+import { COLLECTION } from '../../shared/brand';
+import { About } from './About';
 import { useViewer, useViewerStore } from './viewer';
 
 /** The six Roman fields. Picking one flies there; the one in view shows its details. */
@@ -15,29 +17,45 @@ export function ImagePanel() {
 
   return (
     <section
-      aria-label="Roman images"
+      aria-label="Roman first images"
       data-sky-inset="left"
-      className="pointer-events-auto flex max-h-full w-72 max-w-[calc(100vw-5.5rem)] flex-col overflow-hidden rounded-xl border bg-background/75 backdrop-blur-md"
+      className="pointer-events-auto flex max-h-full w-78 max-w-[calc(100vw-5.5rem)] flex-col overflow-hidden rounded-panel border bg-card text-card-foreground shadow-lg shadow-black/40"
     >
-      <header className="flex items-center justify-between gap-2 py-2 pr-2 pl-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-sm font-semibold tracking-tight">Roman Sky</h1>
-          <p className="truncate text-xs text-muted-foreground">First images, 7 December 2026</p>
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-2.5 pr-2 pl-3">
+        {/*
+          The lockup carries outlined lettering, so it needs no font. Its stamp
+          is 14px tall at 120px wide, and the padding is the quarter-stamp clear
+          space. On the narrowest phones it drops to the 104px minimum.
+        */}
+        <h1 className="p-1">
+          <img
+            src="/brand/lockup-dark.svg"
+            alt="Fieldpost"
+            width={120}
+            height={25}
+            className="block h-auto w-30 max-[359px]:w-26"
+          />
+        </h1>
+        <div className="flex items-center gap-0.5 pointer-coarse:gap-2">
+          <About />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-expanded={open}
+            aria-controls="observation-list"
+            aria-label={open ? 'Hide the image list' : 'Show the image list'}
+            onClick={() => setOpen((value) => !value)}
+            className={TOUCH_TARGET}
+          >
+            <ChevronDownIcon className={cn('transition-transform', open && 'rotate-180')} />
+          </Button>
         </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-expanded={open}
-          aria-controls="roman-image-list"
-          aria-label={open ? 'Hide the image list' : 'Show the image list'}
-          onClick={() => setOpen((value) => !value)}
-        >
-          <ChevronDownIcon className={cn('transition-transform', open && 'rotate-180')} />
-        </Button>
+        {/* A row of its own, so a narrow panel squeezes the label last. */}
+        <p className="col-span-2 truncate pl-1 text-xs text-muted-foreground">{COLLECTION}</p>
       </header>
 
       {open && (
-        <ScrollArea id="roman-image-list" className="min-h-0 border-t">
+        <ScrollArea id="observation-list" className="min-h-0 border-t">
           <ul className="flex flex-col gap-0.5 p-1.5">
             {viewer.engine.images.map((layer) => {
               const { image } = layer;
@@ -49,8 +67,8 @@ export function ImagePanel() {
                     aria-current={active ? 'true' : undefined}
                     onClick={() => viewer.flyToImage(image.id)}
                     className={cn(
-                      'flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-1.5 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50',
-                      active && 'bg-muted/80',
+                      'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-s-3 border-transparent py-1.5 ps-1 pe-1.5 text-left transition-colors focus-ring hover:bg-accent/50',
+                      active && 'border-primary bg-accent hover:bg-accent',
                     )}
                   >
                     <img
@@ -60,14 +78,14 @@ export function ImagePanel() {
                       className="size-11 shrink-0 rounded-md bg-muted object-cover"
                     />
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{image.title}</span>
+                      <span className="block truncate text-sm font-semibold">{image.title}</span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {megapixels(image.width * image.height)} · {image.observed}
                       </span>
                     </span>
                   </button>
                   {active && (
-                    <div className="flex flex-col gap-2 px-1.5 pt-1 pb-2">
+                    <div className="flex flex-col gap-2 px-2 pt-1.5 pb-2">
                       <p className="text-xs leading-relaxed text-muted-foreground">{image.blurb}</p>
                       <div className="flex flex-wrap gap-1">
                         {image.filters.map((filter) => (
@@ -81,7 +99,7 @@ export function ImagePanel() {
                         href={image.href}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 self-start rounded-sm text-xs font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                        className="inline-flex items-center gap-1 self-start rounded-sm text-xs font-medium underline-offset-4 focus-ring hover:underline"
                       >
                         Caption and downloads at NASA
                         <ArrowUpRightIcon className="size-3.5" />

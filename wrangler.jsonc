@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "roman-viewer",
+  "name": "fieldpost",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-07",
   "assets": {
@@ -8,13 +8,14 @@
     // Any path that is not a built file returns index.html, so shared links
     // with view parameters always load the app.
     "not_found_handling": "single-page-application",
-    // Only tile requests run Worker code. Everything else is served straight
-    // from static assets and does not count as a Worker invocation.
-    "run_worker_first": ["/tiles/*"]
+    // Only tiles and the app's front door run Worker code: "/" so that shared
+    // links get link-preview tags for their view. Everything else is served
+    // straight from static assets and does not count as a Worker invocation.
+    "run_worker_first": ["/tiles/*", "/"]
   },
   // Tile pyramids live here as <image id>/<level>/<col>_<row>.<ext>.
-  // Create it once with: wrangler r2 bucket create roman-viewer-tiles
-  "r2_buckets": [{ "binding": "TILES", "bucket_name": "roman-viewer-tiles" }],
+  // Create it once with: wrangler r2 bucket create fieldpost-tiles
+  "r2_buckets": [{ "binding": "TILES", "bucket_name": "fieldpost-tiles" }],
   "vars": {
     // "on": a tile missing from R2 is fetched from NASA's copy on stsci-opo.org.
     // Turn this off once the bucket holds every pyramid.

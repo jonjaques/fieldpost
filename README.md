@@ -1,6 +1,8 @@
-# Roman Sky
+# Fieldpost
 
-A sky viewer for the first images from the Nancy Grace Roman Space Telescope, released on 7 December 2026. The six mosaics sit at their true positions on the sky over an all-sky backdrop. You can zoom from most of a hemisphere down to single Roman pixels, and the address bar always holds a link to the current view.
+**A sky atlas for the Nancy Grace Roman Space Telescope**
+
+Fieldpost shows the first images from the Nancy Grace Roman Space Telescope, released on 7 December 2026, in the context of the full sky. The six mosaics sit at their true positions over an all-sky backdrop. You can zoom from most of a hemisphere down to single Roman pixels, and the address bar always holds a link to the current view.
 
 Runs as a Cloudflare Worker with static assets. Tiles come from an R2 bucket.
 
@@ -56,11 +58,15 @@ The view lives in the query string and is rewritten, without adding history entr
 &bg=dss2                                   backdrop, when not the default
 ```
 
-`ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window. A bare address opens on a view fitted to show all six fields.
+`ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window, so a link opened on a screen of another shape keeps its center and that width. Positions carry enough decimals to land within a fraction of a screen pixel at the deepest zoom. A bare address opens on a view fitted to show all six fields, and "Show full sky" returns to it.
+
+The selected observation is whichever image the center falls in, so restoring the camera restores the selection. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
+
+Link previews get the same titles. Crawlers run no script, so the Worker rewrites `index.html` for each shared address with the view's title, its coordinates and field of view, and absolute URLs for `og:url` and the share card ([worker/meta.ts](worker/meta.ts)). Every preview uses the brand's fallback card image. The app does not render per-view images.
 
 ### The Worker
 
-[worker/index.ts](worker/index.ts) serves `/tiles/<image>/<level>/<col>_<row>.<ext>` and nothing else. Static assets never invoke it. For a tile it checks the edge cache, then R2, then NASA's copy if `UPSTREAM_FALLBACK` is on. With `MIRROR_ON_READ` it also writes fetched tiles to R2. It validates every address against the catalog first, so the route cannot be used as an open proxy.
+[worker/index.ts](worker/index.ts) serves `/tiles/<image>/<level>/<col>_<row>.<ext>` and `/`, the address of every shared view, where it adds link-preview tags. Other static assets never invoke it. For a tile it checks the edge cache, then R2, then NASA's copy if `UPSTREAM_FALLBACK` is on. With `MIRROR_ON_READ` it also writes fetched tiles to R2. It validates every address against the catalog first, so the route cannot be used as an open proxy.
 
 NASA's tile host sends no CORS headers, so a browser cannot use its tiles as WebGL textures directly. That is why tiles go through our own origin.
 
@@ -117,9 +123,9 @@ bun run dev
 Wrangler uploads one object at a time, so use rclone for the bulk copy, with an R2 remote configured as `r2`:
 
 ```sh
-bunx wrangler r2 bucket create roman-viewer-tiles
-rclone copy data/dzi/galactic-center r2:roman-viewer-tiles/galactic-center --transfers 64
-rclone copy data/tiles/fornax-a      r2:roman-viewer-tiles/fornax-a --transfers 64 --exclude pyramid.json
+bunx wrangler r2 bucket create fieldpost-tiles
+rclone copy data/dzi/galactic-center r2:fieldpost-tiles/galactic-center --transfers 64
+rclone copy data/tiles/fornax-a      r2:fieldpost-tiles/fornax-a --transfers 64 --exclude pyramid.json
 ```
 
 Once every pyramid is in the bucket, set `UPSTREAM_FALLBACK` and `MIRROR_ON_READ` to `off` in [wrangler.jsonc](wrangler.jsonc).
@@ -127,7 +133,7 @@ Once every pyramid is in the bucket, set `UPSTREAM_FALLBACK` and `MIRROR_ON_READ
 ## Deploy
 
 ```sh
-bunx wrangler r2 bucket create roman-viewer-tiles    # once
+bunx wrangler r2 bucket create fieldpost-tiles    # once
 bun run deploy
 ```
 
@@ -136,18 +142,28 @@ Two things to know before real traffic:
 - The Cache API does nothing on `*.workers.dev`. Put the Worker on a custom domain, or every tile request reads R2.
 - Every tile request invokes the Worker even on a cache hit. If request volume matters, give the bucket its own custom domain with CORS enabled and pass that as the tile base URL to `SkyEngine`. Cached tiles then never touch the Worker.
 
+## Brand
+
+The identity comes from the Fieldpost brand kit. [docs/brand.md](docs/brand.md) holds its copy table and rules. The palette is mapped onto the shadcn tokens in [src/index.css](src/index.css): ink for the canvas and behind every label on the sky, panel for floating surfaces, paper for text, mist for metadata, and coral only for the active state, keyboard focus and the stamp. The UI uses the system sans and monospace, with tabular numerals in the readout. The lockups, stamp, favicons and share card are in [public/](public).
+
 ## Layout
 
 ```
 shared/catalog.ts        the six images: size, astrometry, tile layout, credits
+shared/brand.ts          approved copy and page titles, for the client and the Worker
+shared/view-query.ts     reading ra/dec/fov from an address
 src/sky/                 coordinates, TAN projection, HEALPix
 src/viewer/              view model, controls, tile layers, engine (no React)
 src/app/                 React shell: canvas, panel, toolbar, readout, URL state
-worker/index.ts          the tile route
+worker/index.ts          the tile route and the link-preview rewrite
+worker/meta.ts           titles and descriptions for link previews
+public/                  favicons, lockups, stamp, share card
 scripts/                 download, mirror and repackage the data
-tests/sky.test.ts        math tests
+tests/sky.test.ts        math and link-preview tests
 ```
 
 ## Credits
 
 Roman images: NASA, STScI, Caltech/IPAC. Backdrops: 2MASS (UMass, IPAC/Caltech, NASA, NSF), DSS2 (STScI, Caltech, AAO, ROE; color composition by CDS), Gaia DR3 (ESA/Gaia/DPAC), all served as HiPS by the Centre de Données astronomiques de Strasbourg.
+
+The wordmark is outlined from DejaVu Serif. Its license notice ships beside the lockups in [public/brand/notices.txt](public/brand/notices.txt).

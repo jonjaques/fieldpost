@@ -9,7 +9,7 @@ export function Readout() {
   // Finer zoom earns more digits: tenths of an arcsecond once the field is under a degree.
   const fine = frame.fov < 1;
   return (
-    <dl className="pointer-events-auto grid shrink-0 grid-cols-[auto_auto] items-baseline gap-x-3 gap-y-0.5 rounded-lg border bg-background/70 px-3 py-2 font-mono text-xs whitespace-nowrap tabular-nums backdrop-blur-md">
+    <dl className="pointer-events-auto grid shrink-0 grid-cols-[auto_auto] items-baseline gap-x-3 gap-y-0.5 rounded-lg border bg-background px-3 py-2 font-mono text-xs leading-normal whitespace-nowrap text-foreground tabular-nums shadow-lg shadow-black/40">
       <dt className="text-muted-foreground">RA</dt>
       <dd>{formatRa(frame.ra, fine ? 2 : 0)}</dd>
       <dt className="text-muted-foreground">Dec</dt>

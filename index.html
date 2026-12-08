@@ -4,12 +4,33 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#05060a" />
-    <title>Roman Sky</title>
+    <meta name="theme-color" content="#121517" />
+    <title>Fieldpost · Roman sky atlas</title>
     <meta
       name="description"
-      content="Explore the first images from NASA's Nancy Grace Roman Space Telescope at full resolution, placed where they sit on the sky."
+      content="Explore images from the Nancy Grace Roman Space Telescope in the context of the full sky. Zoom in and share a link to the exact view."
     />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!--
+      Link previews. The Worker rewrites the title, description and URL for the
+      view in the address and makes the image URL absolute (worker/index.ts).
+    -->
+    <meta property="og:site_name" content="Fieldpost" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Fieldpost · Roman sky atlas" />
+    <meta
+      property="og:description"
+      content="Explore images from the Nancy Grace Roman Space Telescope in the context of the full sky. Zoom in and share a link to the exact view."
+    />
+    <meta property="og:url" content="/" />
+    <meta property="og:image" content="/brand/share-default.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Fieldpost. A sky atlas for the Nancy Grace Roman Space Telescope." />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <div id="root"></div>

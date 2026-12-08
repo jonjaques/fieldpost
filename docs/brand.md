@@ -1,0 +1,71 @@
+<!--
+From the Fieldpost brand kit (README.md), kept as the reference for copy and
+rules. Where its files landed in this repo:
+
+  assets/favicon.svg, favicon.ico     public/
+  assets/lockup-*.svg, mark.svg       public/brand/
+  assets/share-default.png            public/brand/
+  notices.txt                         public/brand/
+  styles/fieldpost.css                tokens mapped onto shadcn in src/index.css
+
+The PDF guide and the observation-card specimen were not copied in.
+-->
+
+# Fieldpost
+
+**A sky atlas for the Nancy Grace Roman Space Telescope**
+
+Fieldpost lets people find a Roman observation on the full sky, zoom into a detail, and share the view they framed. The name pairs an observing field with the act of sending it to someone. The stamp has a small tilted window, like the boundary of a Roman image against the background sky.
+
+## Brand copy
+
+| Placement | Use this |
+|---|---|
+| Product name | Fieldpost |
+| Descriptor, verbatim | A sky atlas for the Nancy Grace Roman Space Telescope |
+| Optional line for promotional surfaces | Send a piece of the sky. |
+| About or search description | Explore images from the Nancy Grace Roman Space Telescope in the context of the full sky. Zoom in and share a link to the exact view. |
+| Default browser and social title | Fieldpost · Roman sky atlas |
+| Observation title | {Observation name} · Fieldpost |
+| Untargeted shared view title | A sky view · Fieldpost |
+| Link control | Copy link to view |
+| Success announcement | Link copied |
+| Clipboard failure with selectable URL | Copy this URL to share your view. |
+| Home control, when it resets the camera to the overview | Show full sky |
+
+Use the full telescope name on first mention in descriptive prose and “Roman” afterward. Use sentence case for actions. Use “first images” as the collection label when that describes the release. Pull dates, filter IDs, object names and credits from the observation record. Keep release dates distinct from exposure dates.
+
+## Assets
+
+- **Fieldpost-Brand-Guide.pdf** shows the identity, palette, viewer header and object-specific link preview.
+- **assets/lockup-dark.svg** has a coral stamp and paper lettering for dark surfaces. **assets/lockup-light.svg** uses ink on a light surface. Both include outlined lettering and have no font dependency.
+- **assets/mark.svg** is the standalone stamp. Inline this SVG to inherit CSS `color`. In an `img` element it uses the browser's default current color.
+- **assets/favicon.svg** and **assets/favicon.ico** are the dark-backed browser icons. The ICO contains 16, 32 and 48 px sizes.
+- **assets/share-default.png** is the 1200 × 630 fallback card for the app or a view with no available thumbnail.
+- **examples/observation-card.html** is a local, editable 1200 × 630 observation-card specimen. Open it in a browser. Its companion image is an example crop from the supplied viewer screenshot.
+- **styles/fieldpost.css** contains the tokens and state styles. Scope the root tokens to the viewer if it is embedded.
+- **notices.txt** includes the font notice for the outlined wordmark.
+
+## Apply it to the existing viewer
+
+1. **Header.** Replace “Roman Sky” in the upper-left panel with the dark lockup at 120 px wide. Allow one quarter of the stamp height as clear space on each side. Minimum lockup width is 104 px. At smaller sizes, show only the stamp at 20–24 px. Place the current collection name underneath. Use the exact descriptor in About and on the brand-level share card.
+2. **Observation list.** Keep the thumbnail, object name, image size and observation date together. Select the row with a 3 px coral leading rule and a filled background. For a list of navigation buttons, set `aria-current="true"` on the current observation. Use the relevant native selected state if the existing component is a listbox.
+3. **Map and controls.** Keep the footprint at its true sky position and rotation. Leave imagery and scientific color mappings alone. Put text labels on solid ink. Use system sans for UI and tabular system monospace for the coordinate readout. Reserve coral for the active state, keyboard focus and the brand mark. Preserve the top-right backdrop selector, zoom, home and link controls.
+4. **Small screens.** Keep the collection collapsible and the share control reachable when collapsed. Give coarse-pointer controls a 44 px hit area. Coordinate labels may wrap onto two lines. Keep the observation and backdrop attribution reachable at every size.
+5. **Images and attribution.** Use the existing source credit strings and source links for each observation and sky survey. The stamp and wordmark identify Fieldpost. Agency and survey names identify the data sources. Carry source-specific credits onto any separately distributed image export.
+
+## Share behavior
+
+Use the existing URL format and retain compatibility with previously shared links. Serialize the center and field of view at sufficient precision for the deepest supported zoom. Include the active backdrop, selected observation, and any user-adjustable orientation or layers that affect the result. Restore selection without letting an automatic “fit object” action override the shared camera. A view between named targets can use the untargeted title above.
+
+After clipboard success, announce “Link copied” with a polite status region. If clipboard access fails, show a selectable URL. When someone opens a link, show the shared frame immediately or after its tiles load. On a different aspect ratio, preserve the shared center and the viewer’s documented field-of-view axis.
+
+Use the fallback card immediately. If the app already renders per-view previews, use the specimen as a layout reference. Draw the actual shared viewport, object name, center coordinates and field of view from the same restored state. If the camera lies outside the selected object, use the generic view title or identify the selection separately. Generate link metadata where social crawlers can read it. If camera state lives only in a URL fragment, use the fallback for unfurls unless a server-visible share ID is already available. Keep the camera-state link itself intact.
+
+## Acceptance checks
+
+- The compact header reads “Fieldpost.” About and the default share card use the approved descriptor verbatim.
+- At 16 px the favicon reads as a single stamp with a tilted opening. At 120 px the header lettering stays legible.
+- Against a bright sky region, labels retain a solid backing. The selected row has a visible edge. Keyboard focus remains visible on each control.
+- Copy an off-center deep view, reopen it in a fresh session, and compare the center, field of view, layer and selection. Repeat for an all-sky view with no selected object and an older URL.
+- The viewer retains its image credits in both wide and deep views. A social scraper can read the title and fetch the absolute image URL.

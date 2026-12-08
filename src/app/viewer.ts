@@ -1,6 +1,7 @@
 import { invalidate } from '@react-three/fiber';
 import { createContext, useContext } from 'react';
 import { create } from 'zustand';
+import { viewTitle } from '../../shared/brand';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot, type Insets } from '../viewer/engine';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
@@ -90,9 +91,16 @@ export class Viewer {
     if (view) this.controls.flyTo(view);
   }
 
-  /** Fly back to the view that shows all six fields. */
+  /**
+   * Fly back to the overview that shows all six fields. Once there the view
+   * is home again: it refits on resize and its address drops the coordinates.
+   */
   goHome(): void {
-    this.controls.flyTo(this.homeView());
+    this.controls.flyTo(this.homeView(), {
+      onArrive: () => {
+        this.atHome = true;
+      },
+    });
   }
 
   private homeView() {
@@ -138,9 +146,17 @@ export class Viewer {
       this.settleTimer = setTimeout(this.settle, SETTLE_MS);
       return;
     }
-    useViewerStore.setState({ frame: this.engine.snapshot(this.dpr) });
+    const frame = this.engine.snapshot(this.dpr);
+    useViewerStore.setState({ frame });
     this.writeUrl();
+    this.writeTitle(frame.activeImageId);
   };
+
+  /** Title the page for what is in view, by the same rules as link previews (worker/meta.ts). */
+  private writeTitle(activeImageId: string | null): void {
+    const active = this.engine.images.find((layer) => layer.image.id === activeImageId);
+    document.title = viewTitle(this.atHome, active?.image.title ?? null);
+  }
 
   private writeUrl(): void {
     // The home view is written without coordinates. It is refitted on every

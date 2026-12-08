@@ -16,8 +16,8 @@ export function App() {
     if (!stage.current) return;
     const instance = new Viewer(stage.current);
     setViewer(instance);
-    // Handy in the console while developing: romanViewer.engine, romanViewer.controls.
-    if (import.meta.env.DEV) Object.assign(window, { romanViewer: instance });
+    // Handy in the console while developing: fieldpost.engine, fieldpost.controls.
+    if (import.meta.env.DEV) Object.assign(window, { fieldpost: instance });
     return () => {
       instance.dispose();
       setViewer(null);

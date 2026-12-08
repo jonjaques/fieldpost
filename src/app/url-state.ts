@@ -1,3 +1,4 @@
+import { parseViewParams } from '../../shared/view-query';
 import { DEFAULT_SURVEY_ID } from '../viewer/surveys';
 import type { ViewState } from '../viewer/view';
 
@@ -9,10 +10,13 @@ import type { ViewState } from '../viewer/view';
  *
  * The place is in equatorial degrees (ICRS), the coordinates every catalog and
  * every other sky viewer understands, even though the view itself is oriented
- * to the galaxy.
+ * to the galaxy. The field of view spans the viewport's shorter side.
  *
- * A query string rather than a hash, so the Worker can see it later (for link
- * previews, say) without the format changing.
+ * The selected observation is not written: it is whichever image the center
+ * falls in, so restoring the camera restores the selection with it.
+ *
+ * A query string rather than a hash, so the Worker can read it to title link
+ * previews (worker/meta.ts).
  */
 export interface UrlState {
   view: Partial<ViewState>;
@@ -21,20 +25,7 @@ export interface UrlState {
 
 export function parseUrl(search: string): UrlState {
   const params = new URLSearchParams(search);
-  const number = (name: string): number | undefined => {
-    const raw = params.get(name);
-    if (raw === null || raw.trim() === '') return undefined;
-    const value = Number(raw);
-    return Number.isFinite(value) ? value : undefined;
-  };
-  const view: Partial<ViewState> = {};
-  const ra = number('ra');
-  const dec = number('dec');
-  const fov = number('fov');
-  if (ra !== undefined) view.ra = ra;
-  if (dec !== undefined) view.dec = dec;
-  if (fov !== undefined) view.fov = fov;
-  return { view, surveyId: params.get('bg') };
+  return { view: parseViewParams(params), surveyId: params.get('bg') };
 }
 
 /** Enough decimal places that the link reproduces the view to a fraction of a screen pixel. */

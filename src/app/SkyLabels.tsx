@@ -61,8 +61,9 @@ export function SkyLabels() {
           className="group absolute top-0 left-0 size-0 outline-none"
         >
           {/* Only the name takes clicks. The ring lies over the field itself, and a drag that starts there should move the sky. */}
-          <span className="absolute top-0 left-0 size-(--ring) -translate-x-1/2 -translate-y-1/2 rounded-full border border-foreground/70 shadow-[0_0_0_1px_rgb(0_0_0/0.45)] transition-colors group-hover:border-foreground group-focus-visible:ring-3 group-focus-visible:ring-ring" />
-          <span className="pointer-events-auto absolute top-[calc(var(--ring)/2+6px)] left-0 -translate-x-1/2 cursor-pointer rounded-md bg-background/70 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-foreground backdrop-blur-sm transition-colors group-hover:bg-background">
+          <span className="absolute top-0 left-0 size-(--ring) -translate-x-1/2 -translate-y-1/2 rounded-full border border-foreground/70 shadow-[0_0_0_1px_rgb(0_0_0/0.45)] transition-colors group-hover:border-foreground" />
+          {/* Solid ink behind the name, so it stays legible on the brightest stretch of Milky Way. */}
+          <span className="pointer-events-auto absolute top-[calc(var(--ring)/2+6px)] left-0 -translate-x-1/2 cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors group-hover:bg-accent group-focus-visible:shadow-[0_0_0_5px_var(--background)] group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ring group-focus-visible:outline-solid">
             {image.title}
           </span>
         </button>

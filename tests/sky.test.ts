@@ -1,9 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { CATALOG_BY_ID } from '../shared/catalog';
+import { ABOUT, viewTitle } from '../shared/brand';
+import { CATALOG, CATALOG_BY_ID } from '../shared/catalog';
+import { isHomeView, parseViewParams } from '../shared/view-query';
 import { ARCSEC, DEG, formatRa, galacticToVec, radecToVec, separation, vecToGalactic, vecToRadec } from '../src/sky/coords';
 import { childTiles, faceToVec, tileContaining, tileFromIndex, tilePoint } from '../src/sky/healpix';
 import { TanPlane } from '../src/sky/wcs';
 import { SkyView, wrapDegrees } from '../src/viewer/view';
+import { parseUrl } from '../src/app/url-state';
+import { imageAt, pageMeta } from '../worker/meta';
 
 function plane(id: string): TanPlane {
   const image = CATALOG_BY_ID.get(id)!;
@@ -273,5 +277,48 @@ describe('SkyView', () => {
       expect(at[1]).toBeGreaterThan(40);
       expect(at[1]).toBeLessThan(860);
     }
+  });
+});
+
+describe('link previews', () => {
+  /** The address of a view centered on an image's middle pixel. */
+  function centeredOn(id: string, fov: number): URLSearchParams {
+    const p = plane(id);
+    const [ra, dec] = vecToRadec(p.pixelToWorld(p.width / 2, p.height / 2));
+    return new URLSearchParams({ ra: String(ra), dec: String(dec), fov: String(fov) });
+  }
+
+  test('a bare address is the home view', () => {
+    expect(pageMeta(new URLSearchParams()).title).toBe('Fieldpost · Roman sky atlas');
+    expect(pageMeta(new URLSearchParams('bg=dss2')).description).toBe(ABOUT);
+  });
+
+  test('a view centered inside an image is titled after it', () => {
+    const meta = pageMeta(centeredOn('orion', 0.5));
+    expect(meta.title).toBe('Orion Nebula · Fieldpost');
+    expect(meta.description).toStartWith('RA 05h 3');
+    expect(meta.description).toContain('field 30′');
+  });
+
+  test('a view between the images gets the untargeted title', () => {
+    const meta = pageMeta(new URLSearchParams('ra=10&dec=40&fov=20'));
+    expect(meta.title).toBe('A sky view · Fieldpost');
+    expect(meta.description).toBe(`RA 00h 40m 00s, Dec +40° 00′ 00″, field 20°. ${ABOUT}`);
+  });
+
+  test('every image can be found from its own middle', () => {
+    for (const image of CATALOG) {
+      const [ra, dec] = vecToRadec(plane(image.id).pixelToWorld(image.width / 2, image.height / 2));
+      expect(imageAt(ra, dec)?.id).toBe(image.id);
+    }
+  });
+
+  test('the client and the Worker read an address the same way', () => {
+    expect(parseUrl('?ra=83.8&dec=-5.39&fov=0.25&bg=dss2')).toEqual({
+      view: { ra: 83.8, dec: -5.39, fov: 0.25 },
+      surveyId: 'dss2',
+    });
+    expect(isHomeView(parseViewParams(new URLSearchParams('bg=gaia')))).toBe(true);
+    expect(viewTitle(false, null)).toBe('A sky view · Fieldpost');
   });
 });

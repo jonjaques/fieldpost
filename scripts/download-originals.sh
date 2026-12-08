@@ -38,7 +38,7 @@ fetch_one() {
   echo "[$key] downloading $rendition (have $have of $expected bytes)"
   curl --fail --location --silent --show-error \
     --continue-at - --retry 8 --retry-delay 5 --retry-all-errors \
-    --user-agent "roman-viewer-mirror/0.1" \
+    --user-agent "fieldpost-mirror/0.1" \
     --output "$out" \
     "$BASE/$id.jpg/jcr:content/renditions/$rendition"
   have=$(wc -c < "$out" | tr -d '[:space:]')

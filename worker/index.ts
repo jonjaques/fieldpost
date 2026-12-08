@@ -5,6 +5,7 @@ import {
   upstreamTileUrl,
   type CatalogImage,
 } from '../shared/catalog';
+import { pageMeta } from './meta';
 
 /**
  * Serves /tiles/<image id>/<level>/<col>_<row>.<ext>.
@@ -22,8 +23,9 @@ import {
  * WebGL textures directly. Serving them from our own origin is what makes
  * them usable, and it keeps repeat traffic off NASA's CDN.
  *
- * Every other path is a static asset and never reaches this Worker (see
- * run_worker_first in wrangler.jsonc).
+ * Also serves `/`, the address every shared view uses, so that link previews
+ * carry that view's title (see serveApp). Every other path is a static asset
+ * and never reaches this Worker (see run_worker_first in wrangler.jsonc).
  */
 
 const TILE_PATH = /^\/tiles\/([a-z0-9-]+)\/(\d{1,2})\/(\d{1,5})_(\d{1,5})\.([a-z0-9]+)$/;
@@ -50,9 +52,48 @@ export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/tiles/')) return serveTile(request, url, env, ctx);
+    if (url.pathname === '/') return serveApp(request, url, env);
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
+
+/**
+ * index.html with link-preview tags for the view in the address. The camera
+ * state lives in the query string, which crawlers send, so a shared link
+ * unfurls as "Orion Nebula · Fieldpost" rather than as the app's generic card.
+ * Open Graph also needs absolute URLs, which only the request can supply.
+ */
+async function serveApp(request: Request, url: URL, env: Env): Promise<Response> {
+  const response = await env.ASSETS.fetch(request);
+  if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('text/html')) {
+    return response;
+  }
+  const meta = pageMeta(url.searchParams);
+  const setContent = (value: string): HTMLRewriterElementContentHandlers => ({
+    element: (element) => {
+      element.setAttribute('content', value);
+    },
+  });
+  const absolute: HTMLRewriterElementContentHandlers = {
+    element: (element) => {
+      const content = element.getAttribute('content');
+      if (content) element.setAttribute('content', new URL(content, url.origin).href);
+    },
+  };
+  const rewritten = new HTMLRewriter()
+    .on('title', { element: (element) => void element.setInnerContent(meta.title) })
+    .on('meta[property="og:title"]', setContent(meta.title))
+    .on('meta[property="og:description"]', setContent(meta.description))
+    .on('meta[property="og:url"]', setContent(url.href))
+    .on('meta[property="og:image"]', absolute)
+    .transform(response);
+  // The rewritten page depends on this Worker's code as well as on index.html,
+  // so the asset's ETag no longer identifies it. Drop it rather than let a
+  // browser revalidate a page written by an older deploy.
+  const headers = new Headers(rewritten.headers);
+  headers.delete('etag');
+  return new Response(rewritten.body, { status: rewritten.status, headers });
+}
 
 async function serveTile(
   request: Request,
@@ -103,7 +144,7 @@ async function serveTile(
   let bytes: ArrayBuffer | undefined;
   try {
     const upstream = await fetch(upstreamTileUrl(image, level, col, row), {
-      headers: { 'user-agent': 'roman-viewer (tile mirror)' },
+      headers: { 'user-agent': 'fieldpost (tile mirror)' },
     });
     status = upstream.status;
     if (upstream.ok) bytes = await upstream.arrayBuffer();

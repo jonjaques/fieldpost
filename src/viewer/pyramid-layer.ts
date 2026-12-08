@@ -156,9 +156,7 @@ export class PyramidLayer {
 
   /** True when the given sky direction falls inside the image rectangle. */
   contains(direction: Vec3): boolean {
-    const pixel = this.plane.worldToPixel(direction);
-    if (!pixel) return false;
-    return pixel[0] >= 0 && pixel[1] >= 0 && pixel[0] <= this.image.width && pixel[1] <= this.image.height;
+    return this.plane.contains(direction);
   }
 
   /** Returns true while tiles are still fading in and another frame is needed. */

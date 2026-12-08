@@ -16,6 +16,8 @@ interface Flight {
   bump: number;
   start: number;
   duration: number;
+  /** Runs when the flight lands. Not when something cuts it short. */
+  onArrive: (() => void) | undefined;
 }
 
 const ZOOM_EASE_MS = 90;
@@ -92,7 +94,10 @@ export class SkyControls {
       const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
       const logFov = f.logFrom + (f.logTo - f.logFrom) * e + f.bump * Math.sin(Math.PI * t);
       view.setGalactic(f.lonFrom + f.lonDelta * e, f.latFrom + f.latDelta * e, Math.exp(logFov));
-      if (t >= 1) this.flight = null;
+      if (t >= 1) {
+        this.flight = null;
+        f.onArrive?.();
+      }
     }
 
     if (this.zoom) {
@@ -125,8 +130,12 @@ export class SkyControls {
    * Animate to a view. The trip runs along galactic longitude and latitude, so
    * the horizon stays level the whole way, and it pulls back to a wider field
    * first when the destination is far off.
+   *
+   * `onArrive` runs if the flight lands, and not if a drag, a zoom or another
+   * flight cuts it short.
    */
-  flyTo(target: ViewState, durationMs?: number): void {
+  flyTo(target: ViewState, options: { durationMs?: number; onArrive?: () => void } = {}): void {
+    const { durationMs, onArrive } = options;
     const { view } = this;
     this.stop();
     const [lon, lat] = vecToGalactic(radecToVec(target.ra, target.dec));
@@ -149,6 +158,7 @@ export class SkyControls {
       bump,
       start: performance.now(),
       duration,
+      onArrive,
     };
     this.onChange();
   }

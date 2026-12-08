@@ -67,6 +67,13 @@ export class TanPlane {
     return [(a * g22 - b * g12) / det, (b * g11 - a * g12) / det];
   }
 
+  /** True when a sky direction falls inside the raster. */
+  contains(direction: Vec3): boolean {
+    const pixel = this.worldToPixel(direction);
+    if (!pixel) return false;
+    return pixel[0] >= 0 && pixel[1] >= 0 && pixel[0] <= this.width && pixel[1] <= this.height;
+  }
+
   pixelToRadec(x: number, y: number): [number, number] {
     return vecToRadec(this.pixelToWorld(x, y));
   }
