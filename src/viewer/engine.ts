@@ -1,9 +1,11 @@
 import { Group, PerspectiveCamera } from 'three';
 import { CATALOG } from '../../shared/catalog';
+import { DEFAULT_LINK_FOV, largeEnoughToSelect } from '../../shared/view-query';
 import { DEG, dot, galacticToVec, normalize, vecToRadec } from '../sky/coords';
 import { HipsLayer, type HipsSurvey } from './hips-layer';
 import { createProjectionUniform } from './projection';
 import { PyramidLayer } from './pyramid-layer';
+import { addProgress, type TileProgress } from './tile-status';
 import { MAX_FOV, SkyView, type ViewState } from './view';
 
 /** What the heads-up display needs to know about the current frame. */
@@ -11,7 +13,7 @@ export interface FrameSnapshot {
   ra: number;
   dec: number;
   fov: number;
-  /** The Roman image under the center of the view, if any. */
+  /** The Roman image the view is in, if any (see `SkyEngine.activeImage`). */
   activeImageId: string | null;
   /** Screen pixels per Roman pixel for the active image. 1 means native resolution. */
   nativeScale: number | null;
@@ -30,7 +32,7 @@ const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** How much of the viewport a Roman image fills when the view flies to it. */
 const IMAGE_FIT = 0.88;
 /** The opening view never gets narrower than this, however large the screen. */
-const MIN_HOME_FOV = 100;
+const MIN_HOME_FOV = DEFAULT_LINK_FOV;
 
 /**
  * The scene and its level-of-detail logic, independent of React.
@@ -112,9 +114,35 @@ export class SkyEngine {
     return animating;
   }
 
+  /** Tiles the view still lacks across every layer, as of the last update. */
+  progress(): TileProgress {
+    const total = addProgress({ pending: 0, failing: 0 }, this.hips.progress);
+    for (const layer of this.images) addProgress(total, layer.progress);
+    return total;
+  }
+
+  /** Retry every failed tile now instead of waiting out the backoff. */
+  retryNow(): void {
+    this.hips.retryNow();
+    for (const layer of this.images) layer.retryNow();
+  }
+
+  /**
+   * The Roman image the view is in: the one under its center, once it is
+   * large enough on screen to be more than a speck (see largeEnoughToSelect).
+   * Like the center, it follows from the camera alone, so restoring a shared
+   * camera restores the selection.
+   */
+  activeImage(): PyramidLayer | null {
+    const { view } = this;
+    return (
+      this.images.find((layer) => layer.contains(view.forward) && largeEnoughToSelect(layer.radius, view.fov)) ?? null
+    );
+  }
+
   snapshot(dpr: number): FrameSnapshot {
     const { view } = this;
-    const active = this.images.find((layer) => layer.contains(view.forward)) ?? null;
+    const active = this.activeImage();
     return {
       ra: view.ra,
       dec: view.dec,

@@ -21,6 +21,7 @@ import { separation, type Vec3 } from '../sky/coords';
 import { TanPlane } from '../sky/wcs';
 import { PROJECT_FRAGMENT, PROJECT_VERTEX, type ProjectionUniform } from './projection';
 import { TileFetcher, type TileRequest } from './tile-fetcher';
+import { REPEATED_FAILURES, type TileProgress } from './tile-status';
 import type { SkyView } from './view';
 
 /** Unit quad spanning (0,0)-(1,1) with y pointing down the image. Shared by every tile. */
@@ -113,6 +114,8 @@ export class PyramidLayer {
   private readonly baseLevel: number;
   private maskSize: { width: number; height: number } | null = null;
   private disposed = false;
+  /** What the last frame was still waiting for. See `progress`. */
+  private readonly missing: TileProgress = { pending: 0, failing: 0 };
 
   constructor(
     readonly image: CatalogImage,
@@ -159,6 +162,20 @@ export class PyramidLayer {
     return this.plane.contains(direction);
   }
 
+  /** Tiles the current view still lacks, as of the last update. Zero while the image is off screen. */
+  get progress(): Readonly<TileProgress> {
+    return this.missing;
+  }
+
+  /** Forget the backoff and ask for every failed tile again, as when the network comes back. */
+  retryNow(): void {
+    for (const tile of this.tiles.values()) {
+      tile.attempts = 0;
+      tile.retryAt = 0;
+    }
+    this.onChange();
+  }
+
   /** Returns true while tiles are still fading in and another frame is needed. */
   update(view: SkyView, info: FrameInfo): boolean {
     const { image } = this;
@@ -174,6 +191,10 @@ export class PyramidLayer {
     const inView = separation(view.forward, this.center) < view.radius + this.radius;
     const rect = inView ? this.visibleRect(view) : null;
     this.group.visible = rect !== null;
+    this.missing.pending = 0;
+    this.missing.failing = 0;
+    // The base tile loads even while the image is off screen, but only counts as missing on screen.
+    if (rect) this.countMissing(base);
 
     let targetLevel = this.baseLevel;
     if (rect) {
@@ -195,6 +216,7 @@ export class PyramidLayer {
             const tile = this.tile(level, col, row);
             tile.lastUsed = info.frame;
             if (tile.mesh) continue;
+            this.countMissing(tile);
             // Coarse levels first, then nearest to the center of the view.
             const dx = (tile.x0 + tile.x1) / 2 - focus[0];
             const dy = (tile.y0 + tile.y1) / 2 - focus[1];
@@ -311,6 +333,12 @@ export class PyramidLayer {
       this.tiles.set(key, tile);
     }
     return tile;
+  }
+
+  private countMissing(tile: Tile): void {
+    if (tile.mesh) return;
+    this.missing.pending++;
+    if (tile.attempts >= REPEATED_FAILURES) this.missing.failing++;
   }
 
   private request(tile: Tile, priority: number, info: FrameInfo, out: TileRequest[]): void {
@@ -446,7 +474,9 @@ export class PyramidLayer {
     const delay = RETRY_MS[Math.min(tile.attempts, RETRY_MS.length - 1)]!;
     tile.attempts++;
     tile.retryAt = performance.now() + delay;
-    // Wake the loop when the retry is due so the request goes out again.
+    // Draw a frame now so the failure is counted, and wake the loop again
+    // when the retry is due so the request goes out again.
+    this.onChange();
     setTimeout(() => !this.disposed && this.onChange(), delay + 20);
   }
 

@@ -1,6 +1,6 @@
 import { ABOUT, viewTitle } from '../shared/brand';
 import { CATALOG, type CatalogImage } from '../shared/catalog';
-import { isHomeView, parseViewParams } from '../shared/view-query';
+import { isHomeView, largeEnoughToSelect, linkView, parseViewParams } from '../shared/view-query';
 import { formatAngle, formatDec, formatRa, radecToVec } from '../src/sky/coords';
 import { TanPlane } from '../src/sky/wcs';
 
@@ -8,7 +8,8 @@ import { TanPlane } from '../src/sky/wcs';
  * Titles and descriptions for link previews. Social crawlers run no script,
  * so the Worker writes these into index.html before it goes out. The rules
  * match the client's (src/app/viewer.ts): no coordinates is the home view, and
- * a center inside a Roman image titles the view after that image.
+ * a center inside a Roman image that is large enough to see titles the view
+ * after that image.
  *
  * Kept free of Worker globals so the tests can run it under Bun.
  */
@@ -19,15 +20,25 @@ export interface PageMeta {
   description: string;
 }
 
-const FOOTPRINTS = CATALOG.map((image) => ({
-  image,
-  plane: new TanPlane(image.wcs, image.width, image.height),
-}));
+const FOOTPRINTS = CATALOG.map((image) => {
+  const plane = new TanPlane(image.wcs, image.width, image.height);
+  return { image, plane, radius: plane.bounds().radius };
+});
 
-/** The Roman image whose footprint holds this position, if any. */
-export function imageAt(ra: number, dec: number): CatalogImage | null {
+/**
+ * The Roman image a view centered here is in, if any: the one whose footprint
+ * holds the position, provided it is large enough to see at this field of view
+ * (the client's rule, SkyEngine.activeImage). Without a field, or with one the
+ * client would clamp to its minimum, only the footprint counts. Links pass
+ * through linkView first, so one that names no field is checked at the width
+ * the client opens it at.
+ */
+export function imageAt(ra: number, dec: number, fov?: number): CatalogImage | null {
   const direction = radecToVec(ra, dec);
-  return FOOTPRINTS.find(({ plane }) => plane.contains(direction))?.image ?? null;
+  const found = FOOTPRINTS.find(({ plane }) => plane.contains(direction));
+  if (!found) return null;
+  if (fov === undefined || fov <= 0 || largeEnoughToSelect(found.radius, fov)) return found.image;
+  return null;
 }
 
 export function pageMeta(search: URLSearchParams): PageMeta {
@@ -36,7 +47,7 @@ export function pageMeta(search: URLSearchParams): PageMeta {
 
   const { ra, fov } = view;
   const dec = view.dec === undefined ? undefined : Math.max(-90, Math.min(90, view.dec));
-  const image = ra !== undefined && dec !== undefined ? imageAt(ra, dec) : null;
+  const image = ra !== undefined && dec !== undefined ? imageAt(ra, dec, linkView(view).fov) : null;
   const where = [
     ra !== undefined && `RA ${formatRa(ra, 0)}`,
     dec !== undefined && `Dec ${formatDec(dec, 0)}`,

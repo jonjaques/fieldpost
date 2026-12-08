@@ -2,24 +2,37 @@ import { invalidate } from '@react-three/fiber';
 import { createContext, useContext } from 'react';
 import { create } from 'zustand';
 import { viewTitle } from '../../shared/brand';
+import { linkView } from '../../shared/view-query';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot, type Insets } from '../viewer/engine';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
+import { SkyStatusTracker, type SkyStatus } from '../viewer/tile-status';
 import { formatUrl, parseUrl } from './url-state';
+
+/** Whether the sky has everything it needs. `offline` is a failure while the browser reports no network. */
+export type SkyLoadState = SkyStatus | 'offline';
 
 interface ViewerStore {
   /** Throttled copy of the view for the readouts. Null until the first frame. */
   frame: FrameSnapshot | null;
   surveyId: string;
+  /** Debounced: changes a few times per load at most, never every frame. */
+  skyStatus: SkyLoadState;
+  /** The link just copied, for the "Link copied" plate. Clears after COPIED_MS. */
+  copiedUrl: string | null;
 }
 
 export const useViewerStore = create<ViewerStore>(() => ({
   frame: null,
   surveyId: DEFAULT_SURVEY_ID,
+  skyStatus: 'settled',
+  copiedUrl: null,
 }));
 
 const READOUT_INTERVAL_MS = 80;
 const SETTLE_MS = 280;
+/** How long "Link copied" stays up. */
+const COPIED_MS = 2000;
 
 /**
  * Owns the engine and its input handling, and bridges them to React: it feeds
@@ -37,6 +50,10 @@ export class Viewer {
   private seen = { lon: NaN, lat: NaN, fov: NaN };
   /** True until the opening view has been fitted to the real viewport. */
   private atHome: boolean;
+  private readonly status = new SkyStatusTracker();
+  private statusTimer: ReturnType<typeof setTimeout> | undefined;
+  private statusDueAt: number | null = null;
+  private copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly element: HTMLElement) {
     const initial = parseUrl(window.location.search);
@@ -44,11 +61,13 @@ export class Viewer {
     this.engine = new SkyEngine(survey);
     // A link that names a view goes there. A bare address opens on the home view.
     this.atHome = Object.keys(initial.view).length === 0;
-    this.engine.view.set(initial.view);
+    if (!this.atHome) this.engine.view.set(linkView(initial.view));
     this.engine.onInvalidate = () => invalidate();
     this.controls = new SkyControls(this.engine.view, element, () => invalidate());
     useViewerStore.setState({ surveyId: survey.id });
     window.addEventListener('popstate', this.onPopState);
+    window.addEventListener('online', this.onOnline);
+    window.addEventListener('offline', this.updateStatus);
   }
 
   /** Called when the canvas changes size. */
@@ -68,6 +87,7 @@ export class Viewer {
       this.lastReadout = now;
       useViewerStore.setState({ frame: this.engine.snapshot(dpr) });
     }
+    this.updateStatus();
     // Frames also render while tiles load and fade, long after the sky has
     // stopped. Only a change of view restarts the wait.
     const { lon, lat, fov } = this.engine.view;
@@ -134,12 +154,65 @@ export class Viewer {
     return window.location.href;
   }
 
+  /**
+   * Copy the current view's link. Shows "Link copied" for COPIED_MS and
+   * returns null, or returns the link when the clipboard refused it, so it
+   * can be offered for copying by hand.
+   */
+  async copyLink(): Promise<string | null> {
+    const url = this.shareUrl();
+    clearTimeout(this.copiedTimer);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // Clipboard access can be refused: no permission, or an insecure origin.
+      useViewerStore.setState({ copiedUrl: null });
+      return url;
+    }
+    useViewerStore.setState({ copiedUrl: url });
+    this.copiedTimer = setTimeout(() => useViewerStore.setState({ copiedUrl: null }), COPIED_MS);
+    return null;
+  }
+
   dispose(): void {
     clearTimeout(this.settleTimer);
+    clearTimeout(this.copiedTimer);
+    clearTimeout(this.statusTimer);
     window.removeEventListener('popstate', this.onPopState);
+    window.removeEventListener('online', this.onOnline);
+    window.removeEventListener('offline', this.updateStatus);
     this.controls.dispose();
     this.engine.dispose();
   }
+
+  /**
+   * Feed the latest tile counts to the status tracker and publish its verdict
+   * when it changes. Runs after every frame and again whenever the tracker
+   * asks, since frames stop while tiles are in flight.
+   */
+  private readonly updateStatus = (): void => {
+    const now = performance.now();
+    const dueAt = this.status.observe(now, this.engine.progress());
+    if (dueAt !== this.statusDueAt) {
+      clearTimeout(this.statusTimer);
+      this.statusDueAt = dueAt;
+      if (dueAt !== null) {
+        this.statusTimer = setTimeout(() => {
+          this.statusDueAt = null;
+          this.updateStatus();
+        }, dueAt - now);
+      }
+    }
+    const offline = this.status.status === 'failing' && navigator.onLine === false;
+    const skyStatus: SkyLoadState = offline ? 'offline' : this.status.status;
+    if (useViewerStore.getState().skyStatus !== skyStatus) useViewerStore.setState({ skyStatus });
+  };
+
+  /** Back online: retry failed tiles now rather than at the end of their backoff. */
+  private readonly onOnline = (): void => {
+    this.engine.retryNow();
+    this.updateStatus();
+  };
 
   private readonly settle = (): void => {
     if (this.controls.busy) {
@@ -176,7 +249,7 @@ export class Viewer {
     // Read the address the way the constructor does: no coordinates means the
     // home view, and no bg means the default backdrop.
     this.atHome = Object.keys(next.view).length === 0;
-    this.engine.view.set(this.atHome ? this.homeView() : next.view);
+    this.engine.view.set(this.atHome ? this.homeView() : linkView(next.view));
     this.setSurvey(next.surveyId ?? DEFAULT_SURVEY_ID);
     invalidate();
   };

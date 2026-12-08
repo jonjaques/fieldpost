@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { Attribution } from './Attribution';
 import { ImagePanel } from './ImagePanel';
+import { LinkCopied } from './LinkCopied';
 import { Readout } from './Readout';
 import { SkyCanvas } from './SkyCanvas';
 import { SkyLabels } from './SkyLabels';
+import { SkyStatus } from './SkyStatus';
+import { STAGE_KEYS_ID, StageAnnouncer } from './StageAnnouncer';
 import { Toolbar } from './Toolbar';
 import { Viewer, ViewerContext } from './viewer';
 
 export function App() {
   const stage = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
+  const narrow = useMediaQuery('(max-width: 639px)');
 
   useEffect(() => {
     if (!stage.current) return;
@@ -27,9 +32,23 @@ export function App() {
   return (
     <TooltipProvider delay={300}>
       <main className="fixed inset-0 overflow-hidden bg-black">
-        {/* The stage takes all pointer input for the sky. UI sits above it as a sibling. */}
-        <div ref={stage} className="absolute inset-0 touch-none select-none">
+        {/*
+          The stage takes all pointer input for the sky. UI sits above it as a sibling.
+          It is also the keyboard's way into the sky. role="application" rather than
+          "region": the stage holds a canvas and nothing to read, and screen readers in
+          browse mode would otherwise keep the arrow keys for themselves. Its focus ring
+          is drawn inset on ::after, over the canvas, because the stage fills the window.
+        */}
+        <div
+          ref={stage}
+          tabIndex={0}
+          role="application"
+          aria-label="Sky view"
+          aria-describedby={STAGE_KEYS_ID}
+          className="absolute inset-0 touch-none outline-none select-none after:pointer-events-none after:absolute after:inset-0 focus-visible:after:shadow-[inset_0_0_0_5px_var(--background)] focus-visible:after:outline-2 focus-visible:after:-outline-offset-3 focus-visible:after:outline-ring focus-visible:after:outline-solid"
+        >
           {viewer && <SkyCanvas viewer={viewer} />}
+          <StageAnnouncer viewer={viewer} />
         </div>
         {viewer && (
           <ViewerContext.Provider value={viewer}>
@@ -40,7 +59,15 @@ export function App() {
                 <Toolbar />
               </div>
               <div className="flex items-end justify-between gap-3">
-                <Readout />
+                {/*
+                  The status stack. On phones the readout sets the width (w-min), so a
+                  long status wraps instead of crowding the attribution.
+                */}
+                <div className="flex w-min shrink-0 flex-col items-start gap-2 sm:w-max">
+                  {narrow && <LinkCopied placement="stack" />}
+                  <SkyStatus />
+                  <Readout />
+                </div>
                 <Attribution />
               </div>
             </div>

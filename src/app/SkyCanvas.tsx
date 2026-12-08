@@ -19,9 +19,11 @@ function Scene({ viewer }: { viewer: Viewer }) {
     const now = performance.now();
     const dpr = state.viewport.dpr;
     const moving = viewer.controls.tick(now);
-    const loading = viewer.engine.update(now, dpr);
+    // True while tiles fade in. Loading progress reaches the UI through the
+    // viewer store instead (see Viewer.afterFrame), debounced off this loop.
+    const fading = viewer.engine.update(now, dpr);
     viewer.afterFrame(dpr);
-    if (moving || loading) state.invalidate();
+    if (moving || fading) state.invalidate();
   });
 
   return <primitive object={viewer.engine.root} />;

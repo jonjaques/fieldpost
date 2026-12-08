@@ -1,7 +1,6 @@
 import { ArrowUpRightIcon, ChevronDownIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
 import { COLLECTION } from '../../shared/brand';
@@ -14,6 +13,7 @@ export function ImagePanel() {
   const activeId = useViewerStore((state) => state.frame?.activeImageId ?? null);
   // Start collapsed on phones, where the list would cover most of the sky.
   const [open, setOpen] = useState(() => window.matchMedia('(min-width: 640px)').matches);
+  const activeTitle = viewer.engine.images.find((layer) => layer.image.id === activeId)?.image.title;
 
   return (
     <section
@@ -21,7 +21,7 @@ export function ImagePanel() {
       data-sky-inset="left"
       className="pointer-events-auto flex max-h-full w-78 max-w-[calc(100vw-5.5rem)] flex-col overflow-hidden rounded-panel border bg-card text-card-foreground shadow-lg shadow-black/40"
     >
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-2.5 pr-2 pl-3">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-2.5 pr-2 pl-3 pointer-coarse:gap-y-4">
         {/*
           The lockup carries outlined lettering, so it needs no font. Its stamp
           is 14px tall at 120px wide, and the padding is the quarter-stamp clear
@@ -36,22 +36,40 @@ export function ImagePanel() {
             className="block h-auto w-30 max-[359px]:w-26"
           />
         </h1>
-        <div className="flex items-center gap-0.5 pointer-coarse:gap-2">
-          <About />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-expanded={open}
-            aria-controls="observation-list"
-            aria-label={open ? 'Hide the image list' : 'Show the image list'}
-            onClick={() => setOpen((value) => !value)}
-            className={TOUCH_TARGET}
-          >
-            <ChevronDownIcon className={cn('transition-transform', open && 'rotate-180')} />
-          </Button>
-        </div>
-        {/* A row of its own, so a narrow panel squeezes the label last. */}
-        <p className="col-span-2 truncate pl-1 text-xs text-muted-foreground">{COLLECTION}</p>
+        <About />
+        {/*
+          The list's one toggle, on a row of its own so a narrow panel squeezes
+          the label last. It names the observation in view, because a shared
+          link on a phone opens with the list collapsed. The collection name
+          shrinks before the title does. The chevron sits in a 28px column, so
+          it lines up under the About button. On coarse pointers both this and
+          About grow 8px past their edges, so the rows sit 16px apart to keep
+          those targets from overlapping.
+        */}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="observation-list"
+          onClick={() => setOpen((value) => !value)}
+          className={cn(
+            'col-span-2 flex h-6 w-full min-w-0 cursor-pointer items-center rounded-md ps-1 text-left text-xs text-muted-foreground transition-[background-color] focus-ring hover:bg-accent/50 pointer-coarse:h-7',
+            TOUCH_TARGET,
+          )}
+        >
+          <span className="flex min-w-0 flex-1">
+            {activeTitle ? (
+              <>
+                <span className="min-w-0 truncate font-medium text-foreground">{activeTitle}</span>
+                <span className="min-w-0 shrink-[1000] truncate whitespace-pre"> · {COLLECTION}</span>
+              </>
+            ) : (
+              <span className="min-w-0 truncate">{COLLECTION}</span>
+            )}
+          </span>
+          <span className="grid w-7 shrink-0 place-items-center text-foreground">
+            <ChevronDownIcon aria-hidden className={cn('size-4 transition-transform', open && 'rotate-180')} />
+          </span>
+        </button>
       </header>
 
       {open && (
@@ -67,7 +85,7 @@ export function ImagePanel() {
                     aria-current={active ? 'true' : undefined}
                     onClick={() => viewer.flyToImage(image.id)}
                     className={cn(
-                      'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-s-3 border-transparent py-1.5 ps-1 pe-1.5 text-left transition-colors focus-ring hover:bg-accent/50',
+                      'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-s-3 border-transparent py-1.5 ps-1 pe-1.5 text-left transition-[background-color] focus-ring hover:bg-accent/50',
                       active && 'border-primary bg-accent hover:bg-accent',
                     )}
                   >
@@ -75,6 +93,12 @@ export function ImagePanel() {
                       src={layer.thumbnailUrl}
                       alt=""
                       loading="lazy"
+                      // A failed thumbnail swaps to a transparent pixel, so the muted swatch
+                      // behind it shows instead of a broken-image icon.
+                      onError={(event) => {
+                        event.currentTarget.src =
+                          'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                      }}
                       className="size-11 shrink-0 rounded-md bg-muted object-cover"
                     />
                     <span className="min-w-0">

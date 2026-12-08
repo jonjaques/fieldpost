@@ -55,6 +55,7 @@ export class SkyControls {
   private flight: Flight | null = null;
   private lastTick = 0;
   private readonly abort = new AbortController();
+  private readonly arrivalListeners = new Set<() => void>();
 
   constructor(
     private readonly view: SkyView,
@@ -75,6 +76,7 @@ export class SkyControls {
 
   dispose(): void {
     this.abort.abort();
+    this.arrivalListeners.clear();
   }
 
   /** True while the user is dragging or an animation is running. */
@@ -97,6 +99,7 @@ export class SkyControls {
       if (t >= 1) {
         this.flight = null;
         f.onArrive?.();
+        for (const listener of this.arrivalListeners) listener();
       }
     }
 
@@ -180,6 +183,16 @@ export class SkyControls {
   listenForWheel(element: HTMLElement): () => void {
     element.addEventListener('wheel', this.onWheel, { signal: this.abort.signal, passive: false });
     return () => element.removeEventListener('wheel', this.onWheel);
+  }
+
+  /**
+   * Call `listener` each time any fly-to lands, on top of that flight's own
+   * `onArrive`. Like it, a flight cut short does not count. Returns a function
+   * that stops listening.
+   */
+  listenForArrival(listener: () => void): () => void {
+    this.arrivalListeners.add(listener);
+    return () => this.arrivalListeners.delete(listener);
   }
 
   /** Cancel every running animation. */

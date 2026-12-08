@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { ABOUT, viewTitle } from '../shared/brand';
 import { CATALOG, CATALOG_BY_ID } from '../shared/catalog';
-import { isHomeView, parseViewParams } from '../shared/view-query';
+import { DEFAULT_LINK_FOV, isHomeView, largeEnoughToSelect, linkView, parseViewParams } from '../shared/view-query';
 import { ARCSEC, DEG, formatRa, galacticToVec, radecToVec, separation, vecToGalactic, vecToRadec } from '../src/sky/coords';
 import { childTiles, faceToVec, tileContaining, tileFromIndex, tilePoint } from '../src/sky/healpix';
 import { TanPlane } from '../src/sky/wcs';
+import { SkyEngine } from '../src/viewer/engine';
+import { DEFAULT_SURVEY_ID, surveyById } from '../src/viewer/surveys';
 import { SkyView, wrapDegrees } from '../src/viewer/view';
 import { parseUrl } from '../src/app/url-state';
 import { imageAt, pageMeta } from '../worker/meta';
@@ -306,6 +308,21 @@ describe('link previews', () => {
     expect(meta.description).toBe(`RA 00h 40m 00s, Dec +40° 00′ 00″, field 20°. ${ABOUT}`);
   });
 
+  test('a wide view centered on a speck of an image is not titled after it', () => {
+    // The phone home view is about this wide, and its center lands in Carina.
+    expect(pageMeta(centeredOn('carina', 108)).title).toBe('A sky view · Fieldpost');
+    expect(pageMeta(centeredOn('carina', 8)).title).toBe('Carina Nebula Complex · Fieldpost');
+  });
+
+  test('a link with no field is titled at the width the client opens it at', () => {
+    // The client opens it at DEFAULT_LINK_FOV, where Orion is a speck.
+    const orion = CATALOG_BY_ID.get('orion')!;
+    const [ra, dec] = vecToRadec(plane('orion').pixelToWorld(orion.width / 2, orion.height / 2));
+    expect(pageMeta(new URLSearchParams(`ra=${ra}&dec=${dec}`)).title).toBe('A sky view · Fieldpost');
+    expect(linkView({ ra, dec })).toEqual({ ra, dec, fov: DEFAULT_LINK_FOV });
+    expect(linkView({ ra, dec, fov: 2 })).toEqual({ ra, dec, fov: 2 });
+  });
+
   test('every image can be found from its own middle', () => {
     for (const image of CATALOG) {
       const [ra, dec] = vecToRadec(plane(image.id).pixelToWorld(image.width / 2, image.height / 2));
@@ -320,5 +337,47 @@ describe('link previews', () => {
     });
     expect(isHomeView(parseViewParams(new URLSearchParams('bg=gaia')))).toBe(true);
     expect(viewTitle(false, null)).toBe('A sky view · Fieldpost');
+  });
+});
+
+describe('the selected observation', () => {
+  function engineAt(width: number, height: number): SkyEngine {
+    const engine = new SkyEngine(surveyById(DEFAULT_SURVEY_ID));
+    engine.resize(width, height);
+    return engine;
+  }
+
+  test('the home view is in no observation, on a phone or a desktop', () => {
+    for (const [width, height] of [[390, 844], [1440, 900], [360, 640]] as const) {
+      const engine = engineAt(width, height);
+      engine.view.set(engine.homeView({ top: 48, right: 72, bottom: 96, left: 72 }));
+      expect(engine.activeImage()).toBeNull();
+      expect(engine.snapshot(1)).toMatchObject({ activeImageId: null, nativeScale: null });
+    }
+  });
+
+  test('flying to an observation selects it', () => {
+    const engine = engineAt(390, 844);
+    for (const image of CATALOG) {
+      engine.view.set(engine.viewForImage(image.id)!);
+      expect(engine.activeImage()?.image.id).toBe(image.id);
+    }
+  });
+
+  test('restoring a shared camera restores its selection', () => {
+    const engine = engineAt(1440, 900);
+    engine.view.set(parseUrl('?ra=83.82&dec=-5.39&fov=0.5').view);
+    expect(engine.snapshot(1).activeImageId).toBe('orion');
+    // The client and the link preview agree on the same address.
+    expect(imageAt(83.82, -5.39, 0.5)?.id).toBe('orion');
+  });
+
+  test('an image counts once its radius spans 8% of the short side', () => {
+    const radius = 1 * DEG;
+    // Small angles: the share is about radius / fov.
+    expect(largeEnoughToSelect(radius, 12)).toBe(true);
+    expect(largeEnoughToSelect(radius, 13)).toBe(false);
+    // The share depends on the field alone, so the same link selects the same image on any screen.
+    expect(largeEnoughToSelect(radius, 150)).toBe(false);
   });
 });
