@@ -1,0 +1,172 @@
+import { invalidate } from '@react-three/fiber';
+import { createContext, useContext } from 'react';
+import { create } from 'zustand';
+import { SkyControls } from '../viewer/controls';
+import { SkyEngine, type FrameSnapshot, type Insets } from '../viewer/engine';
+import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
+import { formatUrl, parseUrl } from './url-state';
+
+interface ViewerStore {
+  /** Throttled copy of the view for the readouts. Null until the first frame. */
+  frame: FrameSnapshot | null;
+  surveyId: string;
+}
+
+export const useViewerStore = create<ViewerStore>(() => ({
+  frame: null,
+  surveyId: DEFAULT_SURVEY_ID,
+}));
+
+const READOUT_INTERVAL_MS = 80;
+const SETTLE_MS = 280;
+
+/**
+ * Owns the engine and its input handling, and bridges them to React: it feeds
+ * the readout store at a modest rate and writes the view to the URL once the
+ * sky stops moving.
+ */
+export class Viewer {
+  readonly engine: SkyEngine;
+  readonly controls: SkyControls;
+  private lastReadout = 0;
+  private settleTimer: ReturnType<typeof setTimeout> | undefined;
+  private writtenUrl = '';
+  private dpr = 1;
+  /** The view as of the last frame, to tell a moving sky from tiles fading in. */
+  private seen = { lon: NaN, lat: NaN, fov: NaN };
+  /** True until the opening view has been fitted to the real viewport. */
+  private atHome: boolean;
+
+  constructor(private readonly element: HTMLElement) {
+    const initial = parseUrl(window.location.search);
+    const survey = surveyById(initial.surveyId);
+    this.engine = new SkyEngine(survey);
+    // A link that names a view goes there. A bare address opens on the home view.
+    this.atHome = Object.keys(initial.view).length === 0;
+    this.engine.view.set(initial.view);
+    this.engine.onInvalidate = () => invalidate();
+    this.controls = new SkyControls(this.engine.view, element, () => invalidate());
+    useViewerStore.setState({ surveyId: survey.id });
+    window.addEventListener('popstate', this.onPopState);
+  }
+
+  /** Called when the canvas changes size. */
+  resize(width: number, height: number): void {
+    this.engine.resize(width, height);
+    // The home view depends on the viewport's shape, which is only known now.
+    // Refit it on every resize until the visitor moves.
+    if (this.atHome && !this.controls.busy) {
+      this.engine.view.set(this.homeView());
+      // The address stays bare: the opening view needs no parameters.
+      this.writtenUrl = formatUrl(this.engine.view.state, this.engine.survey.id);
+    }
+  }
+
+  /** Called from the render loop after every frame. */
+  afterFrame(dpr: number): void {
+    this.dpr = dpr;
+    const now = performance.now();
+    if (now - this.lastReadout >= READOUT_INTERVAL_MS) {
+      this.lastReadout = now;
+      useViewerStore.setState({ frame: this.engine.snapshot(dpr) });
+    }
+    // Frames also render while tiles load and fade, long after the sky has
+    // stopped. Only a change of view restarts the wait.
+    const { lon, lat, fov } = this.engine.view;
+    if (lon !== this.seen.lon || lat !== this.seen.lat || fov !== this.seen.fov) {
+      if (this.controls.busy) this.atHome = false;
+      this.seen = { lon, lat, fov };
+      clearTimeout(this.settleTimer);
+      this.settleTimer = setTimeout(this.settle, SETTLE_MS);
+    }
+  }
+
+  setSurvey(id: string): void {
+    const survey = surveyById(id);
+    this.engine.setSurvey(survey);
+    useViewerStore.setState({ surveyId: survey.id });
+    this.writeUrl();
+  }
+
+  flyToImage(id: string): void {
+    const view = this.engine.viewForImage(id);
+    if (view) this.controls.flyTo(view);
+  }
+
+  /** Fly back to the view that shows all six fields. */
+  goHome(): void {
+    this.controls.flyTo(this.homeView());
+  }
+
+  private homeView() {
+    return this.engine.homeView(this.insets());
+  }
+
+  /**
+   * What the interface covers, so the home view can keep the fields clear of
+   * it. Overlays opt in with a `data-sky-inset` attribute naming their edge.
+   */
+  private insets(): Insets {
+    const stage = this.element.getBoundingClientRect();
+    // Room for a marker and the name under it, even where nothing overlaps.
+    const insets: Insets = { top: 48, right: 72, bottom: 96, left: 72 };
+    for (const node of document.querySelectorAll<HTMLElement>('[data-sky-inset]')) {
+      const rect = node.getBoundingClientRect();
+      const edge = node.dataset.skyInset;
+      // Skip overlays that cannot be worked around (wider than half the screen)
+      // and ones that stop short of the middle, where the Milky Way runs.
+      if (rect.width === 0 || rect.width > stage.width / 2) continue;
+      if (rect.bottom - stage.top < stage.height * 0.4) continue;
+      if (edge === 'left') insets.left = Math.max(insets.left, rect.right - stage.left + 56);
+      if (edge === 'right') insets.right = Math.max(insets.right, stage.right - rect.left + 56);
+    }
+    return insets;
+  }
+
+  /** The address of the current view, for the share button. */
+  shareUrl(): string {
+    this.writeUrl();
+    return window.location.href;
+  }
+
+  dispose(): void {
+    clearTimeout(this.settleTimer);
+    window.removeEventListener('popstate', this.onPopState);
+    this.controls.dispose();
+    this.engine.dispose();
+  }
+
+  private readonly settle = (): void => {
+    if (this.controls.busy) {
+      this.settleTimer = setTimeout(this.settle, SETTLE_MS);
+      return;
+    }
+    useViewerStore.setState({ frame: this.engine.snapshot(this.dpr) });
+    this.writeUrl();
+  };
+
+  private writeUrl(): void {
+    const url = formatUrl(this.engine.view.state, this.engine.survey.id);
+    if (url === this.writtenUrl) return;
+    this.writtenUrl = url;
+    // replaceState, not pushState: panning should not fill the back button with stops.
+    window.history.replaceState(null, '', url);
+  }
+
+  private readonly onPopState = (): void => {
+    const next = parseUrl(window.location.search);
+    this.controls.stop();
+    this.atHome = false;
+    this.engine.view.set(next.view);
+    if (next.surveyId) this.setSurvey(next.surveyId);
+    invalidate();
+  };
+}
+
+export const ViewerContext = createContext<Viewer | null>(null);
+
+export function useViewer(): Viewer {
+  const viewer = useContext(ViewerContext);
+  if (!viewer) throw new Error('useViewer must be used inside ViewerContext');
+  return viewer;
+}

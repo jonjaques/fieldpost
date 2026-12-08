@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "roman-viewer",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-07",
+  "assets": {
+    "binding": "ASSETS",
+    // Any path that is not a built file returns index.html, so shared links
+    // with view parameters always load the app.
+    "not_found_handling": "single-page-application",
+    // Only tile requests run Worker code. Everything else is served straight
+    // from static assets and does not count as a Worker invocation.
+    "run_worker_first": ["/tiles/*"]
+  },
+  // Tile pyramids live here as <image id>/<level>/<col>_<row>.<ext>.
+  // Create it once with: wrangler r2 bucket create roman-viewer-tiles
+  "r2_buckets": [{ "binding": "TILES", "bucket_name": "roman-viewer-tiles" }],
+  "vars": {
+    // "on": a tile missing from R2 is fetched from NASA's copy on stsci-opo.org.
+    // Turn this off once the bucket holds every pyramid.
+    "UPSTREAM_FALLBACK": "on",
+    // "on": tiles fetched from upstream are also written to R2, so the bucket
+    // fills itself with whatever people actually look at.
+    "MIRROR_ON_READ": "on"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  }
+}

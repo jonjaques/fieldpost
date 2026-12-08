@@ -1,0 +1,271 @@
+import { describe, expect, test } from 'bun:test';
+import { CATALOG_BY_ID } from '../shared/catalog';
+import { ARCSEC, DEG, galacticToVec, radecToVec, separation, vecToGalactic, vecToRadec } from '../src/sky/coords';
+import { childTiles, faceToVec, tileContaining, tileFromIndex, tilePoint } from '../src/sky/healpix';
+import { TanPlane } from '../src/sky/wcs';
+import { SkyView, wrapDegrees } from '../src/viewer/view';
+
+function plane(id: string): TanPlane {
+  const image = CATALOG_BY_ID.get(id)!;
+  return new TanPlane(image.wcs, image.width, image.height);
+}
+
+/** Position of a sky object inside an image, as fractions of width and height from the top-left. */
+function locate(id: string, raDeg: number, decDeg: number): [number, number] {
+  const p = plane(id);
+  const pixel = p.worldToPixel(radecToVec(raDeg, decDeg))!;
+  return [pixel[0] / p.width, pixel[1] / p.height];
+}
+
+describe('coords', () => {
+  test('round trip', () => {
+    for (const [ra, dec] of [[0, 0], [83.82, -5.39], [266.4168, -29.0078], [359.9, 89], [180, -89.5]] as const) {
+      const [ra2, dec2] = vecToRadec(radecToVec(ra, dec));
+      expect(ra2).toBeCloseTo(ra, 9);
+      expect(dec2).toBeCloseTo(dec, 9);
+    }
+  });
+  test('north is +Y and east is to the left of a north-up view', () => {
+    expect(radecToVec(0, 90)[1]).toBeCloseTo(1, 12);
+    // Looking toward RA 0 (+Z) with +Y up, screen-right is -X. Increasing RA moves toward +X, i.e. left.
+    expect(radecToVec(1, 0)[0]).toBeGreaterThan(0);
+  });
+});
+
+describe('TAN placement of the Roman images', () => {
+  test('reference pixel maps to the reference value', () => {
+    for (const image of CATALOG_BY_ID.values()) {
+      const p = new TanPlane(image.wcs, image.width, image.height);
+      const [ra, dec] = p.pixelToRadec(image.wcs.crpix[0] - 0.5, image.height + 0.5 - image.wcs.crpix[1]);
+      expect(ra).toBeCloseTo(image.wcs.crval[0], 9);
+      expect(dec).toBeCloseTo(image.wcs.crval[1], 9);
+    }
+  });
+  test('pixel -> sky -> pixel round trip is sub-millipixel', () => {
+    for (const image of CATALOG_BY_ID.values()) {
+      const p = new TanPlane(image.wcs, image.width, image.height);
+      for (const [x, y] of [[0, 0], [image.width, image.height], [1234.5, 6789.25], [image.width / 2, image.height / 2]] as const) {
+        const back = p.worldToPixel(p.pixelToWorld(x, y))!;
+        expect(Math.abs(back[0] - x)).toBeLessThan(1e-3);
+        expect(Math.abs(back[1] - y)).toBeLessThan(1e-3);
+      }
+    }
+  });
+  test('pixel scale is the WFI 0.11 arcsec', () => {
+    for (const id of ['galactic-center', 'orion', 'carina', 'lmc', 'fornax-a']) {
+      expect(plane(id).pixelScale / ARCSEC).toBeCloseTo(0.11, 4);
+    }
+    expect(plane('abell-3128').pixelScale / ARCSEC).toBeCloseTo(0.1088, 3);
+  });
+  test('known objects land where NASA describes them', () => {
+    // Sgr A* sits near the middle of the Milky Way core mosaic.
+    const sgrA = locate('galactic-center', 266.4168, -29.0078);
+    expect(sgrA[0]).toBeGreaterThan(0.3); expect(sgrA[0]).toBeLessThan(0.7);
+    expect(sgrA[1]).toBeGreaterThan(0.3); expect(sgrA[1]).toBeLessThan(0.7);
+    // NGC 3293, the Little Jewel Box, is "in the lower-right portion" of the Carina image.
+    const ngc3293 = locate('carina', 158.9625, -58.2306);
+    expect(ngc3293[0]).toBeGreaterThan(0.6); expect(ngc3293[1]).toBeGreaterThan(0.6);
+    // Gum 31 / NGC 3324 is "near the center".
+    const gum31 = locate('carina', 159.325, -58.633);
+    expect(Math.abs(gum31[0] - 0.5)).toBeLessThan(0.2); expect(Math.abs(gum31[1] - 0.5)).toBeLessThan(0.2);
+    // Fornax A (NGC 1316) is "in the middle", NGC 1317 "just left of center".
+    const ngc1316 = locate('fornax-a', 50.6738, -37.2082);
+    const ngc1317 = locate('fornax-a', 50.6845, -37.1036);
+    expect(Math.abs(ngc1316[0] - 0.5)).toBeLessThan(0.15); expect(Math.abs(ngc1316[1] - 0.5)).toBeLessThan(0.15);
+    expect(ngc1317[0]).toBeLessThan(ngc1316[0]);
+    // The Trapezium is inside the Orion mosaic, and so is M43 to its north.
+    const trapezium = locate('orion', 83.8186, -5.3897);
+    for (const f of trapezium) { expect(f).toBeGreaterThan(0.1); expect(f).toBeLessThan(0.9); }
+    console.log({ sgrA, ngc3293, gum31, ngc1316, ngc1317, trapezium, abell: locate('abell-3128', 52.46, -52.58), lmcN119: locate('lmc', 79.67, -69.23) });
+  });
+});
+
+describe('healpix', () => {
+  test('face 4 is centered on RA 0, Dec 0', () => {
+    const v = faceToVec(4, 0.5, 0.5);
+    expect(separation(v, radecToVec(0, 0))).toBeLessThan(1e-12);
+  });
+  test('direction -> tile -> direction round trip', () => {
+    for (const [ra, dec] of [[0.3, 0.2], [83.82, -5.39], [266.4, -29], [80.1, -69.5], [37.95, 89.26], [200, 41.9], [300, -41.7], [10, 75], [359.99, -88]] as const) {
+      const v = radecToVec(ra, dec);
+      for (const order of [0, 3, 7, 11]) {
+        const { tile, fx, fy } = tileContaining(order, v);
+        expect(separation(tilePoint(tile, fx, fy), v)).toBeLessThan(1e-9);
+        expect(tileFromIndex(order, tile.ipix)).toEqual(tile);
+      }
+    }
+  });
+  test('children tile their parent', () => {
+    const parent = tileContaining(4, radecToVec(83.82, -5.39)).tile;
+    const kids = childTiles(parent);
+    expect(kids.map((k) => k.ipix).sort((a, b) => a - b)).toEqual([0, 1, 2, 3].map((i) => parent.ipix * 4 + i));
+    expect(separation(tilePoint(kids[0]!, 1, 1), tilePoint(parent, 0.5, 0.5))).toBeLessThan(1e-12);
+  });
+  test('12 * 4^order tiles of equal area cover the sphere', () => {
+    // Monte Carlo: every tile at order 1 should receive ~1/48 of uniformly random directions.
+    const counts = new Array(48).fill(0);
+    let seed = 12345;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+    const n = 200000;
+    for (let i = 0; i < n; i++) {
+      const z = 2 * rnd() - 1, phi = 2 * Math.PI * rnd(), s = Math.sqrt(1 - z * z);
+      counts[tileContaining(1, [s * Math.sin(phi), z, s * Math.cos(phi)]).tile.ipix]++;
+    }
+    for (const c of counts) expect(Math.abs(c / n - 1 / 48)).toBeLessThan(0.003);
+  });
+});
+
+describe('galactic frame', () => {
+  test('landmarks sit at their catalog positions', () => {
+    // Galactic center, north galactic pole, and the longitude of the north celestial pole (IAU 1958, J2000).
+    const [gcRa, gcDec] = vecToRadec(galacticToVec(0, 0));
+    expect(gcRa).toBeCloseTo(266.40499, 4);
+    expect(gcDec).toBeCloseTo(-28.93617, 4);
+    const [ngpRa, ngpDec] = vecToRadec(galacticToVec(0, 90));
+    expect(ngpRa).toBeCloseTo(192.85948, 4);
+    expect(ngpDec).toBeCloseTo(27.12825, 4);
+    expect(vecToGalactic(radecToVec(0, 90))[0]).toBeCloseTo(122.93192, 4);
+  });
+  test('round trip', () => {
+    for (const [lon, lat] of [[0, 0], [286.3, -0.07], [209.05, -19.36], [123.4, 77.7], [359.99, -88]] as const) {
+      const [lon2, lat2] = vecToGalactic(galacticToVec(lon, lat));
+      // Compare around the circle: longitude 0 may come back as 360 minus a rounding error.
+      expect(Math.abs(wrapDegrees(lon2 - lon))).toBeLessThan(1e-9);
+      expect(lat2).toBeCloseTo(lat, 9);
+    }
+  });
+  test('the Roman fields along the Milky Way lie in the plane', () => {
+    expect(Math.abs(vecToGalactic(plane('galactic-center').bounds().center)[1])).toBeLessThan(1);
+    expect(Math.abs(vecToGalactic(plane('carina').bounds().center)[1])).toBeLessThan(1);
+  });
+});
+
+describe('SkyView', () => {
+  function view(lon: number, lat: number, fov: number, width = 1440, height = 900): SkyView {
+    const v = new SkyView();
+    v.resize(width, height);
+    v.setGalactic(lon, lat, fov);
+    return v;
+  }
+
+  test('galactic north is up and longitude increases to the left', () => {
+    const v = view(283, -22, 60);
+    const center = v.worldToScreen(galacticToVec(283, -22))!;
+    expect(center[0]).toBeCloseTo(720, 6);
+    expect(center[1]).toBeCloseTo(450, 6);
+    const north = v.worldToScreen(galacticToVec(283, -12))!;
+    expect(north[0]).toBeCloseTo(720, 6);
+    expect(north[1]).toBeLessThan(450);
+    expect(v.worldToScreen(galacticToVec(293, -22))![0]).toBeLessThan(720);
+  });
+
+  test('the galactic plane runs level through the center of a view aimed at it', () => {
+    const v = view(300, 0, 100);
+    for (const lon of [250, 280, 320, 350]) expect(v.worldToScreen(galacticToVec(lon, 0))![1]).toBeCloseTo(450, 6);
+  });
+
+  test('fov is the angle across the shorter side', () => {
+    for (const fov of [0.01, 3, 60, 130]) {
+      const v = view(40, 10, fov);
+      const top = v.screenToWorld(720, 0);
+      const bottom = v.screenToWorld(720, 900);
+      expect(separation(top, bottom) / DEG).toBeCloseTo(fov, 7);
+    }
+  });
+
+  test('screen -> sky -> screen round trip', () => {
+    for (const fov of [0.004, 1.5, 96, 150]) {
+      const v = view(209, -19, fov);
+      for (const [x, y] of [[0, 0], [1440, 900], [720, 450], [100.25, 840.5]] as const) {
+        const back = v.worldToScreen(v.screenToWorld(x, y))!;
+        expect(back[0]).toBeCloseTo(x, 5);
+        expect(back[1]).toBeCloseTo(y, 5);
+      }
+    }
+  });
+
+  test('equatorial and galactic descriptions of the center agree', () => {
+    const v = new SkyView();
+    v.set({ ra: 83.8221, dec: -5.3911 });
+    const [lon, lat] = vecToGalactic(radecToVec(83.8221, -5.3911));
+    expect(v.lon).toBeCloseTo(lon, 9);
+    expect(v.lat).toBeCloseTo(lat, 9);
+    expect(v.ra).toBeCloseTo(83.8221, 9);
+    expect(v.dec).toBeCloseTo(-5.3911, 9);
+  });
+
+  test('a grabbed point lands exactly under the pointer', () => {
+    const acrossTheScreen = [
+      [720, 450, 900, 300],
+      [200, 700, 1300, 120],
+      [1400, 50, 30, 880],
+      [725, 718, 725, 718],
+    ] as const;
+    // In a very wide view a corner-to-corner drag asks for more than a level
+    // horizon allows (see the next test), so stay nearer the middle there.
+    const nearTheMiddle = [
+      [720, 450, 900, 300],
+      [600, 520, 860, 400],
+      [725, 718, 640, 650],
+    ] as const;
+    for (const [fov, drags] of [[0.02, acrossTheScreen], [2, acrossTheScreen], [40, acrossTheScreen], [130, nearTheMiddle]] as const) {
+      const v = view(283, -22, fov);
+      for (const [fromX, fromY, toX, toY] of drags) {
+        v.setGalactic(283, -22, fov);
+        const anchor = v.screenToWorld(fromX, fromY);
+        v.panToKeep(anchor, toX, toY);
+        const at = v.worldToScreen(anchor)!;
+        expect(at[0]).toBeCloseTo(toX, 6);
+        expect(at[1]).toBeCloseTo(toY, 6);
+      }
+    }
+  });
+
+  test('an impossible drag follows as far as a level horizon allows, without jumping', () => {
+    // A point low in a 130° view cannot be carried to the far top corner: no
+    // pitch puts it that high on a ray that far to the side. The view should
+    // track the pointer's direction and change smoothly along the way.
+    const v = view(283, -22, 130);
+    const anchor = v.screenToWorld(200, 700);
+    let previous = [v.lon, v.lat];
+    for (let i = 1; i <= 100; i++) {
+      v.panToKeep(anchor, 200 + 11 * i, 700 - 5.8 * i);
+      expect(Number.isFinite(v.lon) && Number.isFinite(v.lat)).toBe(true);
+      expect(Math.abs(wrapDegrees(v.lon - previous[0]!))).toBeLessThan(6);
+      expect(Math.abs(v.lat - previous[1]!)).toBeLessThan(6);
+      previous = [v.lon, v.lat];
+    }
+    // Sideways it still lines up, even though it cannot reach the pointer's height.
+    expect(v.worldToScreen(anchor)![1]).toBeGreaterThan(120);
+  });
+
+  test('zooming about a point keeps it in place', () => {
+    const v = view(283, -22, 130);
+    const anchor = v.screenToWorld(725, 718);
+    for (const fov of [90, 20, 1, 0.01]) {
+      v.setGalactic(v.lon, v.lat, fov);
+      v.panToKeep(anchor, 725, 718);
+      const at = v.worldToScreen(anchor)!;
+      expect(at[0]).toBeCloseTo(725, 5);
+      expect(at[1]).toBeCloseTo(718, 5);
+    }
+  });
+
+  test('a drag that would carry the view over a pole stops at the pole', () => {
+    const v = view(283, -80, 60);
+    v.panToKeep(v.screenToWorld(720, 450), 720, 50);
+    expect(v.lat).toBeGreaterThanOrEqual(-89.5);
+    expect(Number.isFinite(v.lon)).toBe(true);
+  });
+
+  test('the opening view holds all six fields on a landscape screen', () => {
+    const v = view(290, -22, 130);
+    for (const id of ['galactic-center', 'orion', 'carina', 'lmc', 'fornax-a', 'abell-3128']) {
+      const at = v.worldToScreen(plane(id).bounds().center)!;
+      expect(at[0]).toBeGreaterThan(40);
+      expect(at[0]).toBeLessThan(1400);
+      expect(at[1]).toBeGreaterThan(40);
+      expect(at[1]).toBeLessThan(860);
+    }
+  });
+});

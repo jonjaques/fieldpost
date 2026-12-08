@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+
+# Downloaded masters, mirrored tiles and repackaged pyramids (tens of GB).
+data/
