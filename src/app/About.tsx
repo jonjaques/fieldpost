@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import { TOUCH_TARGET } from '@/lib/utils';
-import { ABOUT, DESCRIPTOR, RELEASE_DATE } from '../../shared/brand';
+import { ABOUT, DESCRIPTOR, INDEPENDENCE, RELEASE_DATE } from '../../shared/brand';
 
 /** What Fieldpost is, how to move around, and where the pictures come from. */
 export function About() {
@@ -39,7 +39,7 @@ export function About() {
           <dt className="text-muted-foreground">Sources</dt>
           <dd>
             Roman images by NASA, STScI and Caltech/IPAC. Sky backdrops from 2MASS, DSS2 and Gaia DR3, served by
-            CDS, Strasbourg. Credits for each image are listed with it.
+            CDS, Strasbourg. Credits for each image are listed with it. {INDEPENDENCE}
           </dd>
         </dl>
       </PopoverContent>

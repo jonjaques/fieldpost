@@ -18,6 +18,9 @@ export const COLLECTION = 'Roman · First images';
 
 export const RELEASE_DATE = '7 December 2026';
 
+/** Required by PRODUCT.md: Fieldpost never presents itself as an official product. */
+export const INDEPENDENCE = 'Fieldpost is an independent project, not affiliated with NASA or STScI.';
+
 /**
  * The page title for a view.
  *
