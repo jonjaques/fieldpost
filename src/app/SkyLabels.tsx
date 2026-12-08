@@ -9,6 +9,11 @@ import { useViewer } from './viewer';
  *
  * Positions are written straight to the DOM on every frame. Going through
  * React state would re-render the list sixty times a second.
+ *
+ * The labels are a pointer shortcut only. The observation list offers the same
+ * fly-to with the same names, so the layer is hidden from assistive tech and
+ * kept out of the Tab order. Otherwise a keyboard user would tab through every
+ * name twice and a screen reader would read each one twice.
  */
 export function SkyLabels() {
   const viewer = useViewer();
@@ -47,7 +52,7 @@ export function SkyLabels() {
   }, [viewer]);
 
   return (
-    <div ref={container} className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div ref={container} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
       {viewer.engine.images.map(({ image }) => (
         <button
           key={image.id}
@@ -56,14 +61,21 @@ export function SkyLabels() {
             if (node) nodes.current.set(image.id, node);
             else nodes.current.delete(image.id);
           }}
+          tabIndex={-1}
+          // A click would otherwise leave focus on a control that assistive tech cannot see.
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => viewer.flyToImage(image.id)}
           style={{ visibility: 'hidden' }}
           className="group absolute top-0 left-0 size-0 outline-none"
         >
           {/* Only the name takes clicks. The ring lies over the field itself, and a drag that starts there should move the sky. */}
           <span className="absolute top-0 left-0 size-(--ring) -translate-x-1/2 -translate-y-1/2 rounded-full border border-foreground/70 shadow-[0_0_0_1px_rgb(0_0_0/0.45)] transition-colors group-hover:border-foreground" />
-          {/* Solid ink behind the name, so it stays legible on the brightest stretch of Milky Way. */}
-          <span className="pointer-events-auto absolute top-[calc(var(--ring)/2+6px)] left-0 -translate-x-1/2 cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors group-hover:bg-accent group-focus-visible:shadow-[0_0_0_5px_var(--background)] group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ring group-focus-visible:outline-solid">
+          {/*
+            Solid ink behind the name, so it stays legible on the brightest stretch of Milky Way.
+            On touch screens an invisible ::after grows the 20px tag to a 44px target. It reaches
+            12px up and down, which TOUCH_TARGET's 8px cannot, and the ring stays untouched.
+          */}
+          <span className="pointer-events-auto absolute top-[calc(var(--ring)/2+6px)] left-0 -translate-x-1/2 cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground transition-colors group-hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3">
             {image.title}
           </span>
         </button>
