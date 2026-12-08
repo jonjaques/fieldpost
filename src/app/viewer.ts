@@ -2,9 +2,11 @@ import { createContext, useContext } from 'react';
 import type { Texture } from 'three';
 import { create } from 'zustand';
 import { viewTitle } from '../../shared/brand';
+import { CATALOG_BY_ID } from '../../shared/catalog';
+import type { Insets } from '../../shared/footprint';
 import { linkView } from '../../shared/view-query';
 import { SkyControls } from '../viewer/controls';
-import { SkyEngine, type FrameSnapshot, type Insets } from '../viewer/engine';
+import { SkyEngine, type FrameSnapshot } from '../viewer/engine';
 import { SkyMotion } from '../viewer/motion';
 import { SkyRenderer } from '../viewer/renderer';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
@@ -274,8 +276,8 @@ export class Viewer {
 
   /** Title the page for what is in view, by the same rules as link previews (worker/meta.ts). */
   private writeTitle(activeImageId: string | null): void {
-    const active = this.engine.images.find((layer) => layer.image.id === activeImageId);
-    document.title = viewTitle(this.atHome, active?.image.title ?? null);
+    const active = activeImageId ? CATALOG_BY_ID.get(activeImageId) : undefined;
+    document.title = viewTitle(this.atHome, active?.title ?? null);
   }
 
   private writeUrl(): void {

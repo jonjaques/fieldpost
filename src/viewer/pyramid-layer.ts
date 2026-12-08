@@ -17,8 +17,9 @@ import {
   type IUniform,
 } from 'three';
 import { levelGrid, levelSize, tilePath, type CatalogImage } from '../../shared/catalog';
+import { footprintOf, nativeScale } from '../../shared/footprint';
 import { separation, type Vec3 } from '../sky/coords';
-import { TanPlane } from '../sky/wcs';
+import type { TanPlane } from '../sky/wcs';
 import { PROJECT_FRAGMENT, PROJECT_VERTEX, type ProjectionUniform } from './projection';
 import { TileFetcher, type TileRequest } from './tile-fetcher';
 import { REPEATED_FAILURES, type TileProgress } from './tile-status';
@@ -134,10 +135,10 @@ export class PyramidLayer {
     private readonly projection: ProjectionUniform,
     private readonly onChange: () => void,
   ) {
-    this.plane = new TanPlane(image.wcs, image.width, image.height);
-    const bounds = this.plane.bounds();
-    this.center = bounds.center;
-    this.radius = bounds.radius;
+    const footprint = footprintOf(image);
+    this.plane = footprint.plane;
+    this.center = footprint.center;
+    this.radius = footprint.radius;
     this.baseLevel = image.pyramid.minLevel;
     this.group.name = `roman:${image.id}`;
     this.group.matrixAutoUpdate = false;
@@ -158,19 +159,9 @@ export class PyramidLayer {
     return this.tileUrl(this.baseLevel, 0, 0);
   }
 
-  /**
-   * How many device pixels one full-resolution image pixel covers. Measured at
-   * the view center when that is inside the image, otherwise at the image's
-   * own center, since the projection magnifies toward the edges of a wide view.
-   */
+  /** How many device pixels one full-resolution image pixel covers (see nativeScale). */
   devicePixelsPerImagePixel(view: SkyView, dpr: number): number {
-    const pixelAngle = this.contains(view.forward) ? view.pixelAngle : view.pixelAngleAt(this.center);
-    return (this.plane.pixelScale / pixelAngle) * dpr;
-  }
-
-  /** True when the given sky direction falls inside the image rectangle. */
-  contains(direction: Vec3): boolean {
-    return this.plane.contains(direction);
+    return nativeScale(this, view) * dpr;
   }
 
   /** Tiles the current view still lacks, as of the last update. Zero while the image is off screen. */

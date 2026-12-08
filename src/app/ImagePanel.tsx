@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
 import { COLLECTION } from '../../shared/brand';
+import { CATALOG, CATALOG_BY_ID } from '../../shared/catalog';
 import { About } from './About';
 import { useViewer, useViewerStore } from './viewer';
 
@@ -13,7 +14,9 @@ export function ImagePanel() {
   const activeId = useViewerStore((state) => state.frame?.activeImageId ?? null);
   // Start collapsed on phones, where the list would cover most of the sky.
   const [open, setOpen] = useState(() => window.matchMedia('(min-width: 640px)').matches);
-  const activeTitle = viewer.engine.images.find((layer) => layer.image.id === activeId)?.image.title;
+  const activeTitle = activeId ? CATALOG_BY_ID.get(activeId)?.title : undefined;
+  // Only the thumbnail comes from the tile layers, which know where tiles are served.
+  const thumbnails = new Map(viewer.engine.images.map((layer) => [layer.image.id, layer.thumbnailUrl]));
 
   return (
     <section
@@ -75,8 +78,7 @@ export function ImagePanel() {
       {open && (
         <ScrollArea id="observation-list" className="min-h-0 border-t">
           <ul className="flex flex-col gap-0.5 p-1.5">
-            {viewer.engine.images.map((layer) => {
-              const { image } = layer;
+            {CATALOG.map((image) => {
               const active = image.id === activeId;
               return (
                 <li key={image.id}>
@@ -90,7 +92,7 @@ export function ImagePanel() {
                     )}
                   >
                     <img
-                      src={layer.thumbnailUrl}
+                      src={thumbnails.get(image.id)}
                       alt=""
                       loading="lazy"
                       // A failed thumbnail swaps to a transparent pixel, so the muted swatch

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { observationAt } from '../../shared/footprint';
 import type { Viewer } from './viewer';
 
 /** The stage's `aria-describedby` target: how to move the sky from the keyboard. */
@@ -23,15 +24,16 @@ export function StageAnnouncer({ viewer }: { viewer: Viewer | null }) {
     if (!viewer) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = viewer.motion.listenForArrival(() => {
-      const layer = viewer.engine.activeImage();
+      const { view } = viewer.engine;
+      const observation = observationAt(view.forward, view.fov);
       const node = status.current;
       // The trip home lands between fields, and has nothing to name.
-      if (!layer || !node) return;
+      if (!observation || !node) return;
       // Empty the region first, so flying to the same observation again is announced again.
       node.textContent = '';
       clearTimeout(timer);
       timer = setTimeout(() => {
-        node.textContent = layer.image.title;
+        node.textContent = observation.image.title;
       }, ANNOUNCE_DELAY_MS);
     });
     return () => {
