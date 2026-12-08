@@ -37,6 +37,15 @@
     // UPSTREAM_FALLBACK is on.
     "MIRROR_ON_READ": "off"
   },
+  // Pull request Previews, created by `wrangler preview` in Workers Builds.
+  // They read the production bucket, because a Preview needs real tiles and
+  // a copy would mean another 253,000 objects to keep in step. Both switches
+  // stay off, so a Preview never writes to it: the only write is behind
+  // MIRROR_ON_READ.
+  "previews": {
+    "r2_buckets": [{ "binding": "TILES", "bucket_name": "fieldpost-tiles" }],
+    "vars": { "UPSTREAM_FALLBACK": "off", "MIRROR_ON_READ": "off" }
+  },
   "observability": {
     "enabled": true,
     "logs": { "enabled": true, "head_sampling_rate": 1 },

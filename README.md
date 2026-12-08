@@ -139,7 +139,7 @@ bunx wrangler r2 bucket create fieldpost-tiles    # once
 bun run deploy
 ```
 
-Workers Builds deploys from GitHub: a merge to `main` runs `bun run build` and `npx wrangler deploy`, and every pull request gets a Preview from `npx wrangler preview`. The build image picks its Bun version from `packageManager` in [package.json](package.json).
+Workers Builds deploys from GitHub: a merge to `main` runs `bun run build` and `npx wrangler deploy`, and every pull request gets a Preview from `npx wrangler preview`. That command requires the `previews` block in [wrangler.jsonc](wrangler.jsonc). Previews read the production bucket with both switches off, so they never write to it. The build image picks its Bun version from `packageManager` in [package.json](package.json).
 
 Things to know before real traffic:
 
