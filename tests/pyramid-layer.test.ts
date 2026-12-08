@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
 import type { Mesh, ShaderMaterial } from 'three';
-import { SkyEngine } from '../src/viewer/engine';
+import { CATALOG } from '../shared/catalog';
+import { footprintOf, framingView } from '../shared/footprint';
 import { createProjectionUniform } from '../src/viewer/projection';
 import { PyramidLayer } from '../src/viewer/pyramid-layer';
 import { REPEATED_FAILURES } from '../src/viewer/tile-status';
-import { DEFAULT_SURVEY_ID, surveyById } from '../src/viewer/surveys';
+import { SkyView } from '../src/viewer/view';
 import { flush, frameInfo, MemoryTiles } from './memory-tiles';
 
 /** A pyramid level from a tile URL, `<image>/<level>/<col>_<row>.<ext>`. */
@@ -13,17 +14,17 @@ function levelOf(url: string): number {
 }
 
 function setup() {
-  const engine = new SkyEngine(surveyById(DEFAULT_SURVEY_ID));
-  engine.resize(1440, 900);
-  const image = engine.images[0]!.image;
-  const fit = engine.viewForImage(image.id)!;
+  const view = new SkyView();
+  view.resize(1440, 900);
+  const image = CATALOG[0]!;
+  const fit = framingView(footprintOf(image), view);
   const tiles = new MemoryTiles();
   let changes = 0;
   const layer = new PyramidLayer(image, '/tiles', createProjectionUniform(), () => changes++, tiles);
   let frame = 0;
-  const update = (budget = Infinity) => layer.update(engine.view, frameInfo(tiles, ++frame, budget));
+  const update = (budget = Infinity) => layer.update(view, frameInfo(tiles, ++frame, budget));
   return {
-    view: engine.view,
+    view,
     fit,
     layer,
     tiles,

@@ -149,11 +149,6 @@ export class PyramidLayer {
     return this.tileUrl(this.baseLevel, 0, 0);
   }
 
-  /** How many device pixels one full-resolution image pixel covers (see nativeScale). */
-  devicePixelsPerImagePixel(view: SkyView, dpr: number): number {
-    return nativeScale(this, view) * dpr;
-  }
-
   /** Tiles the current view still lacks, as of the last update. Zero while the image is off screen. */
   get progress(): Readonly<TileProgress> {
     return this.tiles.progress;
@@ -183,7 +178,8 @@ export class PyramidLayer {
 
     let targetLevel = this.baseLevel;
     if (rect) {
-      const ideal = maxLevel + Math.log2(this.devicePixelsPerImagePixel(view, info.dpr));
+      // nativeScale is in CSS pixels. The level has to match device pixels.
+      const ideal = maxLevel + Math.log2(nativeScale(this, view) * info.dpr);
       targetLevel = Math.max(this.baseLevel, Math.min(maxLevel, Math.ceil(ideal - 0.4)));
       const focus = this.plane.worldToPixel(view.forward) ?? [image.width / 2, image.height / 2];
 

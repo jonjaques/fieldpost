@@ -1,18 +1,11 @@
 import { Group, PerspectiveCamera, type Texture } from 'three';
-import { CATALOG, CATALOG_BY_ID } from '../../shared/catalog';
-import {
-  footprintOf,
-  framingView,
-  homeView as fitHomeView,
-  nativeScale,
-  observationAt,
-  type Insets,
-} from '../../shared/footprint';
+import { CATALOG } from '../../shared/catalog';
+import { homeView, nativeScale, observationAt } from '../../shared/footprint';
 import { HipsLayer, type HipsSurvey } from './hips-layer';
 import { createProjectionUniform } from './projection';
 import { PyramidLayer } from './pyramid-layer';
 import { addProgress, type TileProgress } from './tile-status';
-import { SkyView, type ViewState } from './view';
+import { SkyView } from './view';
 
 /** What the heads-up display needs to know about the current frame. */
 export interface FrameSnapshot {
@@ -61,7 +54,7 @@ export class SkyEngine {
     this.images = CATALOG.map((image) => new PyramidLayer(image, tileBaseUrl, this.projection, invalidate));
     for (const layer of this.images) this.root.add(layer.group);
 
-    this.view.set(this.homeView());
+    this.view.set(homeView(this.view));
   }
 
   get survey(): HipsSurvey {
@@ -120,12 +113,8 @@ export class SkyEngine {
     for (const layer of this.images) layer.retryNow();
   }
 
-  /**
-   * The readouts for the current frame. Native scale is in CSS pixels, so it
-   * no longer needs the device pixel ratio. The parameter stays until Viewer
-   * stops passing it.
-   */
-  snapshot(_dpr?: number): FrameSnapshot {
+  /** The readouts for the current frame. */
+  snapshot(): FrameSnapshot {
     const { view } = this;
     const active = observationAt(view.forward, view.fov);
     return {
@@ -135,17 +124,6 @@ export class SkyEngine {
       activeImageId: active?.image.id ?? null,
       nativeScale: active ? nativeScale(active, view) : null,
     };
-  }
-
-  /** The opening view fitted to this viewport (see homeView in shared/footprint.ts). */
-  homeView(insets?: Insets): ViewState {
-    return fitHomeView(this.view, insets);
-  }
-
-  /** A view that frames one Roman image in this viewport, or null for an unknown id. */
-  viewForImage(id: string): ViewState | null {
-    const image = CATALOG_BY_ID.get(id);
-    return image ? framingView(footprintOf(image), this.view) : null;
   }
 
   dispose(): void {

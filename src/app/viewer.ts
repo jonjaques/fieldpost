@@ -1,7 +1,8 @@
 import { createContext, useContext } from 'react';
 import type { Texture } from 'three';
 import { create } from 'zustand';
-import type { Insets } from '../../shared/footprint';
+import { CATALOG_BY_ID } from '../../shared/catalog';
+import { footprintOf, framingView, homeView, type Insets } from '../../shared/footprint';
 import { readLink } from '../../shared/link';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot } from '../viewer/engine';
@@ -48,7 +49,6 @@ export class Viewer {
   /** Whether the view is at home, and what the address and the title say. */
   private readonly address: ViewAddress;
   private lastReadout = 0;
-  private dpr = 1;
   private readonly status = new SkyStatusTracker();
   private statusTimer: ReturnType<typeof setTimeout> | undefined;
   private statusDueAt: number | null = null;
@@ -77,7 +77,7 @@ export class Viewer {
           // replaceState, not pushState: panning should not fill the back button with stops.
           replace: (query) => window.history.replaceState(null, '', query || window.location.pathname),
           settle: (title) => {
-            useViewerStore.setState({ frame: this.engine.snapshot(this.dpr) });
+            useViewerStore.setState({ frame: this.engine.snapshot() });
             document.title = title;
           },
         },
@@ -131,16 +131,15 @@ export class Viewer {
     // True while tiles fade in or wait for upload. Loading progress reaches
     // the UI through the store instead (see updateStatus), debounced off this loop.
     const loading = this.engine.update(now, dpr, upload);
-    this.afterFrame(dpr);
+    this.afterFrame();
     return moving || loading;
   }
 
-  private afterFrame(dpr: number): void {
-    this.dpr = dpr;
+  private afterFrame(): void {
     const now = performance.now();
     if (now - this.lastReadout >= READOUT_INTERVAL_MS) {
       this.lastReadout = now;
-      useViewerStore.setState({ frame: this.engine.snapshot(dpr) });
+      useViewerStore.setState({ frame: this.engine.snapshot() });
     }
     this.updateStatus();
     this.address.frame();
@@ -159,8 +158,8 @@ export class Viewer {
   }
 
   flyToImage(id: string): void {
-    const view = this.engine.viewForImage(id);
-    if (view) this.motion.flyTo(view, performance.now());
+    const image = CATALOG_BY_ID.get(id);
+    if (image) this.motion.flyTo(framingView(footprintOf(image), this.engine.view), performance.now());
   }
 
   /**
@@ -172,7 +171,7 @@ export class Viewer {
   }
 
   private homeView() {
-    return this.engine.homeView(this.insets());
+    return homeView(this.engine.view, this.insets());
   }
 
   /**
