@@ -1,7 +1,6 @@
 import { ArrowUpRightIcon, ChevronDownIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
 import { COLLECTION } from '../../shared/brand';
@@ -37,25 +36,13 @@ export function ImagePanel() {
             className="block h-auto w-30 max-[359px]:w-26"
           />
         </h1>
-        <div className="flex items-center gap-0.5 pointer-coarse:gap-2">
-          <About />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-expanded={open}
-            aria-controls="observation-list"
-            aria-label={open ? 'Hide the image list' : 'Show the image list'}
-            onClick={() => setOpen((value) => !value)}
-            className={TOUCH_TARGET}
-          >
-            <ChevronDownIcon className={cn('transition-transform', open && 'rotate-180')} />
-          </Button>
-        </div>
+        <About />
         {/*
-          A row of its own, so a narrow panel squeezes the label last. It names
-          the observation in view, because a shared link on a phone opens with
-          the list collapsed. It also toggles the list. The collection name
-          shrinks before the title does.
+          The list's one toggle, on a row of its own so a narrow panel squeezes
+          the label last. It names the observation in view, because a shared
+          link on a phone opens with the list collapsed. The collection name
+          shrinks before the title does. The chevron sits in a 28px column, so
+          it lines up under the About button.
         */}
         <button
           type="button"
@@ -63,18 +50,23 @@ export function ImagePanel() {
           aria-controls="observation-list"
           onClick={() => setOpen((value) => !value)}
           className={cn(
-            'col-span-2 flex min-w-0 max-w-full cursor-pointer items-center justify-self-start rounded-sm px-1 text-left text-xs text-muted-foreground transition-colors focus-ring hover:bg-accent/50 pointer-coarse:min-h-7',
+            'col-span-2 flex h-6 w-full min-w-0 cursor-pointer items-center rounded-md ps-1 text-left text-xs text-muted-foreground transition-[background-color] focus-ring hover:bg-accent/50 pointer-coarse:h-7',
             TOUCH_TARGET,
           )}
         >
-          {activeTitle ? (
-            <>
-              <span className="min-w-0 truncate font-medium text-foreground">{activeTitle}</span>
-              <span className="min-w-0 shrink-[1000] truncate whitespace-pre"> · {COLLECTION}</span>
-            </>
-          ) : (
-            <span className="min-w-0 truncate">{COLLECTION}</span>
-          )}
+          <span className="flex min-w-0 flex-1">
+            {activeTitle ? (
+              <>
+                <span className="min-w-0 truncate font-medium text-foreground">{activeTitle}</span>
+                <span className="min-w-0 shrink-[1000] truncate whitespace-pre"> · {COLLECTION}</span>
+              </>
+            ) : (
+              <span className="min-w-0 truncate">{COLLECTION}</span>
+            )}
+          </span>
+          <span className="grid w-7 shrink-0 place-items-center text-foreground">
+            <ChevronDownIcon aria-hidden className={cn('size-4 transition-transform', open && 'rotate-180')} />
+          </span>
         </button>
       </header>
 
