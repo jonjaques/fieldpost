@@ -239,21 +239,23 @@ export class PyramidLayer {
     }
     this.fetcher.want(requests);
 
-    let animating = this.uploadArrivals(info);
+    // Tiles one level finer than needed stay visible: after zooming out they
+    // are sharper than the coarse fallback until the right level arrives.
+    const shows = (tile: Tile): boolean =>
+      rect !== null &&
+      tile.level <= targetLevel + 1 &&
+      tile.x1 > rect.x0 &&
+      tile.x0 < rect.x1 &&
+      tile.y1 > rect.y0 &&
+      tile.y0 < rect.y1 &&
+      !this.hiddenByFinerTiles(tile, rect, targetLevel, info.now);
+
+    let animating = this.uploadArrivals(info, shows);
     let drawn = 0;
     for (const tile of this.tiles.values()) {
       const mesh = tile.mesh;
       if (!mesh) continue;
-      // Tiles one level finer than needed stay visible: after zooming out they
-      // are sharper than the coarse fallback until the right level arrives.
-      const show =
-        rect !== null &&
-        tile.level <= targetLevel + 1 &&
-        tile.x1 > rect.x0 &&
-        tile.x0 < rect.x1 &&
-        tile.y1 > rect.y0 &&
-        tile.y0 < rect.y1 &&
-        !this.hiddenByFinerTiles(tile, rect, targetLevel, info.now);
+      const show = shows(tile);
       mesh.visible = show;
       if (!show) continue;
       drawn++;
@@ -316,26 +318,26 @@ export class PyramidLayer {
   }
 
   /**
-   * Upload the tiles that have arrived, as far as this frame's budget goes,
-   * and give each its mesh. Only tiles this frame still wants are uploaded:
-   * during a fast zoom many arrive after the view has moved on, and they wait
-   * here until the view returns or they are evicted.
+   * Upload the arrived tiles that this frame draws, as far as its budget
+   * goes, and give each its mesh. Returns true while some still wait for
+   * budget, so that another frame follows.
    *
-   * Returns true when another frame is needed: a wanted tile is still
-   * waiting, or one was just uploaded. This frame counted that tile as
-   * missing, and if finer tiles hide it, no fade brings the frame that
-   * counts it again.
+   * The rest stay here, decoded: hidden under finer tiles, too fine for the
+   * view, or off screen after a fast zoom. Each is uploaded once it would be
+   * drawn, or freed on eviction. This is when three.js uploaded a texture
+   * before the queue, too: the first time its mesh was drawn. Uploading by
+   * whether a tile is requested instead holds back what should show (only
+   * every second level is requested, so a tile that lands just after the
+   * target level moves by one is not) and spends the budget on what will not.
    */
-  private uploadArrivals(info: FrameInfo): boolean {
-    let uploaded = false;
+  private uploadArrivals(info: FrameInfo, shows: (tile: Tile) => boolean): boolean {
     for (const tile of this.arrivals) {
-      if (tile.lastUsed !== info.frame) continue;
+      if (!shows(tile)) continue;
       if (!info.upload(tile.texture!)) return true;
       this.arrivals.delete(tile);
-      this.addMesh(tile, info.now);
-      uploaded = true;
+      this.addMesh(tile);
     }
-    return uploaded;
+    return false;
   }
 
   private tileUrl(level: number, col: number, row: number): string {
@@ -372,7 +374,8 @@ export class PyramidLayer {
   }
 
   private countMissing(tile: Tile): void {
-    if (tile.mesh) return;
+    // A tile waiting to upload has arrived. It is only waiting to be drawn.
+    if (tile.mesh || tile.texture) return;
     this.missing.pending++;
     if (tile.attempts >= REPEATED_FAILURES) this.missing.failing++;
   }
@@ -459,12 +462,16 @@ export class PyramidLayer {
     );
     tile.texture = texture;
     tile.attempts = 0;
+    // The fade runs from arrival, not from upload. A tile uploaded only once
+    // it comes into view, long after it arrived, then shows at once instead
+    // of fading in from the backdrop.
+    tile.readyAt = performance.now();
     this.arrivals.add(tile);
     this.onChange();
   }
 
   /** Build the mesh for a tile whose texture has just been uploaded. */
-  private addMesh(tile: Tile, now: number): void {
+  private addMesh(tile: Tile): void {
     const material = new ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -507,7 +514,6 @@ export class PyramidLayer {
     tile.mesh = mesh;
     tile.texture = null;
     tile.textureUv = null;
-    tile.readyAt = now;
     this.group.add(mesh);
   }
 

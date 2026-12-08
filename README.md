@@ -41,7 +41,7 @@ Each image is a Deep Zoom pyramid. Every frame, [PyramidLayer](src/viewer/pyrami
 - hides a coarse tile once finer tiles cover its visible part
 - cancels requests for tiles that have left the view, and evicts the least recently used
 
-Uploading a decoded tile to the GPU is the one step that can stall a frame. A fast zoom can land twenty tiles at once, so both layers queue arrivals, and [SkyRenderer](src/viewer/renderer.ts) uploads at most four a frame, stopping early once a frame has spent 4 ms on them. Only tiles the current view still wants are uploaded. The rest wait or are dropped. The renderer draws on demand: a frame runs only when the view moves, a tile arrives or a fade is still running.
+Uploading a decoded tile to the GPU is the one step that can stall a frame. A fast zoom can land twenty tiles at once, so both layers queue arrivals, and [SkyRenderer](src/viewer/renderer.ts) uploads at most four a frame, stopping early once a frame has spent 4 ms on them. A tile is uploaded only when it is about to be drawn, which is also when three.js would upload it on its own. Until then it waits, decoded, or is dropped on eviction. The renderer draws on demand: a frame runs only when the view moves, a tile arrives or a fade is still running.
 
 The mosaics have ragged outlines padded with black. A coverage mask built from the base tile marks the interior as opaque. Near the edge a pixel is opaque only if it has signal, so the padding shows the backdrop instead of hiding it.
 
