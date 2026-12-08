@@ -7,12 +7,15 @@
   // Served from a Custom Domain, which also creates the DNS record and
   // certificate. The Cache API only works on a real zone, so the production
   // workers.dev route stays off: traffic there would read R2 on every tile.
-  "routes": [{ "pattern": "fieldpost.jonjaques.com", "custom_domain": true }],
+  // previews_enabled gives each pull request's Preview its own subdomain,
+  // <preview>.fieldpost.jonjaques.com, under a wildcard record and certificate
+  // that Cloudflare creates. Previews there get the edge cache too.
+  "routes": [{ "pattern": "fieldpost.jonjaques.com", "custom_domain": true, "previews_enabled": true }],
   "workers_dev": false,
-  // Preview URLs are on, for the Workers Builds Preview of each pull request.
-  // They live on workers.dev too, so a Preview reads every tile from R2. That
-  // is fine at review traffic. Wrangler applies this setting on a production
-  // deploy, so Previews get URLs from the first deploy that includes it.
+  // Previews also get a workers.dev URL, which reads every tile from R2. That
+  // is fine at review traffic. Wrangler applies this setting and the route's
+  // previews_enabled on a production deploy, so Previews get URLs from the
+  // first deploy that includes them.
   "preview_urls": true,
   "assets": {
     "binding": "ASSETS",
@@ -35,7 +38,10 @@
     // "on": tiles fetched from upstream are also written to R2, so the bucket
     // fills itself with whatever people actually look at. Only matters while
     // UPSTREAM_FALLBACK is on.
-    "MIRROR_ON_READ": "off"
+    "MIRROR_ON_READ": "off",
+    // "off": the page says X-Robots-Tag: noindex. Previews set it off. Their
+    // URLs are public, and Cloudflare adds that header only on workers.dev.
+    "SEARCH_INDEXING": "on"
   },
   // Pull request Previews, created by `wrangler preview` in Workers Builds.
   // They read the production bucket, because a Preview needs real tiles and
@@ -44,7 +50,7 @@
   // MIRROR_ON_READ.
   "previews": {
     "r2_buckets": [{ "binding": "TILES", "bucket_name": "fieldpost-tiles" }],
-    "vars": { "UPSTREAM_FALLBACK": "off", "MIRROR_ON_READ": "off" }
+    "vars": { "UPSTREAM_FALLBACK": "off", "MIRROR_ON_READ": "off", "SEARCH_INDEXING": "off" }
   },
   "observability": {
     "enabled": true,
