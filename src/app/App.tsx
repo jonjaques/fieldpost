@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { Attribution } from './Attribution';
 import { ImagePanel } from './ImagePanel';
+import { LinkCopied } from './LinkCopied';
 import { Readout } from './Readout';
 import { SkyCanvas } from './SkyCanvas';
 import { SkyLabels } from './SkyLabels';
@@ -13,6 +15,7 @@ import { Viewer, ViewerContext } from './viewer';
 export function App() {
   const stage = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
+  const narrow = useMediaQuery('(max-width: 639px)');
 
   useEffect(() => {
     if (!stage.current) return;
@@ -56,8 +59,12 @@ export function App() {
                 <Toolbar />
               </div>
               <div className="flex items-end justify-between gap-3">
-                {/* On phones the readout sets the width (w-min), so a long status wraps instead of crowding the attribution. */}
+                {/*
+                  The status stack. On phones the readout sets the width (w-min), so a
+                  long status wraps instead of crowding the attribution.
+                */}
                 <div className="flex w-min shrink-0 flex-col items-start gap-2 sm:w-max">
+                  {narrow && <LinkCopied placement="stack" />}
                   <SkyStatus />
                   <Readout />
                 </div>

@@ -12,6 +12,13 @@ const MESSAGES: Record<Exclude<SkyLoadState, 'settled'>, { text: string; Icon: L
  * Says when the sky is still arriving or can't be fetched, so a black stretch
  * of sky never reads as empty space. The status itself is debounced in the
  * viewer (see SkyStatusTracker), so normal panning never shows it.
+ *
+ * It wears the tip plate (no border, 6.4px), like "Link copied": the readout's
+ * bordered plate is for the instrument, and status is the tip that sits on it.
+ *
+ * Only trouble is read aloud. Loading is shown but not announced: the sky is a
+ * picture with nothing to read, and "Loading" after every flight would talk
+ * over the observation name StageAnnouncer reads on arrival.
  */
 export function SkyStatus() {
   const status = useViewerStore((state) => state.skyStatus);
@@ -22,7 +29,8 @@ export function SkyStatus() {
       {message && (
         <p
           key={status}
-          className="flex items-start gap-1.5 rounded-lg border bg-background px-3 py-1.5 text-xs text-foreground shadow-md shadow-black/40 animate-in fade-in-0 duration-200 motion-reduce:animate-none"
+          aria-hidden={status === 'loading' ? true : undefined}
+          className="flex items-start gap-1.5 rounded-md bg-background px-3 py-1.5 text-xs text-foreground shadow-md shadow-black/40 animate-in fade-in-0 duration-200 motion-reduce:animate-none"
         >
           <message.Icon
             aria-hidden

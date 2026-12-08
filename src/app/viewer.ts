@@ -17,16 +17,21 @@ interface ViewerStore {
   surveyId: string;
   /** Debounced: changes a few times per load at most, never every frame. */
   skyStatus: SkyLoadState;
+  /** The link just copied, for the "Link copied" plate. Clears after COPIED_MS. */
+  copiedUrl: string | null;
 }
 
 export const useViewerStore = create<ViewerStore>(() => ({
   frame: null,
   surveyId: DEFAULT_SURVEY_ID,
   skyStatus: 'settled',
+  copiedUrl: null,
 }));
 
 const READOUT_INTERVAL_MS = 80;
 const SETTLE_MS = 280;
+/** How long "Link copied" stays up. */
+const COPIED_MS = 2000;
 
 /**
  * Owns the engine and its input handling, and bridges them to React: it feeds
@@ -47,6 +52,7 @@ export class Viewer {
   private readonly status = new SkyStatusTracker();
   private statusTimer: ReturnType<typeof setTimeout> | undefined;
   private statusDueAt: number | null = null;
+  private copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly element: HTMLElement) {
     const initial = parseUrl(window.location.search);
@@ -147,8 +153,29 @@ export class Viewer {
     return window.location.href;
   }
 
+  /**
+   * Copy the current view's link. Shows "Link copied" for COPIED_MS and
+   * returns null, or returns the link when the clipboard refused it, so it
+   * can be offered for copying by hand.
+   */
+  async copyLink(): Promise<string | null> {
+    const url = this.shareUrl();
+    clearTimeout(this.copiedTimer);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // Clipboard access can be refused: no permission, or an insecure origin.
+      useViewerStore.setState({ copiedUrl: null });
+      return url;
+    }
+    useViewerStore.setState({ copiedUrl: url });
+    this.copiedTimer = setTimeout(() => useViewerStore.setState({ copiedUrl: null }), COPIED_MS);
+    return null;
+  }
+
   dispose(): void {
     clearTimeout(this.settleTimer);
+    clearTimeout(this.copiedTimer);
     clearTimeout(this.statusTimer);
     window.removeEventListener('popstate', this.onPopState);
     window.removeEventListener('online', this.onOnline);

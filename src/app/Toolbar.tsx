@@ -1,5 +1,5 @@
 import { CheckIcon, HouseIcon, LinkIcon, MinusIcon, PlusIcon } from 'lucide-react';
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
 import { SURVEYS } from '../viewer/surveys';
-import { shortShareUrl } from './share-url';
+import { LinkCopied } from './LinkCopied';
 import { useViewer, useViewerStore } from './viewer';
 
 function Tip({ label, children }: { label: ReactNode; children: ReactElement }) {
@@ -28,29 +28,11 @@ export function Toolbar() {
   // On phones the backdrop picker stands upright, leaving the image panel
   // beside it room for the full lockup.
   const narrow = useMediaQuery('(max-width: 639px)');
-  // The link that was just copied, shown in the success plate for 2 seconds.
-  const [copied, setCopied] = useState<string | null>(null);
+  const copied = useViewerStore((state) => state.copiedUrl !== null);
   // Set when the clipboard refused the link, so it can be copied by hand.
   const [manualUrl, setManualUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(null), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  const share = async () => {
-    const url = viewer.shareUrl();
-    try {
-      await navigator.clipboard.writeText(url);
-      setManualUrl(null);
-      setCopied(url);
-    } catch {
-      // Clipboard access can be refused: no permission, or an insecure origin.
-      setCopied(null);
-      setManualUrl(url);
-    }
-  };
+  // Backdrop hints sit beside the whole picker on wide screens (see below).
+  const picker = useRef<HTMLDivElement>(null);
 
   return (
     <div className="pointer-events-auto flex flex-col items-end gap-2">
@@ -58,6 +40,7 @@ export function Toolbar() {
           backdrop picker rather than a fourth zoom button. */}
       <div className="flex flex-col items-stretch gap-2">
         <ToggleGroup
+          ref={picker}
           value={[surveyId]}
           onValueChange={(value) => {
             const next = value[0];
@@ -79,7 +62,15 @@ export function Toolbar() {
                   </ToggleGroupItem>
                 }
               />
-              <TooltipContent side={narrow ? 'left' : 'bottom'}>{survey.hint}</TooltipContent>
+              {/*
+                Wide: the picker lies flat with the link control right under it,
+                so a hint below a toggle would cover that control, and one to its
+                left would cover the next toggle. It goes left of the whole picker.
+                Phones stand the picker upright, so each hint sits beside its toggle.
+              */}
+              <TooltipContent side="left" anchor={narrow ? undefined : picker}>
+                {survey.hint}
+              </TooltipContent>
             </Tooltip>
           ))}
         </ToggleGroup>
@@ -88,7 +79,7 @@ export function Toolbar() {
           <Button
             variant="ghost"
             aria-label="Copy link to view"
-            onClick={share}
+            onClick={async () => setManualUrl(await viewer.copyLink())}
             className={cn(
               // Its own panel over the sky. The hover is opaque, unlike the
               // ghost's translucent one, because the sky sits right behind it.
@@ -102,24 +93,7 @@ export function Toolbar() {
             {copied ? <CheckIcon /> : <LinkIcon />}
             <span>{narrow ? 'Copy link' : 'Copy link to view'}</span>
           </Button>
-          {/* Always in the DOM, so screen readers are already watching it when the text arrives. */}
-          <div
-            role="status"
-            className={cn(
-              'pointer-events-none absolute top-1/2 right-full mr-2 flex max-w-[min(17rem,calc(100vw-7rem))] -translate-y-1/2 flex-col gap-0.5 rounded-md bg-background px-2.5 py-1.5 text-xs whitespace-nowrap text-foreground shadow-md shadow-black/40 transition-opacity',
-              copied ? 'opacity-100' : 'opacity-0',
-            )}
-          >
-            {copied && (
-              <>
-                <span className="font-medium">Link copied</span>
-                {/* What was sent, for the sender's eyes; not read aloud. */}
-                <span aria-hidden="true" className="truncate font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
-                  {shortShareUrl(copied, 32)}
-                </span>
-              </>
-            )}
-          </div>
+          {!narrow && <LinkCopied placement="beside" />}
           {/* Overlays the zoom controls rather than widening the column, which
               would squeeze the image panel beside it on phones. */}
           {manualUrl && (
