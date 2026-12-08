@@ -12,6 +12,13 @@
       window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
     </script>
     <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5W94B29R"></script>
+    <!--
+      The backdrop's tiles come from CDS in Strasbourg, and the first request
+      only goes out once the app has started. Opening the connection now saves
+      the DNS, TCP and TLS round trips: 0.3 s, measured from the central US.
+      crossorigin, because the tiles are fetched in CORS mode without credentials.
+    -->
+    <link rel="preconnect" href="https://alasky.cds.unistra.fr" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#121517" />

@@ -1,4 +1,4 @@
-import { Group, PerspectiveCamera } from 'three';
+import { Group, PerspectiveCamera, type Texture } from 'three';
 import { CATALOG } from '../../shared/catalog';
 import { DEFAULT_LINK_FOV, largeEnoughToSelect } from '../../shared/view-query';
 import { DEG, dot, galacticToVec, normalize, vecToRadec } from '../sky/coords';
@@ -37,13 +37,12 @@ const MIN_HOME_FOV = DEFAULT_LINK_FOV;
 /**
  * The scene and its level-of-detail logic, independent of React.
  *
- * The React layer mounts `root` and `camera` into a react-three-fiber canvas
- * and calls `update` once per rendered frame. Nothing here touches the DOM
- * apart from decoding tiles.
+ * SkyRenderer draws `root` through `camera`, and `update` runs before every
+ * frame it draws. Nothing here touches the DOM apart from decoding tiles.
  */
 export class SkyEngine {
   readonly view = new SkyView();
-  readonly camera: PerspectiveCamera & { manual?: boolean };
+  readonly camera: PerspectiveCamera;
   readonly root = new Group();
   readonly images: PyramidLayer[];
 
@@ -58,8 +57,7 @@ export class SkyEngine {
   constructor(survey: HipsSurvey, tileBaseUrl = '/tiles') {
     this.camera = new PerspectiveCamera(60, 1, 0.01, 10);
     // Only the camera's orientation is used: the tile shaders project the sky
-    // themselves. `manual` stops react-three-fiber from adjusting it on resize.
-    this.camera.manual = true;
+    // themselves, so its projection matrix never needs to follow the viewport.
     this.camera.matrixAutoUpdate = false;
 
     this.root.name = 'sky';
@@ -100,12 +98,16 @@ export class SkyEngine {
     return () => this.frameListeners.delete(listener);
   }
 
-  /** Bring every layer up to date with the view. Returns true while something is still animating. */
-  update(now: number, dpr: number): boolean {
+  /**
+   * Bring every layer up to date with the view. `upload` sends a new tile's
+   * texture to the GPU, within a per-frame budget. Returns true while
+   * something is still animating or waiting for its upload.
+   */
+  update(now: number, dpr: number, upload: (texture: Texture) => boolean): boolean {
     this.frame++;
     this.view.applyToCamera(this.camera);
     this.projection.value.fromArray(this.view.projection);
-    const info = { frame: this.frame, now, dpr };
+    const info = { frame: this.frame, now, dpr, upload };
     let animating = this.hips.update(this.view, info);
     for (const layer of this.images) {
       if (layer.update(this.view, info)) animating = true;

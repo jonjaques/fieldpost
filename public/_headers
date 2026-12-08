@@ -1,0 +1,5 @@
+# Workers static assets default to "max-age=0, must-revalidate", which makes
+# every repeat visit revalidate the 1 MB bundle. Vite fingerprints everything
+# under /assets/ with a content hash, so those files can never change in place.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

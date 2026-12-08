@@ -5,11 +5,15 @@
   "compatibility_date": "2026-12-07",
   "account_id": "882532797d0f57e14bed687b0695485e",
   // Served from a Custom Domain, which also creates the DNS record and
-  // certificate. The Cache API only works on a real zone, so workers.dev and
-  // preview URLs stay off: traffic there would read R2 on every tile.
+  // certificate. The Cache API only works on a real zone, so the production
+  // workers.dev route stays off: traffic there would read R2 on every tile.
   "routes": [{ "pattern": "fieldpost.jonjaques.com", "custom_domain": true }],
   "workers_dev": false,
-  "preview_urls": false,
+  // Preview URLs are on, for the Workers Builds Preview of each pull request.
+  // They live on workers.dev too, so a Preview reads every tile from R2. That
+  // is fine at review traffic. Wrangler applies this setting on a production
+  // deploy, so Previews get URLs from the first deploy that includes it.
+  "preview_urls": true,
   "assets": {
     "binding": "ASSETS",
     // Any path that is not a built file returns index.html, so shared links

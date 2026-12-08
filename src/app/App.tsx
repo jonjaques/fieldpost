@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { Attribution } from './Attribution';
 import { ImagePanel } from './ImagePanel';
 import { LinkCopied } from './LinkCopied';
 import { Readout } from './Readout';
-import { SkyCanvas } from './SkyCanvas';
 import { SkyLabels } from './SkyLabels';
 import { SkyStatus } from './SkyStatus';
 import { STAGE_KEYS_ID, StageAnnouncer } from './StageAnnouncer';
@@ -14,12 +13,13 @@ import { Viewer, ViewerContext } from './viewer';
 
 export function App() {
   const stage = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const narrow = useMediaQuery('(max-width: 639px)');
 
   useEffect(() => {
-    if (!stage.current) return;
-    const instance = new Viewer(stage.current);
+    if (!stage.current || !canvas.current) return;
+    const instance = new Viewer(stage.current, canvas.current);
     setViewer(instance);
     // Handy in the console while developing: fieldpost.engine, fieldpost.controls.
     if (import.meta.env.DEV) Object.assign(window, { fieldpost: instance });
@@ -28,6 +28,10 @@ export function App() {
       setViewer(null);
     };
   }, []);
+
+  // The home view keeps the fields clear of the panel, which only renders once
+  // the viewer exists. Fit it again now that the panel is laid out.
+  useLayoutEffect(() => viewer?.refitHome(), [viewer]);
 
   return (
     <TooltipProvider delay={300}>
@@ -47,7 +51,7 @@ export function App() {
           aria-describedby={STAGE_KEYS_ID}
           className="absolute inset-0 touch-none outline-none select-none after:pointer-events-none after:absolute after:inset-0 focus-visible:after:shadow-[inset_0_0_0_5px_var(--background)] focus-visible:after:outline-2 focus-visible:after:-outline-offset-3 focus-visible:after:outline-ring focus-visible:after:outline-solid"
         >
-          {viewer && <SkyCanvas viewer={viewer} />}
+          <canvas ref={canvas} className="block size-full" />
           <StageAnnouncer viewer={viewer} />
         </div>
         {viewer && (
