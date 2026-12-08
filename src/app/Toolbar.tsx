@@ -129,7 +129,7 @@ export function Toolbar() {
             size="icon-lg"
             aria-label="Zoom in"
             className={CONTROL}
-            onClick={() => viewer.controls.zoomBy(0.5)}
+            onClick={() => viewer.motion.zoomBy(0.5)}
           >
             <PlusIcon />
           </Button>
@@ -140,7 +140,7 @@ export function Toolbar() {
             size="icon-lg"
             aria-label="Zoom out"
             className={CONTROL}
-            onClick={() => viewer.controls.zoomBy(2)}
+            onClick={() => viewer.motion.zoomBy(2)}
           >
             <MinusIcon />
           </Button>

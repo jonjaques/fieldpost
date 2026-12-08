@@ -22,7 +22,7 @@ export function StageAnnouncer({ viewer }: { viewer: Viewer | null }) {
   useEffect(() => {
     if (!viewer) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = viewer.controls.listenForArrival(() => {
+    const stop = viewer.motion.listenForArrival(() => {
       const layer = viewer.engine.activeImage();
       const node = status.current;
       // The trip home lands between fields, and has nothing to name.

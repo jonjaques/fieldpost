@@ -5,6 +5,7 @@ import { viewTitle } from '../../shared/brand';
 import { linkView } from '../../shared/view-query';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot, type Insets } from '../viewer/engine';
+import { SkyMotion } from '../viewer/motion';
 import { SkyRenderer } from '../viewer/renderer';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
 import { SkyStatusTracker, type SkyStatus } from '../viewer/tile-status';
@@ -42,6 +43,7 @@ const COPIED_MS = 2000;
  */
 export class Viewer {
   readonly engine: SkyEngine;
+  readonly motion: SkyMotion;
   readonly controls: SkyControls;
   private readonly renderer: SkyRenderer;
   private lastReadout = 0;
@@ -71,7 +73,8 @@ export class Viewer {
     // A link that names a view goes there. A bare address opens on the home view.
     this.atHome = Object.keys(initial.view).length === 0;
     if (!this.atHome) this.engine.view.set(linkView(initial.view));
-    this.controls = new SkyControls(this.engine.view, element, () => this.invalidate());
+    this.motion = new SkyMotion(this.engine.view, () => this.invalidate());
+    this.controls = new SkyControls(this.motion, element);
     // Last: the renderer measures the canvas at once and reports its size through resize().
     this.renderer = new SkyRenderer(canvas, this.engine.camera, this.engine.root, {
       resize: (width, height) => this.resize(width, height),
@@ -99,7 +102,7 @@ export class Viewer {
   }
 
   private fitHome(): boolean {
-    if (!this.atHome || this.controls.busy) return false;
+    if (!this.atHome || this.motion.busy) return false;
     this.engine.view.set(this.homeView());
     return true;
   }
@@ -115,7 +118,7 @@ export class Viewer {
 
   /** Advance input animations and the scene before a frame is drawn. Returns true while another frame is needed. */
   private frame(now: number, dpr: number, upload: (texture: Texture) => boolean): boolean {
-    const moving = this.controls.tick(now);
+    const moving = this.motion.tick(now);
     // True while tiles fade in or wait for upload. Loading progress reaches
     // the UI through the store instead (see updateStatus), debounced off this loop.
     const loading = this.engine.update(now, dpr, upload);
@@ -135,7 +138,7 @@ export class Viewer {
     // stopped. Only a change of view restarts the wait.
     const { lon, lat, fov } = this.engine.view;
     if (lon !== this.seen.lon || lat !== this.seen.lat || fov !== this.seen.fov) {
-      if (this.controls.busy) this.atHome = false;
+      if (this.motion.busy) this.atHome = false;
       this.seen = { lon, lat, fov };
       clearTimeout(this.settleTimer);
       this.settleTimer = setTimeout(this.settle, SETTLE_MS);
@@ -151,7 +154,7 @@ export class Viewer {
 
   flyToImage(id: string): void {
     const view = this.engine.viewForImage(id);
-    if (view) this.controls.flyTo(view);
+    if (view) this.motion.flyTo(view, performance.now());
   }
 
   /**
@@ -159,7 +162,7 @@ export class Viewer {
    * is home again: it refits on resize and its address drops the coordinates.
    */
   goHome(): void {
-    this.controls.flyTo(this.homeView(), {
+    this.motion.flyTo(this.homeView(), performance.now(), {
       onArrive: () => {
         this.atHome = true;
       },
@@ -259,7 +262,7 @@ export class Viewer {
   };
 
   private readonly settle = (): void => {
-    if (this.controls.busy) {
+    if (this.motion.busy) {
       this.settleTimer = setTimeout(this.settle, SETTLE_MS);
       return;
     }
@@ -289,7 +292,7 @@ export class Viewer {
 
   private readonly onPopState = (): void => {
     const next = parseUrl(window.location.search);
-    this.controls.stop();
+    this.motion.stop();
     // Read the address the way the constructor does: no coordinates means the
     // home view, and no bg means the default backdrop.
     this.atHome = Object.keys(next.view).length === 0;

@@ -22,7 +22,7 @@ export function App() {
     if (!stage.current || !canvas.current) return;
     const instance = new Viewer(stage.current, canvas.current);
     setViewer(instance);
-    // Handy in the console while developing: fieldpost.engine, fieldpost.controls.
+    // Handy in the console while developing: fieldpost.engine, fieldpost.motion.
     if (import.meta.env.DEV) Object.assign(window, { fieldpost: instance });
     return () => {
       instance.dispose();

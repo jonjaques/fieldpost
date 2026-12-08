@@ -228,7 +228,8 @@ function clampLatitude(lat: number): number {
   return Math.max(-MAX_LATITUDE, Math.min(MAX_LATITUDE, lat));
 }
 
-function clampFov(fov: number): number {
+/** Keep a field of view within what the viewer can show, MIN_FOV to MAX_FOV degrees. */
+export function clampFov(fov: number): number {
   return Math.max(MIN_FOV, Math.min(MAX_FOV, fov));
 }
 
