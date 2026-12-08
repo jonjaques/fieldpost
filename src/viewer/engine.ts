@@ -1,5 +1,6 @@
 import { Group, PerspectiveCamera } from 'three';
 import { CATALOG } from '../../shared/catalog';
+import { largeEnoughToSelect } from '../../shared/view-query';
 import { DEG, dot, galacticToVec, normalize, vecToRadec } from '../sky/coords';
 import { HipsLayer, type HipsSurvey } from './hips-layer';
 import { createProjectionUniform } from './projection';
@@ -12,7 +13,7 @@ export interface FrameSnapshot {
   ra: number;
   dec: number;
   fov: number;
-  /** The Roman image under the center of the view, if any. */
+  /** The Roman image the view is in, if any (see `SkyEngine.activeImage`). */
   activeImageId: string | null;
   /** Screen pixels per Roman pixel for the active image. 1 means native resolution. */
   nativeScale: number | null;
@@ -126,9 +127,22 @@ export class SkyEngine {
     for (const layer of this.images) layer.retryNow();
   }
 
+  /**
+   * The Roman image the view is in: the one under its center, once it is
+   * large enough on screen to be more than a speck (see largeEnoughToSelect).
+   * Like the center, it follows from the camera alone, so restoring a shared
+   * camera restores the selection.
+   */
+  activeImage(): PyramidLayer | null {
+    const { view } = this;
+    return (
+      this.images.find((layer) => layer.contains(view.forward) && largeEnoughToSelect(layer.radius, view.fov)) ?? null
+    );
+  }
+
   snapshot(dpr: number): FrameSnapshot {
     const { view } = this;
-    const active = this.images.find((layer) => layer.contains(view.forward)) ?? null;
+    const active = this.activeImage();
     return {
       ra: view.ra,
       dec: view.dec,

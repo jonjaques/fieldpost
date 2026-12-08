@@ -60,7 +60,7 @@ The view lives in the query string and is rewritten, without adding history entr
 
 `ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window, so a link opened on a screen of another shape keeps its center and that width. Positions carry enough decimals to land within a fraction of a screen pixel at the deepest zoom. A bare address opens on a view fitted to show all six fields, and "Show full sky" returns to it.
 
-The selected observation is whichever image the center falls in, so restoring the camera restores the selection. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
+The selected observation is whichever image the center falls in, once that image is large enough to see: its radius has to span 8% of the screen's short side. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
 
 Link previews get the same titles. Crawlers run no script, so the Worker rewrites `index.html` for each shared address with the view's title, its coordinates and field of view, and absolute URLs for `og:url` and the share card ([worker/meta.ts](worker/meta.ts)). Every preview uses the brand's fallback card image. The app does not render per-view images.
 

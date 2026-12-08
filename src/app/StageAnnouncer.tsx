@@ -23,8 +23,7 @@ export function StageAnnouncer({ viewer }: { viewer: Viewer | null }) {
     if (!viewer) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = viewer.controls.listenForArrival(() => {
-      const { engine } = viewer;
-      const layer = engine.images.find((candidate) => candidate.contains(engine.view.forward));
+      const layer = viewer.engine.activeImage();
       const node = status.current;
       // The trip home lands between fields, and has nothing to name.
       if (!layer || !node) return;
