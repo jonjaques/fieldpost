@@ -139,7 +139,7 @@ bun run deploy
 
 Two things to know before real traffic:
 
-- The Cache API does nothing on `*.workers.dev`. Put the Worker on a custom domain, or every tile request reads R2.
+- The Worker is served only at `fieldpost.jonjaques.com`, a Custom Domain declared in [wrangler.jsonc](wrangler.jsonc). The first deploy creates its DNS record and certificate. `workers.dev` is off because the Cache API does nothing there, so every tile request would read R2.
 - Every tile request invokes the Worker even on a cache hit. If request volume matters, give the bucket its own custom domain with CORS enabled and pass that as the tile base URL to `SkyEngine`. Cached tiles then never touch the Worker.
 
 ## Brand

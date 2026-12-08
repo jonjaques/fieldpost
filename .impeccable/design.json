@@ -211,7 +211,7 @@
       },
       {
         "name": "label-fade",
-        "value": "opacity tracks field size, 8% → 16% of short side",
+        "value": "opacity tracks the field's on-screen radius, 8% → 16% of short side",
         "purpose": "Sky labels fade out as a field grows on screen. At 8% the view counts as in that observation and the panel toggle names it."
       }
     ],
@@ -368,7 +368,7 @@
       {
         "name": "The One Shadow Rule",
         "section": "elevation",
-        "body": "A surface over the sky gets Sky lift and nothing more. No colored glows, inner shadows, stacked elevations or glassy blur."
+        "body": "A floating panel or control group gets Sky lift and nothing more. Tooltips and the status get Tip lift instead, sky-label rings get only the Ring keyline, and the attribution and sky-label name tags rely on their solid Night Ink backing with no shadow. No colored glows, inner shadows, stacked elevations or glassy blur."
       },
       {
         "name": "The Quiet Status Rule",

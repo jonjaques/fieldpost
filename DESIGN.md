@@ -31,7 +31,7 @@ typography:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", sans-serif"
     fontSize: "0.75rem"
     fontWeight: 400
-    lineHeight: 1.625
+    lineHeight: 1.333
   credit:
     fontFamily: "system-ui, -apple-system, \"Segoe UI\", sans-serif"
     fontSize: "0.6875rem"
@@ -68,7 +68,7 @@ components:
     rounded: "{rounded.row}"
     size: "36px"
   button-ghost-icon-hover:
-    backgroundColor: "{colors.selected-graphite}"
+    backgroundColor: "rgb(48 54 57 / 0.5)"
   backdrop-toggle:
     backgroundColor: "{colors.panel-slate}"
     textColor: "{colors.letter-paper}"
@@ -133,7 +133,7 @@ components:
     rounded: "{rounded.control}"
     padding: "6px 12px"
   input:
-    backgroundColor: "transparent"
+    backgroundColor: "rgb(72 81 85 / 0.3)"
     textColor: "{colors.letter-paper}"
     rounded: "{rounded.row}"
     height: "32px"
@@ -193,9 +193,9 @@ A cool, near-black night palette with warm paper text and a single warm coral po
 - **Title** (600, 14px, 1.43): Observation names in the list. The popover title uses weight 500.
 - **Body** (400, 14px, 1.43): Popover body text and button labels (buttons are weight 500).
 - **Control label** (500, 12.8px, 1): Backdrop toggle labels and other `sm` controls. It sits between Label and Body so a segmented control reads as a control, not as metadata.
-- **Label** (400, 12px, 1.625 for prose): The collection line and the panel toggle, image size and date, blurbs, tooltips, status, About definitions, and the phone label under the link icon. Sky labels use this size at weight 600, and the observation name in the panel toggle uses weight 500 in Letter Paper.
+- **Label** (400, 12px, 1.333; 1.625 for prose such as blurbs and About definitions): The collection line and the panel toggle, image size and date, blurbs, tooltips, status, About definitions, and the phone label under the link icon. Sky labels use this size at weight 600, and the observation name in the panel toggle uses weight 500 in Letter Paper.
 - **Credit** (400, 11px, 1.375): Per-image credit lines and the backdrop attribution. This is the floor size. Don't go smaller.
-- **Readout** (400, 12px mono, tabular numerals): RA, Dec, Field and Zoom values, filter chips and the shareable URL.
+- **Readout** (400, 12px mono, tabular numerals): RA, Dec, Field and Zoom values and the shareable URL. Filter chips use this size at weight 500.
 
 ### Named Rules
 **The Tabular Rule.** Every number that changes as the sky moves is set in monospace with `tabular-nums`. A proportional coordinate is a bug.
@@ -227,11 +227,11 @@ Surfaces are flat and tonal. Night Ink is the deepest, Panel Slate is one step u
 - **Ring keyline** (`box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45)`): The thin dark keyline outside each sky-label ring, so the 70% paper circle reads against stars.
 
 ### Named Rules
-**The One Shadow Rule.** A surface over the sky gets Sky lift and nothing more. No colored glows, inner shadows, stacked elevations or glassy blur.
+**The One Shadow Rule.** A floating panel or control group gets Sky lift and nothing more. Tooltips and the status get Tip lift instead, sky-label rings get only the Ring keyline, and the attribution and sky-label name tags rely on their solid Night Ink backing with no shadow. No colored glows, inner shadows, stacked elevations or glassy blur.
 
 ## Shapes
 
-The corners are gently rounded, and radius grows with surface size: labels 4.8px, small controls, thumbnails, the panel toggle, tooltips and status plates 6.4px, buttons, rows, toggles, the link panel and the readout 8px, panels and popovers 12px. Filter chips are full pills. Observation footprints and sky-label rings are drawn true to the sky. Rings are perfect circles at 1.5 times the field's radius, never shorter than 18px. All borders are 1px Divider Pewter, apart from the current row's 3px coral leading rule.
+The corners are gently rounded, and radius grows with surface size: labels 4.8px, small controls, thumbnails, the panel toggle, tooltips and status plates 6.4px, buttons, rows, toggles, the link panel and the readout 8px, panels and popovers 12px. Filter chips are full pills. Observation footprints are drawn true to the sky. Sky-label rings are perfect circles whose diameter is 1.5 times the field's on-screen radius, so they sit inside the field, never smaller than 18px across. All borders are 1px Divider Pewter, apart from the current row's 3px coral leading rule.
 
 ## Components
 
@@ -271,7 +271,7 @@ The panel is the navigation. Each row pairs a 44px thumbnail (6.4px radius) with
 - **Current:** a 3px Postmark Coral leading rule, a filled Selected Graphite background, and `aria-current="true"`. The current row expands below to show the blurb, monospace filter chips, the credit line and an external "Caption and downloads at NASA" link with an up-right arrow.
 
 ### Sky label (signature)
-A circle and a name tag on the sky for each Roman field. The ring is 1px Letter Paper at 70% with a dark keyline, and becomes fully opaque on hover. The name sits 6px below the ring, at 12px weight 600, on solid Night Ink with a 4.8px radius. Only the name takes clicks, so a drag that starts over the field still moves the sky. On coarse pointers an invisible area grows the name to a 44px target without touching the ring. Labels fade out as a field grows from 8% to 16% of the shorter screen side. The layer is a pointer shortcut only: the observation list offers the same fly-to, so the labels are hidden from assistive tech and kept out of the Tab order.
+A circle and a name tag on the sky for each Roman field. The ring is 1px Letter Paper at 70% with a dark keyline, and becomes fully opaque on hover. The name sits 6px below the ring, at 12px weight 600, on solid Night Ink with a 4.8px radius. On hover the tag fills with Selected Graphite. Only the name takes clicks, so a drag that starts over the field still moves the sky. On coarse pointers an invisible area grows the name to a 44px target without touching the ring. Labels fade out as a field's on-screen radius grows from 8% to 16% of the shorter screen side. The layer is a pointer shortcut only: the observation list offers the same fly-to, so the labels are hidden from assistive tech and kept out of the Tab order.
 
 ### Coordinate readout (signature)
 A Night Ink plate in the bottom-left corner, 8px radius, with a 1px border and Sky lift. It is a two-column definition list in tabular monospace: RA, Dec, Field, and Zoom while the view is in an observation. Keys are Mist and values are Letter Paper. Precision grows below a 1° field. The value column is at least 14ch wide, the width of the finest coordinates, so the plate holds its size as digits come and go.
