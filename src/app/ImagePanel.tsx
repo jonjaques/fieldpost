@@ -14,6 +14,7 @@ export function ImagePanel() {
   const activeId = useViewerStore((state) => state.frame?.activeImageId ?? null);
   // Start collapsed on phones, where the list would cover most of the sky.
   const [open, setOpen] = useState(() => window.matchMedia('(min-width: 640px)').matches);
+  const activeTitle = viewer.engine.images.find((layer) => layer.image.id === activeId)?.image.title;
 
   return (
     <section
@@ -50,8 +51,31 @@ export function ImagePanel() {
             <ChevronDownIcon className={cn('transition-transform', open && 'rotate-180')} />
           </Button>
         </div>
-        {/* A row of its own, so a narrow panel squeezes the label last. */}
-        <p className="col-span-2 truncate pl-1 text-xs text-muted-foreground">{COLLECTION}</p>
+        {/*
+          A row of its own, so a narrow panel squeezes the label last. It names
+          the observation in view, because a shared link on a phone opens with
+          the list collapsed. It also toggles the list. The collection name
+          shrinks before the title does.
+        */}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="observation-list"
+          onClick={() => setOpen((value) => !value)}
+          className={cn(
+            'col-span-2 flex min-w-0 max-w-full cursor-pointer items-center justify-self-start rounded-sm px-1 text-left text-xs text-muted-foreground transition-colors focus-ring hover:bg-accent/50 pointer-coarse:min-h-7',
+            TOUCH_TARGET,
+          )}
+        >
+          {activeTitle ? (
+            <>
+              <span className="min-w-0 truncate font-medium text-foreground">{activeTitle}</span>
+              <span className="min-w-0 shrink-[1000] truncate whitespace-pre"> · {COLLECTION}</span>
+            </>
+          ) : (
+            <span className="min-w-0 truncate">{COLLECTION}</span>
+          )}
+        </button>
       </header>
 
       {open && (
