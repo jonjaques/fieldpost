@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { defaultSplashScreenName, type AppleSplashScreens } from '@vite-pwa/assets-generator/config';
+import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import assets, { INK } from './pwa-assets.config';
 import { ABOUT, BRAND_NAME, viewTitle } from './shared/brand';
 import { catalogShortcuts } from './shared/web-app-manifest';
 
@@ -44,7 +46,37 @@ function localTiles(): Plugin {
 }
 
 /** The app's chrome color: the splash screen, title bar and theme-color meta. */
-const SURFACE = '#121517';
+const SURFACE = INK;
+
+/**
+ * The <link rel="apple-touch-startup-image"> tags for the launch screens that
+ * `bun run icons` cuts (pwa-assets.config.ts). iOS picks the one whose media
+ * query matches the screen, in points, and its orientation. Built from the
+ * same size list as the images, so the two never drift apart.
+ */
+function appleSplashLinks(): Plugin {
+  const preset = typeof assets.preset === 'object' ? assets.preset : undefined;
+  const splash = preset?.appleSplashScreens as AppleSplashScreens | undefined;
+  const name = splash?.name ?? defaultSplashScreenName;
+  const tags = new Map<string, HtmlTagDescriptor>();
+  for (const portrait of splash?.sizes ?? []) {
+    for (const landscape of [false, true]) {
+      // The generator names a landscape image by its own, swapped, size. The
+      // media query swaps back: device-width stays the portrait width.
+      const size = landscape ? { ...portrait, width: portrait.height, height: portrait.width } : portrait;
+      const media = [
+        `(device-width: ${(landscape ? size.height : size.width) / size.scaleFactor}px)`,
+        `(device-height: ${(landscape ? size.width : size.height) / size.scaleFactor}px)`,
+        `(-webkit-device-pixel-ratio: ${size.scaleFactor})`,
+        `(orientation: ${landscape ? 'landscape' : 'portrait'})`,
+      ].join(' and ');
+      const href = `/${name(landscape, size)}`;
+      // Several devices share a screen, so keep one tag per image.
+      tags.set(href, { tag: 'link', attrs: { rel: 'apple-touch-startup-image', media, href }, injectTo: 'head' });
+    }
+  }
+  return { name: 'apple-splash-links', transformIndexHtml: () => [...tags.values()] };
+}
 
 /** A month, in seconds: how long the service worker keeps tiles it has cached. */
 const MONTH = 60 * 60 * 24 * 30;
@@ -102,8 +134,10 @@ function pwa(): Plugin[] {
     workbox: {
       // The plugin adds the manifest itself; the glob already finds its icons.
       globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
-      // Share cards are for crawlers, and the app never shows them.
-      globIgnores: ['brand/share-*'],
+      // Share cards are for crawlers, and the app never shows them. iOS
+      // reads its launch screen once, when the app is added to the home
+      // screen, so caching 40 of them would only cost every visitor.
+      globIgnores: ['brand/share-*', 'apple-splash-*'],
       // One file instead of sw.js plus a workbox-<hash>.js beside it.
       inlineWorkboxRuntime: true,
       cleanupOutdatedCaches: true,
@@ -157,7 +191,7 @@ function pwa(): Plugin[] {
 }
 
 export default defineConfig({
-  plugins: [localTiles(), react(), tailwindcss(), cloudflare(), pwa()],
+  plugins: [localTiles(), react(), tailwindcss(), cloudflare(), pwa(), appleSplashLinks()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

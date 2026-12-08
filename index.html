@@ -21,6 +21,16 @@
     <link rel="preconnect" href="https://alasky.cds.unistra.fr" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
+    <!--
+      Ink behind the page from the first paint. The stylesheet sets the same
+      color, but it arrives with the bundle, and until then the installed iOS
+      app paints white.
+    -->
+    <style>
+      html {
+        background: #121517;
+      }
+    </style>
     <meta name="theme-color" content="#121517" />
     <title>Fieldpost · Roman sky atlas</title>
     <meta
