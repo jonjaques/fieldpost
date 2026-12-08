@@ -22,6 +22,7 @@ import {
 import { PROJECT_FRAGMENT, PROJECT_VERTEX, type ProjectionUniform } from './projection';
 import type { FrameInfo } from './pyramid-layer';
 import { TileFetcher, type TileRequest } from './tile-fetcher';
+import { REPEATED_FAILURES, type TileProgress } from './tile-status';
 import type { SkyView } from './view';
 
 /** An all-sky survey published as HiPS (Hierarchical Progressive Survey) tiles. */
@@ -89,6 +90,8 @@ export class HipsLayer {
   /** Shared by every tile's material, so one write dims or brightens the whole sky. */
   private readonly brightness = { value: 1 };
   private disposed = false;
+  /** What the last frame was still waiting for. See `progress`. */
+  private readonly missing: TileProgress = { pending: 0, failing: 0 };
 
   constructor(
     readonly survey: HipsSurvey,
@@ -110,6 +113,20 @@ export class HipsLayer {
     this.onChange();
   }
 
+  /** Tiles the current view still lacks, as of the last update. */
+  get progress(): Readonly<TileProgress> {
+    return this.missing;
+  }
+
+  /** Forget the backoff and ask for every failed tile again, as when the network comes back. */
+  retryNow(): void {
+    for (const record of this.tiles.values()) {
+      record.attempts = 0;
+      record.retryAt = 0;
+    }
+    this.onChange();
+  }
+
   update(view: SkyView, info: FrameInfo): boolean {
     // The order whose tile pixels match the screen where the tile sits. The
     // projection magnifies toward the edges of a wide view, so tiles out there
@@ -121,6 +138,8 @@ export class HipsLayer {
     };
 
     const requests: TileRequest[] = [];
+    this.missing.pending = 0;
+    this.missing.failing = 0;
     const visit = (tile: HealpixTile) => {
       const record = this.record(tile);
       const fromCenter = separation(view.forward, record.center);
@@ -137,6 +156,11 @@ export class HipsLayer {
       // is, and that patch of sky stays on a much coarser ancestor.
       const wanted =
         tile.order === 0 || tile.order >= targetOrder || (targetOrder - tile.order) % 2 === 0;
+      // Only tiles on screen count as missing. The base tiles behind the viewer load all the same.
+      if (wanted && !record.mesh && visible) {
+        this.missing.pending++;
+        if (record.attempts >= REPEATED_FAILURES) this.missing.failing++;
+      }
       if (wanted && !record.mesh && info.now >= record.retryAt) {
         const url = `${this.survey.baseUrl}/Norder${tile.order}/Dir${Math.floor(tile.ipix / 10000) * 10000}/Npix${tile.ipix}.${this.survey.extension}`;
         requests.push({ key: record.key, url, priority: tile.order * 1000 + fromCenter / (record.radius || 1) });
@@ -293,6 +317,8 @@ export class HipsLayer {
     const delay = Math.min(30000, 2000 * 2 ** record.attempts);
     record.attempts++;
     record.retryAt = performance.now() + delay;
+    // Draw a frame now so the failure is counted, and another when the retry is due.
+    this.onChange();
     setTimeout(() => !this.disposed && this.onChange(), delay + 20);
   }
 

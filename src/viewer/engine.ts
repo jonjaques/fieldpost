@@ -4,6 +4,7 @@ import { DEG, dot, galacticToVec, normalize, vecToRadec } from '../sky/coords';
 import { HipsLayer, type HipsSurvey } from './hips-layer';
 import { createProjectionUniform } from './projection';
 import { PyramidLayer } from './pyramid-layer';
+import { addProgress, type TileProgress } from './tile-status';
 import { MAX_FOV, SkyView, type ViewState } from './view';
 
 /** What the heads-up display needs to know about the current frame. */
@@ -110,6 +111,19 @@ export class SkyEngine {
     }
     for (const listener of this.frameListeners) listener(this.view);
     return animating;
+  }
+
+  /** Tiles the view still lacks across every layer, as of the last update. */
+  progress(): TileProgress {
+    const total = addProgress({ pending: 0, failing: 0 }, this.hips.progress);
+    for (const layer of this.images) addProgress(total, layer.progress);
+    return total;
+  }
+
+  /** Retry every failed tile now instead of waiting out the backoff. */
+  retryNow(): void {
+    this.hips.retryNow();
+    for (const layer of this.images) layer.retryNow();
   }
 
   snapshot(dpr: number): FrameSnapshot {

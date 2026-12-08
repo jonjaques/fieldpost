@@ -5,6 +5,7 @@ import { ImagePanel } from './ImagePanel';
 import { Readout } from './Readout';
 import { SkyCanvas } from './SkyCanvas';
 import { SkyLabels } from './SkyLabels';
+import { SkyStatus } from './SkyStatus';
 import { Toolbar } from './Toolbar';
 import { Viewer, ViewerContext } from './viewer';
 
@@ -40,7 +41,11 @@ export function App() {
                 <Toolbar />
               </div>
               <div className="flex items-end justify-between gap-3">
-                <Readout />
+                {/* On phones the readout sets the width (w-min), so a long status wraps instead of crowding the attribution. */}
+                <div className="flex w-min shrink-0 flex-col items-start gap-2 sm:w-max">
+                  <SkyStatus />
+                  <Readout />
+                </div>
                 <Attribution />
               </div>
             </div>

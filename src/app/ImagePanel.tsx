@@ -99,6 +99,12 @@ export function ImagePanel() {
                       src={layer.thumbnailUrl}
                       alt=""
                       loading="lazy"
+                      // A failed thumbnail swaps to a transparent pixel, so the muted swatch
+                      // behind it shows instead of a broken-image icon.
+                      onError={(event) => {
+                        event.currentTarget.src =
+                          'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                      }}
                       className="size-11 shrink-0 rounded-md bg-muted object-cover"
                     />
                     <span className="min-w-0">
