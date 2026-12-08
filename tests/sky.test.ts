@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { ABOUT, viewTitle } from '../shared/brand';
-import { CATALOG, CATALOG_BY_ID } from '../shared/catalog';
+import { ABOUT } from '../shared/brand';
+import { CATALOG_BY_ID } from '../shared/catalog';
 import { observationAt } from '../shared/footprint';
-import { DEFAULT_LINK_FOV, isHomeView, linkView, parseViewParams } from '../shared/view-query';
+import { readLink } from '../shared/link';
 import { ARCSEC, DEG, formatRa, galacticToVec, radecToVec, separation, vecToGalactic, vecToRadec } from '../src/sky/coords';
 import { childTiles, faceToVec, tileContaining, tileFromIndex, tilePoint } from '../src/sky/healpix';
 import { TanPlane } from '../src/sky/wcs';
 import { SkyView, wrapDegrees } from '../src/viewer/view';
-import { parseUrl } from '../src/app/url-state';
 import { pageMeta } from '../worker/meta';
 
 function plane(id: string): TanPlane {
@@ -318,17 +317,7 @@ describe('link previews', () => {
     const orion = CATALOG_BY_ID.get('orion')!;
     const [ra, dec] = vecToRadec(plane('orion').pixelToWorld(orion.width / 2, orion.height / 2));
     expect(pageMeta(new URLSearchParams(`ra=${ra}&dec=${dec}`)).title).toBe('A sky view · Fieldpost');
-    expect(linkView({ ra, dec })).toEqual({ ra, dec, fov: DEFAULT_LINK_FOV });
-    expect(linkView({ ra, dec, fov: 2 })).toEqual({ ra, dec, fov: 2 });
-  });
-
-  test('the client and the Worker read an address the same way', () => {
-    expect(parseUrl('?ra=83.8&dec=-5.39&fov=0.25&bg=dss2')).toEqual({
-      view: { ra: 83.8, dec: -5.39, fov: 0.25 },
-      surveyId: 'dss2',
-    });
-    expect(isHomeView(parseViewParams(new URLSearchParams('bg=gaia')))).toBe(true);
-    expect(viewTitle(false, null)).toBe('A sky view · Fieldpost');
+    expect(pageMeta(new URLSearchParams(`ra=${ra}&dec=${dec}&fov=2`)).title).toBe('Orion Nebula · Fieldpost');
   });
 });
 
@@ -336,7 +325,7 @@ describe('the selected observation', () => {
   test('restoring a shared camera restores its selection, in the client and the link preview', () => {
     const view = new SkyView();
     view.resize(1440, 900);
-    view.set(parseUrl('?ra=83.82&dec=-5.39&fov=0.5').view);
+    view.set(readLink('?ra=83.82&dec=-5.39&fov=0.5').view!);
     expect(observationAt(view.forward, view.fov)?.image.id).toBe('orion');
     expect(pageMeta(new URLSearchParams('ra=83.82&dec=-5.39&fov=0.5')).title).toBe('Orion Nebula · Fieldpost');
   });

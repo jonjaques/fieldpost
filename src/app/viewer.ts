@@ -4,14 +4,13 @@ import { create } from 'zustand';
 import { viewTitle } from '../../shared/brand';
 import { CATALOG_BY_ID } from '../../shared/catalog';
 import type { Insets } from '../../shared/footprint';
-import { linkView } from '../../shared/view-query';
+import { readLink, writeLink } from '../../shared/link';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot } from '../viewer/engine';
 import { SkyMotion } from '../viewer/motion';
 import { SkyRenderer } from '../viewer/renderer';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
 import { SkyStatusTracker, type SkyStatus } from '../viewer/tile-status';
-import { formatUrl, parseUrl } from './url-state';
 
 /** Whether the sky has everything it needs. `offline` is a failure while the browser reports no network. */
 export type SkyLoadState = SkyStatus | 'offline';
@@ -69,12 +68,12 @@ export class Viewer {
     private readonly element: HTMLElement,
     canvas: HTMLCanvasElement,
   ) {
-    const initial = parseUrl(window.location.search);
-    const survey = surveyById(initial.surveyId);
+    const link = readLink(window.location.search);
+    const survey = surveyById(link.backdrop);
     this.engine = new SkyEngine(survey);
     // A link that names a view goes there. A bare address opens on the home view.
-    this.atHome = Object.keys(initial.view).length === 0;
-    if (!this.atHome) this.engine.view.set(linkView(initial.view));
+    this.atHome = link.view === null;
+    if (link.view) this.engine.view.set(link.view);
     this.motion = new SkyMotion(this.engine.view, () => this.invalidate());
     this.controls = new SkyControls(this.motion, element);
     // Last: the renderer measures the canvas at once and reports its size through resize().
@@ -284,7 +283,7 @@ export class Viewer {
     // The home view is written without coordinates. It is refitted on every
     // resize, so any written here would go stale, and a link to it should open
     // on the home view fitted to the recipient's own screen.
-    const url = formatUrl(this.atHome ? null : this.engine.view.state, this.engine.survey.id);
+    const url = writeLink(this.atHome ? null : this.engine.view.state, this.engine.survey.id);
     if (url === this.writtenUrl) return;
     this.writtenUrl = url;
     // replaceState, not pushState: panning should not fill the back button with stops.
@@ -293,13 +292,12 @@ export class Viewer {
   }
 
   private readonly onPopState = (): void => {
-    const next = parseUrl(window.location.search);
+    const next = readLink(window.location.search);
     this.motion.stop();
-    // Read the address the way the constructor does: no coordinates means the
-    // home view, and no bg means the default backdrop.
-    this.atHome = Object.keys(next.view).length === 0;
-    this.engine.view.set(this.atHome ? this.homeView() : linkView(next.view));
-    this.setSurvey(next.surveyId ?? DEFAULT_SURVEY_ID);
+    // The same reading as the constructor's: no coordinates means the home view.
+    this.atHome = next.view === null;
+    this.engine.view.set(next.view ?? this.homeView());
+    this.setSurvey(next.backdrop);
     this.invalidate();
   };
 }

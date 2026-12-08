@@ -2,7 +2,7 @@ import { DEG, dot, galacticToVec, normalize, vecToRadec, type Vec3 } from '../sr
 import { TanPlane } from '../src/sky/wcs';
 import { MAX_FOV, SkyView, type ViewState } from '../src/viewer/view';
 import { CATALOG, type CatalogImage } from './catalog';
-import { DEFAULT_LINK_FOV } from './view-query';
+import { DEFAULT_LINK_FOV } from './link';
 
 /**
  * Where each Roman observation sits on the sky, and the questions the client,
