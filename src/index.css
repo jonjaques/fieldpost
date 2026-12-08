@@ -123,6 +123,19 @@
     }
 }
 
+/*
+ * Padding that also clears the notch, the sensor housing and the home
+ * indicator. index.html sets viewport-fit=cover, so the installed app, and any
+ * notched phone held sideways, lays the page out under them. env() is 0 where
+ * nothing is in the way, which leaves the plain spacing step.
+ */
+@utility p-safe-* {
+    padding-top: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-top));
+    padding-right: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-right));
+    padding-bottom: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-bottom));
+    padding-left: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-left));
+}
+
 @layer base {
   * {
     @apply border-border outline-ring;

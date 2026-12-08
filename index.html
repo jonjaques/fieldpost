@@ -21,6 +21,16 @@
     <link rel="preconnect" href="https://alasky.cds.unistra.fr" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
+    <!--
+      Ink behind the page from the first paint. The stylesheet sets the same
+      color, but it arrives with the bundle, and until then the installed iOS
+      app paints white.
+    -->
+    <style>
+      html {
+        background: #121517;
+      }
+    </style>
     <meta name="theme-color" content="#121517" />
     <title>Fieldpost · Roman sky atlas</title>
     <meta
@@ -30,6 +40,15 @@
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!--
+      Installed on iOS: the home-screen name, and an opaque status bar. With
+      viewport-fit=cover the installed app runs under the notch and the home
+      indicator, so the corner UI pads itself clear of them (p-safe-* in
+      src/index.css). vite-plugin-pwa adds the manifest link at build time.
+    -->
+    <meta name="apple-mobile-web-app-title" content="Fieldpost" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <!--
       Every view is a query string on "/", and the camera writes a new one as it
       moves, so all of them point search engines at the one page. Absolute,

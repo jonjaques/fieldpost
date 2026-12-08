@@ -1,4 +1,5 @@
 import { DEG, galacticToVec, radecToVec, separation, vecToGalactic, type Vec3 } from '../sky/coords';
+import { zoomPath, type ZoomPath } from './flight';
 import { MAX_FOV, MIN_FOV, wrapDegrees, type SkyView, type ViewState } from './view';
 
 interface Pointer {
@@ -11,9 +12,9 @@ interface Flight {
   lonDelta: number;
   latFrom: number;
   latDelta: number;
-  logFrom: number;
-  logTo: number;
-  bump: number;
+  path: ZoomPath;
+  /** The widest the path may pull back: FLIGHT_MAX_FOV, or either end if wider. */
+  maxFov: number;
   start: number;
   duration: number;
   /** Runs when the flight lands. Not when something cuts it short. */
@@ -21,6 +22,8 @@ interface Flight {
 }
 
 const ZOOM_EASE_MS = 90;
+/** The widest a fly-to pulls back. The flat-sky path asks for more on the longest trips. */
+const FLIGHT_MAX_FOV = MAX_FOV * 0.75;
 const INERTIA_DECAY_MS = 320;
 
 /** True when an arrow key pressed on `target` scrolls it, or something it sits in, natively. */
@@ -94,8 +97,8 @@ export class SkyControls {
       const f = this.flight;
       const t = Math.min(1, (now - f.start) / f.duration);
       const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-      const logFov = f.logFrom + (f.logTo - f.logFrom) * e + f.bump * Math.sin(Math.PI * t);
-      view.setGalactic(f.lonFrom + f.lonDelta * e, f.latFrom + f.latDelta * e, Math.exp(logFov));
+      const { progress, fov } = f.path.at(e);
+      view.setGalactic(f.lonFrom + f.lonDelta * progress, f.latFrom + f.latDelta * progress, Math.min(f.maxFov, fov));
       if (t >= 1) {
         this.flight = null;
         f.onArrive?.();
@@ -131,8 +134,9 @@ export class SkyControls {
 
   /**
    * Animate to a view. The trip runs along galactic longitude and latitude, so
-   * the horizon stays level the whole way, and it pulls back to a wider field
-   * first when the destination is far off.
+   * the horizon stays level the whole way. Position and zoom follow one path
+   * (see flight.ts) that pulls back first, crosses at a wide field and closes
+   * in at the end, so a deep close-up never whips across the sky.
    *
    * `onArrive` runs if the flight lands, and not if a drag, a zoom or another
    * flight cuts it short.
@@ -142,23 +146,19 @@ export class SkyControls {
     const { view } = this;
     this.stop();
     const [lon, lat] = vecToGalactic(radecToVec(target.ra, target.dec));
-    const angle = separation(view.forward, galacticToVec(lon, lat));
+    const angle = separation(view.forward, galacticToVec(lon, lat)) / DEG;
     const fov = Math.max(MIN_FOV, Math.min(MAX_FOV, target.fov));
-    const logFrom = Math.log(view.fov);
-    const logTo = Math.log(fov);
-    // Pull back far enough to see both ends of the trip, but never wider than needed.
-    const peak = Math.log(Math.min(MAX_FOV * 0.75, Math.max(view.fov, fov, (angle / DEG) * 1.4)));
-    const bump = Math.max(0, peak - Math.max(logFrom, logTo));
-    const travel = Math.abs(logTo - logFrom) + bump * 2 + Math.min(3, angle / (view.fov * DEG));
-    const duration = durationMs ?? Math.max(600, Math.min(3200, 500 + travel * 260));
+    const path = zoomPath(view.fov, fov, angle);
+    // Each unit of path length is the same amount of apparent motion, so the
+    // duration follows it, within limits that keep hops brisk and long trips bearable.
+    const duration = durationMs ?? Math.max(600, Math.min(3600, 450 + path.length * 260));
     this.flight = {
       lonFrom: view.lon,
       lonDelta: wrapDegrees(lon - view.lon),
       latFrom: view.lat,
       latDelta: lat - view.lat,
-      logFrom,
-      logTo,
-      bump,
+      path,
+      maxFov: Math.max(FLIGHT_MAX_FOV, view.fov, fov),
       start: performance.now(),
       duration,
       onArrive,
