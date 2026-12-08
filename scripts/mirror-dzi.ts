@@ -10,7 +10,7 @@
  * Resumable. Existing non-empty files are skipped, so rerun after a failure.
  *
  *   bun scripts/mirror-dzi.ts                      # galactic-center, all levels
- *   bun scripts/mirror-dzi.ts orion carina         # other images not in shared/repackaged.json
+ *   bun scripts/mirror-dzi.ts <image id>...        # other images not in shared/repackaged.json
  *   bun scripts/mirror-dzi.ts --levels=0-12        # a level range
  *   bun scripts/mirror-dzi.ts --concurrency=32
  */
