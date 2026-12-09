@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { Attribution } from './Attribution';
+import { CompareControls, CompareLine } from './CompareView';
 import { ImagePanel } from './ImagePanel';
 import { LinkCopied } from './LinkCopied';
 import { Readout } from './Readout';
@@ -58,6 +59,8 @@ export function App() {
         {viewer && (
           <ViewerContext.Provider value={viewer}>
             <SkyLabels />
+            {/* The divider's line goes under the interface, and its handle and labels over it. */}
+            <CompareLine />
             <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-3 p-safe-3 sm:p-safe-4">
               <div className="flex min-h-0 items-start justify-between gap-3">
                 <ImagePanel />
@@ -77,6 +80,7 @@ export function App() {
                 <Attribution />
               </div>
             </div>
+            <CompareControls />
           </ViewerContext.Provider>
         )}
       </main>

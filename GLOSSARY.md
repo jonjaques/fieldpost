@@ -104,6 +104,21 @@ _Avoid_: blend, crossfade, onion skin
 A comparison that shows one side at a time across the whole view and cuts between them, at most three times a second.
 _Avoid_: flicker, toggle, flip
 
+**Handle**:
+The round control that moves the divider, or the fade along its track, and the only part of the compare view that drags. In blink its place holds play and pause.
+_Avoid_: thumb, grip, knob
+
+**Side label**:
+The tag under the handle that names a side's layer and the date of its image under the view. A tap on it gives that side the whole view, or in blink shows that side.
+_Avoid_: caption, badge, legend
+
+**Cut**:
+Blink's change from one side to the other, instant and never faded.
+_Avoid_: flash, swap, transition
+
+**Band**:
+The stretch of the screen the handle and the side labels keep to, between the panel and the toolbar where those reach down to the handle's height.
+
 ### Links
 
 **Link**:

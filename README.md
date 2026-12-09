@@ -59,7 +59,7 @@ What happens to a tile after a layer asks for it is the same for the images and 
 
 The network, the decoder and the clock sit behind one small interface, so the tests run the whole lifetime with tiles held in memory.
 
-Every observation is a pyramid of its own, and up to five overlap in Orion. So the pyramids share one [TileBudget](src/viewer/tile-lifetime.ts): together they keep 192 decoded tiles, about 270 MB of texture, or twice what the frame draws when that is more, and the least recently used go first whichever pyramid holds them. Before layers each pyramid kept its own 160, and the total grew with every image a visitor looked at closely. A compact engine ([setCompact](src/viewer/engine.ts)) keeps 96 instead.
+Every observation is a pyramid of its own, and up to five overlap in Orion. So the pyramids share one [TileBudget](src/viewer/tile-lifetime.ts): together they keep 192 decoded tiles, about 270 MB of texture, or twice what the frame draws when that is more, and the least recently used go first whichever pyramid holds them. Before layers each pyramid kept its own 160, and the total grew with every image a visitor looked at closely. A compact engine ([setCompact](src/viewer/engine.ts)) keeps 96 instead, as a phone does while comparing, since it then holds two layers' tiles for the view.
 
 A browser can take the WebGL context away, as phones do under memory pressure. three.js keeps it restorable, and no frame runs until it is back. A tile's bitmap is closed once it is uploaded, so the GPU's copy was the only one: when the context returns, [SkyEngine.contextRestored](src/viewer/engine.ts) releases every uploaded tile and the view loads what it needs again. Decoded tiles still waiting to upload keep their pixels.
 
@@ -78,6 +78,19 @@ A full-resolution view of the galactic center on a 1440 by 900 screen took 80 ti
 - blink draws only the side showing
 
 There is no second canvas and no second WebGL context, so the sides share one camera and cannot drift apart. The engine updates every layer once a frame, whatever the passes, so both sides' tiles share the frame's four uploads and one budget. renderPlan is a plain function and the tests run every mode through it. The renderer itself needs WebGL, so it has no test.
+
+### Comparing
+
+"Compare" under the link in the toolbar opens the compare view, and pressing it again goes back to the plain view with the layers that were on before. Each side shows exactly one layer over the backdrop. Roman takes the right side. The left takes the layer of the observation the view is in among the others, by the selection rule, or failing that the topmost of them under the center, or else Hubble ([openingComparison](src/app/compare.ts)). So Roman's Orion field opens against Hubble's mosaic rather than a Webb frame too small to see, and Webb's Cosmic Cliffs opens against Roman. While comparing, the engine has both sides' layers on, so the side out of sight keeps loading and a drag or a cut finds its tiles there. The layer switches wait, disabled, and picking an observation in another layer puts it on the side that is not Roman ([comparisonShowing](src/app/compare.ts)). The title, the readout and the selected observation choose among the two sides' layers.
+
+The view opens on the divider, with fade and blink beside it in a mode switch, and Swap sides under that ([CompareView](src/app/CompareView.tsx), [Toolbar](src/app/Toolbar.tsx)):
+
+- Only the divider's handle drags. It is its own element over the sky and holds the sky's pointer input while it moves ([SkyControls.hold](src/viewer/controls.ts)), so a drag anywhere else pans and a second finger does not pinch. To assistive tech it is a slider that reads both shares, "Hubble 40 percent, Roman 60 percent". The arrows move it to the next 5%, and Home and End to either edge. The address changes once, when a drag ends.
+- Under the handle, each side's label names its layer and the date of its image under the view, "Released 2006" for a release so it is never read as an exposure, or "No image here". A tap on a label gives that side the whole view, the way to compare without dragging. The handle and the labels keep to the stretch between the panel and the toolbar ([compareBand](src/app/compare.ts)), so at either end they stay in reach without covering either.
+- Fade uses the same handle along a track, for how opaque the left side lies over the right.
+- Blink puts play and pause where the handle was, and the labels choose the side. It cuts hard every 800 ms, and only once both sides have the tiles the view needs ([Blink](src/viewer/blink.ts)). Its clock never cuts more than three times in any one second, nor twice within 334 ms, whatever the presses, which keeps it under WCAG 2.3.1's flash threshold. A held key does not repeat, and a link never opens playing.
+
+The panel shows a caption while comparing: the telescopes draw spikes, star sizes and saturation differently by design, and the Hubble and Webb images sit where ESA's coordinates put them, so a small offset at the divider is possible. A phone ([PHONE_QUERY](src/app/compare.ts)) offers the divider and fade, and a blink link opens there on the divider. The rules live in [src/app/compare.ts](src/app/compare.ts) and the tests run them. The components that apply them have no tests.
 
 ### Backdrop
 
@@ -285,13 +298,13 @@ shared/tile-address.ts   reading a tile's path back, for the Worker and the dev 
 shared/brand.ts          approved copy, layer names and credits, and page titles, for the client and the Worker
 shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
-src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, render plan, renderer (no React)
-src/app/                 React shell: canvas, panel and layer switches, toolbar, readout, address and title
+src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, render plan, blink's clock, renderer (no React)
+src/app/                 React shell: canvas, panel and layer switches, toolbar, readout, address and title, the compare view and its rules
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews
 public/                  favicons, install icons, lockups, stamp, share card, robots.txt, sitemap
 scripts/                 download, mirror and repackage the data; build the wordmark and share card
-tests/                   bun tests: catalog, sky math, footprints, stacking, links, motion, tile lifetime, tile addresses
+tests/                   bun tests: catalog, sky math, footprints, stacking, links, motion, tile lifetime, tile addresses, comparing, blink
 ```
 
 ## Credits

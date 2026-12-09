@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
-import { COLLECTION, dateLabel, LAYER_NAME, LICENSED_UNDER } from '../../shared/brand';
+import { COLLECTION, COMPARE_CAPTION, comparingNote, dateLabel, LAYER_NAME, LICENSED_UNDER } from '../../shared/brand';
 import { CATALOG, CATALOG_BY_ID, CATALOG_LAYERS, type CatalogImage } from '../../shared/catalog';
 import type { LayerId } from '../../shared/layers';
 import { About } from './About';
@@ -21,7 +21,11 @@ export function ImagePanel() {
   // Start collapsed on phones, where the list would cover most of the sky.
   const [open, setOpen] = useState(() => window.matchMedia('(min-width: 640px)').matches);
   const active = activeId ? CATALOG_BY_ID.get(activeId) : undefined;
-  const layersOn = useViewerStore((state) => state.layers);
+  // Rows are dimmed by the layers drawn, both sides while comparing, and the
+  // switches show the layers switched on, which wait while comparing.
+  const layersDrawn = useViewerStore((state) => state.layers);
+  const switchedOn = useViewerStore((state) => state.switchedOn);
+  const compare = useViewerStore((state) => state.compare);
   // Only the thumbnail comes from the tile layers, which know where tiles are served.
   const thumbnails = new Map(viewer.engine.images.map((layer) => [layer.image.id, layer.thumbnailUrl]));
 
@@ -29,6 +33,7 @@ export function ImagePanel() {
     <section
       aria-label="Observations"
       data-sky-inset="left"
+      data-compare-cover="left"
       className="pointer-events-auto flex max-h-full w-78 max-w-[calc(100vw-5.5rem)] flex-col overflow-hidden rounded-panel border bg-card text-card-foreground shadow-lg shadow-black/40"
     >
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-2.5 pr-2 pl-3 pointer-coarse:gap-y-4">
@@ -86,14 +91,28 @@ export function ImagePanel() {
         </button>
       </header>
 
+      {/*
+        While comparing, the caption says which differences are the telescopes'
+        own. It sits outside the list so a phone, whose list starts collapsed,
+        shows it too.
+      */}
+      {compare && <p className="border-t px-3 py-2 text-xs leading-relaxed text-muted-foreground">{COMPARE_CAPTION}</p>}
+
       {open && (
         <ScrollArea id="observation-list" className="min-h-0 border-t">
           <div className="flex flex-col gap-1.5 p-1.5">
+            {compare && (
+              <p id={COMPARING_NOTE_ID} className="px-2 pt-1 text-xs leading-relaxed text-muted-foreground">
+                {comparingNote(compare)}
+              </p>
+            )}
             {CATALOG_LAYERS.map((layer) => (
               <LayerGroup
                 key={layer}
                 layer={layer}
-                on={layersOn.has(layer)}
+                on={switchedOn.has(layer)}
+                drawn={layersDrawn.has(layer)}
+                comparing={compare !== null}
                 activeId={activeId}
                 thumbnails={thumbnails}
               />
@@ -105,6 +124,9 @@ export function ImagePanel() {
   );
 }
 
+/** The note over the list while comparing, which the paused switches point to. */
+const COMPARING_NOTE_ID = 'comparing-note';
+
 /**
  * One layer's observations under a header that names the telescope and holds
  * its switch. The header sticks to the top of the list while its rows scroll
@@ -112,15 +134,23 @@ export function ImagePanel() {
  * header's width, and the header is 44px tall on coarse pointers, so the
  * whole row is the switch's hit area. A switched-off layer's rows stay
  * listed, dimmed; picking one switches the layer back on (Viewer.flyToImage).
+ *
+ * While comparing, the sides decide what is drawn, so the switch waits,
+ * disabled, at the plain view's setting, and the rows of a layer on neither
+ * side are dimmed. Picking one puts its layer on a side instead.
  */
 function LayerGroup({
   layer,
   on,
+  drawn,
+  comparing,
   activeId,
   thumbnails,
 }: {
   layer: LayerId;
   on: boolean;
+  drawn: boolean;
+  comparing: boolean;
   activeId: string | null;
   thumbnails: ReadonlyMap<string, string>;
 }) {
@@ -131,11 +161,20 @@ function LayerGroup({
     <section aria-labelledby={headingId}>
       <div className="sticky top-0 z-10 flex items-center gap-2 rounded-md bg-card py-1.5 ps-2 pe-1.5 pointer-coarse:min-h-11">
         <h2 id={headingId} className="flex min-w-0 flex-1">
-          <label htmlFor={switchId} className="min-w-0 flex-1 cursor-pointer truncate text-xs font-semibold">
+          <label
+            htmlFor={switchId}
+            className={cn('min-w-0 flex-1 truncate text-xs font-semibold', comparing ? 'cursor-default' : 'cursor-pointer')}
+          >
             {LAYER_NAME[layer]}
           </label>
         </h2>
-        <Switch id={switchId} checked={on} onCheckedChange={(checked) => viewer.setLayer(layer, checked)} />
+        <Switch
+          id={switchId}
+          checked={on}
+          disabled={comparing}
+          aria-describedby={comparing ? COMPARING_NOTE_ID : undefined}
+          onCheckedChange={(checked) => viewer.setLayer(layer, checked)}
+        />
       </div>
       <ul className="flex flex-col gap-0.5">
         {CATALOG.filter((image) => image.layer === layer).map((image) => (
@@ -143,7 +182,7 @@ function LayerGroup({
             key={image.id}
             image={image}
             active={image.id === activeId}
-            dimmed={!on}
+            dimmed={!drawn}
             thumbnail={thumbnails.get(image.id)}
           />
         ))}

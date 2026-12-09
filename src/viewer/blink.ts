@@ -72,6 +72,17 @@ export class Blink {
     return changed;
   }
 
+  /**
+   * The sides traded places (swapSides in src/app/compare.ts). The same
+   * layer stays on screen, so a swap is not a cut and does not count toward
+   * the cap. A cut still waiting goes to the layer it was asked for.
+   */
+  swapped(): void {
+    const other = (side: Side): Side => (side === 'left' ? 'right' : 'left');
+    this.showing = other(this.showing);
+    if (this.wanted !== null) this.wanted = other(this.wanted);
+  }
+
   /** Stop playing, and drop any cut still waiting, as on leaving blink. */
   stop(): void {
     this.playing = false;

@@ -276,6 +276,18 @@ Each row pairs a 44px thumbnail (6.4px radius) with the observation name (Title)
 ### Layer switch
 One per layer, in the group header. A 32 by 18px pill with a 14px thumb: switched on, a Postmark Coral track and a Night Ink thumb at the end; switched off, a Divider Pewter track and a Letter Paper thumb at the start. The thumb slides, except under reduced motion. It is a native button with `role="switch"`, named by the header's label, so Space and Enter toggle it and screen readers read "Hubble, switch, on". The label spans the header and the header is 44px tall on coarse pointers, so the whole header row is the hit area. Focus is the shared ring; on a switched-on switch it adds the 2px Night Ink inset that the pressed backdrop toggle uses.
 
+### Compare control and mode switch
+"Compare" sits under "Copy link to view", the same width and built the same way, with a two-column icon. Pressed, while comparing, it fills Postmark Coral with Night Ink text, as the pressed backdrop does, and adds the 2px Night Ink inset under keyboard focus. While comparing, the mode switch and "Swap sides" follow under it. The mode switch is the backdrop picker's segmented control, named "Compare mode": Divider, Fade and Blink, or Divider and Fade on phones. On phones both stand upright inside the picker's width, and Swap sides shows its icon over "Swap". Its tooltip names what it does.
+
+### Divider, handle and side labels (signature)
+The divider is a 2px Letter Paper line down the whole view with the Ring keyline, drawn under the panel and the toolbar so they stay readable where it crosses them, and left out when one side has the whole view. Fade replaces it with a 2px Letter Paper track at 60% across the handle's row.
+
+The handle is a 44px Night Ink circle with a 2px Letter Paper border, the Ring keyline and a Letter Paper double chevron, 64% of the way down the view, below where framing puts an observation. It is the only part that drags; a drag anywhere else pans. It is a slider to assistive tech that reads both shares, "Hubble 40 percent, Roman 60 percent", and takes the arrows in 5% steps, Home and End. Focus is the shared ring.
+
+A side label sits 8px under the handle on each side of the line, styled as a sky label's name tag: 12px weight 600 Letter Paper on solid Night Ink, 4.8px radius, the date at weight 400 in Mist: "Hubble · Released 2006", "Roman · 8 October 2026", or "Webb · No image here". A tap gives that side the whole view; its tooltip says so. On coarse pointers an invisible area grows it to a 44px target. The handle and labels keep to the band between the panel and the toolbar at that height, so they never cover either, and stay in reach when the line runs under the panel or to an edge. They sit above the interface only on a screen too narrow for that band.
+
+In blink the handle's place holds a Play or Pause button of the same size and style, centered in the band, and the labels become toggles: the side showing fills Postmark Coral with Night Ink text, its date included. Cuts are instant, never faded.
+
 ### Sky label (signature)
 A circle and a name tag on the sky for each field in a switched-on layer. The ring is 1px Letter Paper at 70% with a dark keyline, and becomes fully opaque on hover. The name sits 6px below the ring, at 12px weight 600, on solid Night Ink with a 4.8px radius. On hover the tag fills with Selected Graphite. Only the name takes clicks, so a drag that starts over the field still moves the sky. On coarse pointers an invisible area grows the name to a 44px target without touching the ring. Labels fade out as a field's on-screen radius grows from 8% to 16% of the shorter screen side. A field inside a larger switched-on field is labeled only as the larger one's label fades, so the home view names Roman's six and nothing inside them, and the Hubble and Webb names appear as you zoom into a field. Their tags add the telescope in Mist at weight 400: "Orion Nebula · Hubble". The layer is a pointer shortcut only: the observation list offers the same fly-to, so the labels are hidden from assistive tech and kept out of the Tab order.
 
@@ -292,8 +304,10 @@ Night Ink, 6.4px radius, 12px text, Tip lift, no border. Tooltips appear after a
 
 - **Link copied:** "Link copied" over a short form of the link in 11px Mist monospace, so the sender can see which view went out. It sits beside the link control on wide screens and at the top of the status stack on phones, taking the readout's width. It stays up for 2 seconds.
 - **Sky status:** above the readout, with a Mist icon: "Loading the sky…" (the icon spins unless reduced motion is set), "Some tiles couldn't load. Retrying." and "You're offline. Retrying when you reconnect." It is debounced, so ordinary panning never shows it.
+- **Notice:** a plate of its own above the sky status, in the same region, with a Mist info icon. A link whose comparison can't be shown says so here: "Fieldpost can't show the comparison this link asks for, so the view opens without comparing." It stays up 15 seconds, or until the visitor starts comparing.
+- **Compare caption:** while comparing, the panel shows the caption under its header in 12px Mist, whether the list is open or not, so a phone shows it too. The note over the list says the layer switches wait, and the switches show disabled.
 
-**The Quiet Status Rule.** Three polite regions speak: "Link copied", sky trouble, and the observation name on arrival. Loading is shown but never announced, because the sky has nothing to read and "Loading" after every flight would talk over the arrival. A new status joins one of these regions or the visible stack. It never adds another voice.
+**The Quiet Status Rule.** Three polite regions speak: "Link copied", sky trouble and notices, and the observation name on arrival. Loading is shown but never announced, because the sky has nothing to read and "Loading" after every flight would talk over the arrival. A new status joins one of these regions or the visible stack. It never adds another voice.
 
 ## Do's and Don'ts
 

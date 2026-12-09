@@ -30,6 +30,8 @@ function scrollsWithKey(target: EventTarget | null, key: string): boolean {
 export class SkyControls {
   private readonly pointers = new Map<number, Point>();
   private readonly abort = new AbortController();
+  /** How many holds are in force (see hold). */
+  private holds = 0;
 
   constructor(
     private readonly motion: SkyMotion,
@@ -60,6 +62,22 @@ export class SkyControls {
     return () => element.removeEventListener('wheel', this.onWheel);
   }
 
+  /**
+   * Leave new pointers on the sky alone until the returned function is
+   * called, as while the compare view's divider is dragged: a second finger
+   * landing on the sky then neither pans nor, with the first, pinches. A
+   * pointer already pressing on the sky carries on. Calling the returned
+   * function again does nothing.
+   */
+  hold(): () => void {
+    this.holds += 1;
+    let held = true;
+    return () => {
+      if (held) this.holds -= 1;
+      held = false;
+    };
+  }
+
   private local(event: MouseEvent): Point {
     const rect = this.element.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -67,6 +85,7 @@ export class SkyControls {
 
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (this.holds > 0) return;
     this.element.setPointerCapture(event.pointerId);
     this.pointers.set(event.pointerId, this.local(event));
     this.element.style.cursor = 'grabbing';

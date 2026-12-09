@@ -4,7 +4,7 @@
  * writes the same titles into link previews for crawlers that run no script.
  */
 
-import type { Comparison } from './compare';
+import type { Comparison, CompareMode } from './compare';
 import type { LayerId } from './layers';
 
 export const BRAND_NAME = 'Fieldpost';
@@ -92,4 +92,67 @@ export function viewTitle(home: boolean, observation: string | null, compared: C
   if (home) return `${BRAND_NAME} · Roman sky atlas`;
   if (observation) return `${observation} · ${BRAND_NAME}`;
   return `A sky view · ${BRAND_NAME}`;
+}
+
+/** The toolbar's switch into the compare view and out of it. */
+export const COMPARE_CONTROL = 'Compare';
+
+/** The tooltip on the compare switch. */
+export const COMPARE_HINT = 'Compare two telescopes’ images of this view';
+
+/** The button that trades the compare view's sides, and its label on a phone, under its icon. */
+export const SWAP_SIDES = 'Swap sides';
+export const SWAP_SIDES_SHORT = 'Swap';
+
+/** The name of the compare view's mode switch, for assistive tech. */
+export const COMPARE_MODE_LABEL = 'Compare mode';
+
+/** Blink's play button, by what a press does. */
+export const BLINK_PLAY = 'Play blink';
+export const BLINK_PAUSE = 'Pause blink';
+
+/** What a tap on a side's label does on the divider or the fade, for its tooltip and for assistive tech. */
+export const WHOLE_VIEW_HINT = 'Show this side across the whole view';
+
+/** The compare view's mode switch. */
+export const COMPARE_MODE_NAME: Record<CompareMode, string> = {
+  divider: 'Divider',
+  fade: 'Fade',
+  blink: 'Blink',
+};
+
+/** A side's label when its layer has no image under the view's center. */
+export const NO_IMAGE_HERE = 'No image here';
+
+/**
+ * The date on a side's label: the date of its image under the view, worded
+ * as dateLabel words it so a release is never read as an exposure, or
+ * NO_IMAGE_HERE where it has none.
+ */
+export function sideDate(image: { observed: string | null; released: string } | null): string {
+  return image ? dateLabel(image.observed, image.released) : NO_IMAGE_HERE;
+}
+
+/**
+ * Shown while comparing, so visitors do not read the telescopes' differences
+ * as mistakes, and so a small offset at the divider is expected.
+ */
+export const COMPARE_CAPTION =
+  'Each telescope draws diffraction spikes, star sizes and saturation its own way, by design. Hubble and Webb images sit where ESA’s published coordinates put them, so a small offset at the divider is possible.';
+
+/** When a link asks for a comparison that cannot be shown (Link.compareRefused). */
+export const COMPARE_REFUSED = 'Fieldpost can’t show the comparison this link asks for, so the view opens without comparing.';
+
+/** Above the observation list while comparing, where the layer switches wait. */
+export function comparingNote(comparison: Comparison): string {
+  return `Comparing ${LAYER_NAME[comparison.left]} and ${LAYER_NAME[comparison.right]}. The layer switches apply again once you stop comparing.`;
+}
+
+/**
+ * What assistive tech says for the divider or the fade: each side's layer and
+ * its share, left first, as "Hubble 40 percent, Roman 60 percent".
+ */
+export function splitValue(comparison: Comparison): string {
+  const left = Math.round(Math.max(0, Math.min(100, comparison.split)));
+  return `${LAYER_NAME[comparison.left]} ${left} percent, ${LAYER_NAME[comparison.right]} ${100 - left} percent`;
 }

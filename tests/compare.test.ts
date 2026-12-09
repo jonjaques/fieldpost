@@ -1,0 +1,231 @@
+import { describe, expect, test } from 'bun:test';
+import { dateLabel, sideDate, splitValue } from '../shared/brand';
+import type { Comparison } from '../shared/compare';
+import { FOOTPRINTS, framingView, type Footprint } from '../shared/footprint';
+import {
+  comparisonShowing,
+  forScreen,
+  compareBand,
+  handleCenter,
+  labelPlaces,
+  modesFor,
+  openingComparison,
+  sideImage,
+  splitAfterKey,
+  SPLIT_STEP,
+  swapSides,
+  wholeViewFor,
+} from '../src/app/compare';
+import { SkyView } from '../src/viewer/view';
+
+const HUBBLE_ROMAN: Comparison = { left: 'hubble', right: 'roman', mode: 'divider', split: 50 };
+const field = (id: string): Footprint => FOOTPRINTS.find((footprint) => footprint.image.id === id)!;
+/** The field of a view framing `footprint` on a screen of this size. */
+const framed = (footprint: Footprint, width = 1440, height = 900): number => {
+  const view = new SkyView();
+  view.resize(width, height);
+  return framingView(footprint, view).fov;
+};
+
+describe('opening the compare view', () => {
+  test('puts Roman on the right, and on the left the other layer the visitor is looking at', () => {
+    for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+      // Roman's Orion field: Hubble's wide mosaic, not the Webb frame too small to see at its center.
+      expect(openingComparison(field('orion').center, framed(field('orion'), width, height))).toEqual(HUBBLE_ROMAN);
+      const cliffs = field('webb-weic2205a');
+      expect(openingComparison(cliffs.center, framed(cliffs, width, height))).toEqual({ ...HUBBLE_ROMAN, left: 'webb' });
+    }
+  });
+
+  test('takes the topmost other image under the center when none looks large, and Hubble when there is none', () => {
+    // From afar, the Webb frame at Orion's center is the topmost image under it.
+    expect(openingComparison(field('orion').center, 60).left).toBe('webb');
+    // Nothing but Roman lies under Abell 3128's center.
+    expect(openingComparison(field('abell-3128').center, framed(field('abell-3128')))).toEqual(HUBBLE_ROMAN);
+  });
+});
+
+describe('the divider’s keys', () => {
+  test('the arrows move it to the next step of 5 percent, right and up toward the left side', () => {
+    expect(splitAfterKey(50, 'ArrowRight')).toBe(55);
+    expect(splitAfterKey(50, 'ArrowUp')).toBe(55);
+    expect(splitAfterKey(50, 'ArrowLeft')).toBe(45);
+    expect(splitAfterKey(50, 'ArrowDown')).toBe(45);
+    // After a drag, the first step lands on the grid.
+    expect(splitAfterKey(47.3, 'ArrowRight')).toBe(50);
+    expect(splitAfterKey(47.3, 'ArrowLeft')).toBe(45);
+    expect(splitAfterKey(45.0000001, 'ArrowLeft')).toBe(40);
+    expect(splitAfterKey(100, 'ArrowRight')).toBe(100);
+    expect(splitAfterKey(0, 'ArrowLeft')).toBe(0);
+    expect(splitAfterKey(98, 'ArrowRight')).toBe(100);
+    expect(splitAfterKey(3, 'ArrowLeft')).toBe(0);
+  });
+
+  test('crosses the whole width in steps of 5', () => {
+    let split = 0;
+    const visited = [split];
+    while (split < 100) visited.push((split = splitAfterKey(split, 'ArrowRight')!));
+    expect(visited).toHaveLength(100 / SPLIT_STEP + 1);
+    while (split > 0) split = splitAfterKey(split, 'ArrowLeft')!;
+    expect(split).toBe(0);
+  });
+
+  test('Home and End send it to either edge', () => {
+    expect(splitAfterKey(37, 'Home')).toBe(0);
+    expect(splitAfterKey(37, 'End')).toBe(100);
+  });
+
+  test('leaves every other key alone, so it reaches the page', () => {
+    for (const key of ['Enter', ' ', 'Tab', 'PageUp', '+', '-', 'a', 'Escape']) expect(splitAfterKey(50, key)).toBeNull();
+  });
+
+  test('its spoken value names both sides and their shares, left first', () => {
+    expect(splitValue({ ...HUBBLE_ROMAN, split: 40 })).toBe('Hubble 40 percent, Roman 60 percent');
+    expect(splitValue({ ...HUBBLE_ROMAN, left: 'roman', right: 'webb', split: 100 })).toBe('Roman 100 percent, Webb 0 percent');
+    expect(splitValue({ ...HUBBLE_ROMAN, split: 33.4 })).toBe('Hubble 33 percent, Roman 67 percent');
+  });
+});
+
+describe('a tap on a side’s label', () => {
+  test('gives that side the whole view, without dragging', () => {
+    expect(wholeViewFor({ ...HUBBLE_ROMAN, split: 40 }, 'left').split).toBe(100);
+    expect(wholeViewFor({ ...HUBBLE_ROMAN, split: 40 }, 'right').split).toBe(0);
+    expect(wholeViewFor({ ...HUBBLE_ROMAN, mode: 'fade', split: 40 }, 'left')).toEqual({ ...HUBBLE_ROMAN, mode: 'fade', split: 100 });
+  });
+
+  test('leaves blink’s split alone, since blink shows that side instead', () => {
+    const blink: Comparison = { ...HUBBLE_ROMAN, mode: 'blink', split: 40 };
+    expect(wholeViewFor(blink, 'right')).toBe(blink);
+  });
+});
+
+describe('the mode switch', () => {
+  test('offers all three modes, and only the divider and fade on a phone', () => {
+    expect(modesFor(false)).toEqual(['divider', 'fade', 'blink']);
+    expect(modesFor(true)).toEqual(['divider', 'fade']);
+  });
+
+  test('a phone shows blink with the divider, and keeps every other comparison as it is', () => {
+    const blink: Comparison = { ...HUBBLE_ROMAN, mode: 'blink', split: 30 };
+    expect(forScreen(blink, true)).toEqual({ ...blink, mode: 'divider' });
+    expect(forScreen(blink, false)).toBe(blink);
+    const fade: Comparison = { ...HUBBLE_ROMAN, mode: 'fade' };
+    expect(forScreen(fade, true)).toBe(fade);
+  });
+
+  test('swapping sides trades the layers and leaves the divider where it is', () => {
+    expect(swapSides({ ...HUBBLE_ROMAN, split: 30 })).toEqual({ ...HUBBLE_ROMAN, left: 'roman', right: 'hubble', split: 30 });
+  });
+});
+
+describe('picking an observation while comparing', () => {
+  test('changes nothing when its layer is already on a side', () => {
+    expect(comparisonShowing(HUBBLE_ROMAN, 'hubble')).toBe(HUBBLE_ROMAN);
+    expect(comparisonShowing(HUBBLE_ROMAN, 'roman')).toBe(HUBBLE_ROMAN);
+  });
+
+  test('puts any other layer on the side that is not Roman, or on the left when neither is', () => {
+    expect(comparisonShowing(HUBBLE_ROMAN, 'webb')).toEqual({ ...HUBBLE_ROMAN, left: 'webb' });
+    expect(comparisonShowing({ ...HUBBLE_ROMAN, left: 'roman', right: 'hubble' }, 'webb')).toEqual({
+      ...HUBBLE_ROMAN,
+      left: 'roman',
+      right: 'webb',
+    });
+    expect(comparisonShowing({ ...HUBBLE_ROMAN, left: 'webb', right: 'hubble' }, 'roman')).toEqual({
+      ...HUBBLE_ROMAN,
+      left: 'roman',
+      right: 'hubble',
+    });
+  });
+});
+
+describe('a side’s label', () => {
+  test('names the image its layer has under the view, with a date that keeps releases apart from exposures', () => {
+    const orion = field('orion');
+    const fov = framed(orion);
+    const hubble = sideImage(HUBBLE_ROMAN, 'left', orion.center, fov)!;
+    const roman = sideImage(HUBBLE_ROMAN, 'right', orion.center, fov)!;
+    expect(hubble.id).toBe('hubble-heic0601a');
+    expect(dateLabel(hubble.observed, hubble.released)).toBe('Released 2006');
+    expect(roman.id).toBe('orion');
+    expect(dateLabel(roman.observed, roman.released)).toBe('8 October 2026');
+    expect(sideDate(hubble)).toBe('Released 2006');
+    expect(sideDate(roman)).toBe('8 October 2026');
+  });
+
+  test('names a field still small on screen rather than calling the side empty', () => {
+    expect(sideImage(HUBBLE_ROMAN, 'right', field('orion').center, 20)?.id).toBe('orion');
+  });
+
+  test('names nothing where its layer has no image under the center', () => {
+    const abell = field('abell-3128');
+    expect(sideImage(HUBBLE_ROMAN, 'left', abell.center, framed(abell))).toBeNull();
+    expect(sideImage(HUBBLE_ROMAN, 'right', abell.center, framed(abell))?.id).toBe('abell-3128');
+    expect(sideDate(null)).toBe('No image here');
+  });
+});
+
+describe('the divider’s handle', () => {
+  const screen = { start: 0, end: 1440 };
+
+  test('sits on the line', () => {
+    expect(handleCenter(720, screen)).toBe(720);
+  });
+
+  test('stays whole in the band at either end, so it can be taken back', () => {
+    expect(handleCenter(0, screen)).toBe(34);
+    expect(handleCenter(1440, screen)).toBe(1406);
+    // Where the line runs under the panel, the handle waits beside it.
+    expect(handleCenter(100, { start: 328, end: 1440 })).toBe(362);
+  });
+});
+
+describe('the side labels', () => {
+  const screen = { start: 0, end: 1440 };
+
+  test('flank the divider’s line', () => {
+    expect(labelPlaces(720, screen, 110, 120)).toEqual({ leftEnd: 714, rightStart: 726 });
+  });
+
+  test('stay inside the band and clear of each other at either edge, so both stay in reach', () => {
+    for (const band of [screen, { start: 328, end: 1250 }]) {
+      for (const x of [0, 5, 60, 400, 1300, 1380, 1440]) {
+        const { leftEnd, rightStart } = labelPlaces(x, band, 110, 120);
+        expect(leftEnd - 110).toBeGreaterThanOrEqual(band.start + 12);
+        expect(rightStart + 120).toBeLessThanOrEqual(band.end - 12);
+        expect(rightStart - leftEnd).toBeGreaterThanOrEqual(8);
+      }
+    }
+    expect(labelPlaces(0, screen, 110, 120)).toEqual({ leftEnd: 122, rightStart: 130 });
+    expect(labelPlaces(1440, screen, 110, 120)).toEqual({ leftEnd: 1300, rightStart: 1308 });
+  });
+
+  test('fit side by side on a phone', () => {
+    const { leftEnd, rightStart } = labelPlaces(195, { start: 0, end: 390 }, 100, 110);
+    expect(leftEnd).toBe(189);
+    expect(rightStart).toBe(201);
+    expect(rightStart + 110).toBeLessThanOrEqual(378);
+  });
+});
+
+describe('the band for the handle and labels', () => {
+  test('is the whole width with nothing in the way', () => {
+    expect(compareBand(1440, [], 300)).toEqual({ start: 0, end: 1440 });
+  });
+
+  test('keeps clear of the panel on the left and the toolbar on the right', () => {
+    const covers = [
+      { edge: 'left' as const, start: 16, end: 328 },
+      { edge: 'right' as const, start: 1256, end: 1424 },
+    ];
+    expect(compareBand(1440, covers, 300)).toEqual({ start: 328, end: 1256 });
+  });
+
+  test('goes back to the whole width where what is left could not hold both labels', () => {
+    const covers = [
+      { edge: 'left' as const, start: 12, end: 300 },
+      { edge: 'right' as const, start: 318, end: 378 },
+    ];
+    expect(compareBand(390, covers, 210)).toEqual({ start: 0, end: 390 });
+  });
+});

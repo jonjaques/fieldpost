@@ -117,6 +117,24 @@ describe('blink', () => {
     expect(blink.playing).toBe(false);
   });
 
+  test('swapping sides keeps the same layer showing', () => {
+    const blink = new Blink();
+    blink.press(show('right'), 0);
+    blink.swapped();
+    expect(blink.showing).toBe('left');
+    expect(blink.dueAt()).toBeNull();
+  });
+
+  test('a cut waiting when the sides swap goes to the layer it was asked for', () => {
+    const blink = new Blink();
+    blink.press(show('right'), 0);
+    blink.press(show('left'), 10);
+    blink.swapped();
+    expect(blink.showing).toBe('left');
+    blink.tick(MIN_CUT_GAP_MS, true);
+    expect(blink.showing).toBe('right');
+  });
+
   test('plays well under the cap', () => {
     expect(BLINK_INTERVAL_MS).toBeGreaterThanOrEqual(MIN_CUT_GAP_MS);
     expect(1000 / BLINK_INTERVAL_MS).toBeLessThanOrEqual(MAX_CUTS_PER_SECOND);
