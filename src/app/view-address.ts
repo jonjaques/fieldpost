@@ -137,6 +137,9 @@ export class ViewAddress {
     this.layers = layers;
     this.compare = compare;
     this.write();
+    // The camera may not have moved, as when only the layers or the
+    // comparison differ, and then no settle would retitle the page.
+    if (!this.motion.busy) this.retitle();
   }
 
   /**

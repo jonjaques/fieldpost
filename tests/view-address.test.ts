@@ -290,6 +290,14 @@ describe('the back button', () => {
     expect(page.settled()).toBe('');
   });
 
+  test('to an address that differs only in its layers retitles the page, though the camera stays put', () => {
+    const [ra, dec] = vecToRadec(ORION.center);
+    const page = open(`?ra=${ra}&dec=${dec}&fov=0.5&layers=roman`);
+    expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
+    page.address.reopened(false, DEFAULT_BACKDROP_ID, new Set());
+    expect(page.titles.at(-1)).toBe(`A sky view · ${BRAND_NAME}`);
+  });
+
   test('to a view address shows that view, not home', () => {
     const page = open('');
     // Roman alone, so the title is Roman's whatever other layers hold there.
