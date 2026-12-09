@@ -42,6 +42,8 @@ The renderer and the selection both follow that rule. [tileDrawOrder](src/viewer
 
 The home view fits the Roman layer only, so an image from another telescope never moves it.
 
+[SkyEngine](src/viewer/engine.ts) keeps each layer's pyramids in a group of its own and knows which layers are on. A switched-off layer draws nothing and requests no tiles: what it had in flight is aborted, and its loaded tiles are the first the shared budget lets go. Its base tiles stay, so switching it back on shows something at once.
+
 ### Tiles
 
 Each image is a Deep Zoom pyramid. Every frame, [PyramidLayer](src/viewer/pyramid-layer.ts) works out which part of the image is on screen and which level matches the screen's pixel density. It asks for that level, every second level below it, and the single base tile, nearest the view center first. It draws coarse under fine, and hides a coarse tile once finer tiles cover its visible part.
@@ -54,6 +56,8 @@ What happens to a tile after a layer asks for it is the same for the images and 
 - the least recently used tiles are evicted, never the coarsest ones
 
 The network, the decoder and the clock sit behind one small interface, so the tests run the whole lifetime with tiles held in memory.
+
+Every observation is a pyramid of its own, and up to five overlap in Orion. So the pyramids share one [TileBudget](src/viewer/tile-lifetime.ts): together they keep 192 decoded tiles, about 270 MB of texture, or twice what the frame draws when that is more, and the least recently used go first whichever pyramid holds them. Before layers each pyramid kept its own 160, and the total grew with every image a visitor looked at closely.
 
 Uploading a decoded tile to the GPU is the one step that can stall a frame. A fast zoom can land twenty tiles at once, so arrivals queue, and [SkyRenderer](src/viewer/renderer.ts) uploads at most four a frame, stopping early once a frame has spent 4 ms on them. A tile is uploaded only when it is about to be drawn, which is also when three.js would upload it on its own. Until then it waits, decoded, or is dropped on eviction. The renderer draws on demand: a frame runs only when the view moves, a tile arrives or a fade is still running.
 

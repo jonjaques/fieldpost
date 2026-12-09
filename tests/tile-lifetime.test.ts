@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { BufferGeometry, Group, Mesh, ShaderMaterial } from 'three';
-import { Tile, TileLifetime } from '../src/viewer/tile-lifetime';
+import { Tile, TileBudget, TileLifetime } from '../src/viewer/tile-lifetime';
 import { REPEATED_FAILURES } from '../src/viewer/tile-status';
 import { flush, frameInfo, MemoryTiles } from './memory-tiles';
 
@@ -242,4 +242,77 @@ test('every bitmap is closed, whichever way its tile leaves', async () => {
   await flush();
   expect(late.closed).toBe(true);
   expect(tiles.bitmaps.every((bitmap) => bitmap.closed)).toBe(true);
+});
+
+test('a shared budget lets the stalest tiles go first, whichever lifetime holds them', async () => {
+  const tiles = new MemoryTiles();
+  const budget = new TileBudget(4);
+  const lifetime = () =>
+    new TileLifetime<Tile>(
+      {
+        group: new Group(),
+        concurrency: 8,
+        fadeMs: FADE_MS,
+        retryMs: [100],
+        // Each would keep 100 on its own. The budget's limit holds instead.
+        keepLoaded: 100,
+        keepKnown: 4,
+        budget,
+        onChange: () => {},
+        buildMesh: () => new Mesh(new BufferGeometry(), new ShaderMaterial({ uniforms: { opacity: { value: 0 } } })),
+      },
+      tiles,
+    );
+  const a = lifetime();
+  const b = lifetime();
+  let frame = 0;
+  /** One frame across both lifetimes, as the engine runs it: each wants and draws its keys, then the budget evicts. */
+  const run = (wantA: string[], wantB: string[]) => {
+    const info = frameInfo(tiles, ++frame);
+    for (const [lifetime, keys] of [[a, wantA], [b, wantB]] as const) {
+      lifetime.begin(info);
+      for (const key of keys) {
+        const tile = lifetime.get(key) ?? lifetime.add(new Tile(key, `/${key}`, false));
+        tile.lastUsed = info.frame;
+        lifetime.want(tile, 0, true);
+      }
+      lifetime.draw((tile) => tile.lastUsed === info.frame);
+    }
+    budget.evict(info.frame);
+  };
+  const landAll = async () => {
+    for (const load of tiles.inFlight()) tiles.succeed(load);
+    await flush();
+  };
+
+  run(['a1', 'a2'], []);
+  await landAll();
+  run(['a1', 'a2'], []);
+  run(['a3'], []);
+  await landAll();
+  run(['a3'], []);
+  expect(budget.loaded).toBe(3);
+
+  // b draws two, which with a's three is past the limit of four.
+  run([], ['b1', 'b2']);
+  await landAll();
+  run([], ['b1', 'b2']);
+  expect(budget.loaded).toBe(4);
+  // a1 and a2 were used longest ago, so one of them went, not a3 and never what b draws.
+  expect([a.get('a1'), a.get('a2')].filter(Boolean)).toHaveLength(1);
+  expect(a.get('a3')?.texture).not.toBeNull();
+  expect(b.get('b1')?.mesh?.visible).toBe(true);
+  expect(b.get('b2')?.mesh?.visible).toBe(true);
+
+  // What a frame draws is never evicted: past the limit, the budget grows to twice it.
+  run([], ['b1', 'b2', 'b3', 'b4', 'b5']);
+  await landAll();
+  run([], ['b1', 'b2', 'b3', 'b4', 'b5']);
+  for (const key of ['b1', 'b2', 'b3', 'b4', 'b5']) expect(b.get(key)?.mesh?.visible).toBe(true);
+  expect(budget.loaded).toBeLessThanOrEqual(10);
+
+  // A disposed lifetime leaves the budget.
+  a.dispose();
+  b.dispose();
+  expect(budget.loaded).toBe(0);
 });

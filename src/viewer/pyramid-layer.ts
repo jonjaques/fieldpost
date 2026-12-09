@@ -21,7 +21,7 @@ import type { TanPlane } from '../sky/wcs';
 import { coverageMask } from './coverage-mask';
 import { tileDrawOrder } from './draw-order';
 import { PROJECT_FRAGMENT, PROJECT_VERTEX, type ProjectionUniform } from './projection';
-import { browserTiles, Tile, TileLifetime, type FrameInfo, type TileEnvironment } from './tile-lifetime';
+import { browserTiles, Tile, TileLifetime, type FrameInfo, type TileBudget, type TileEnvironment } from './tile-lifetime';
 import type { TileProgress } from './tile-status';
 import type { SkyView } from './view';
 
@@ -118,6 +118,8 @@ export class PyramidLayer {
     private readonly projection: ProjectionUniform,
     onChange: () => void,
     private readonly environment: TileEnvironment = browserTiles,
+    /** Shared with the other observations, so their loaded tiles stay bounded together. */
+    budget?: TileBudget,
   ) {
     const footprint = footprintOf(image);
     this.footprint = footprint;
@@ -141,6 +143,7 @@ export class PyramidLayer {
         retryMs: RETRY_MS,
         keepLoaded: 160,
         keepKnown: 4,
+        budget,
         sharedGeometry: QUAD,
         onChange,
         arrive: (tile, bitmap) => this.onTileArrived(tile, bitmap),
@@ -165,11 +168,22 @@ export class PyramidLayer {
     this.tiles.retryNow();
   }
 
-  /** Returns true while tiles are still fading in and another frame is needed. */
-  update(view: SkyView, info: FrameInfo): boolean {
+  /**
+   * Returns true while tiles are still fading in and another frame is needed.
+   *
+   * With `shown` false, as when the observation's layer is switched off, the
+   * layer draws nothing and wants nothing: requests in flight are aborted, no
+   * tile counts as missing, and its loaded tiles go stale for eviction. Its
+   * base tile, once loaded, is kept, so switching back on shows it at once.
+   */
+  update(view: SkyView, info: FrameInfo, shown = true): boolean {
     const { image } = this;
     const { maxLevel } = image.pyramid;
     this.tiles.begin(info);
+    if (!shown) {
+      this.group.visible = false;
+      return this.tiles.draw(() => false);
+    }
 
     const inView = separation(view.forward, this.center) < view.radius + this.radius;
     const rect = inView ? this.visibleRect(view) : null;
