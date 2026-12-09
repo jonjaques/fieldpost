@@ -232,6 +232,27 @@ describe('flying home', () => {
     expect(page.address.refitsHome).toBe(false);
     expect(page.settled()).toContain('ra=');
   });
+
+  test('with a pointer still down, it lands at home all the same', () => {
+    const page = open(AWAY);
+    // A finger rests on the sky while "Show full sky" is tapped with another.
+    page.motion.press([{ x: 600, y: 400 }]);
+    page.motion.flyTo(homeView(page.view), page.clock.now, { onArrive: page.address.arrivedHome });
+    for (let i = 0; i < 1000 && page.motion.busy; i++) {
+      page.motion.drag([{ x: 600 + i, y: 400 }], page.clock.now);
+      page.frame();
+    }
+    expect(page.motion.busy).toBe(false);
+    expect(page.address.refitsHome).toBe(true);
+    expect(page.settled()).toBe('');
+    expect(page.titles.at(-1)).toBe(HOME_TITLE);
+    // The finger moves on and lifts: still home, and a resize still refits.
+    page.motion.drag([{ x: 100, y: 100 }], page.clock.now);
+    page.motion.release([], page.clock.now);
+    page.frame();
+    expect(page.refit()).toBe(true);
+    expect(page.settled()).toBe('');
+  });
 });
 
 describe('the back button', () => {
@@ -250,6 +271,19 @@ describe('the back button', () => {
     page.settled();
     expect(page.replaced.at(-1)).toBe('?bg=dss2');
     expect(page.titles.at(-1)).toBe(HOME_TITLE);
+  });
+
+  test('to a home address with a pointer still down stays home', () => {
+    const page = open(AWAY);
+    page.motion.press([{ x: 600, y: 400 }]);
+    page.motion.stop();
+    page.view.set(homeView(page.view));
+    page.address.reopened(true, DEFAULT_BACKDROP_ID);
+    page.frame();
+    page.motion.drag([{ x: 640, y: 400 }], page.clock.now);
+    page.frame();
+    expect(page.address.refitsHome).toBe(true);
+    expect(page.settled()).toBe('');
   });
 
   test('to a view address shows that view, not home', () => {

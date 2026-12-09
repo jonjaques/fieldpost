@@ -460,6 +460,94 @@ describe('a pinch', () => {
   });
 });
 
+describe('letting go', () => {
+  const TARGET = galactic(60, 5, 2);
+  const onTarget = (view: SkyView) => separation(view.forward, galacticToVec(60, 5)) < 1e-9 && view.fov === 2;
+
+  test('a flight takes the sky from a pointer that is down: its moves no longer pull the view', () => {
+    const { view, motion, changes } = setup(30, 0, 10);
+    motion.press([{ x: 400, y: 400 }]);
+    motion.drag([{ x: 420, y: 400 }], 990);
+    let arrived = 0;
+    motion.flyTo(TARGET, 1000, { onArrive: () => arrived++ });
+    // The finger stays down and keeps moving the whole way.
+    for (let now = 1000; motion.tick(now); now += FRAME) {
+      const before = view.state;
+      motion.drag([{ x: 420 + (now - 1000) / 4, y: 400 }], now);
+      expect(view.state).toEqual(before);
+    }
+    expect(arrived).toBe(1);
+    expect(onTarget(view)).toBe(true);
+    // Landed means at rest, though the finger is still down.
+    expect(motion.busy).toBe(false);
+    // Nor does it drag the view back afterward, ask for frames or leave a glide when it lifts.
+    const asked = changes();
+    motion.drag([{ x: 900, y: 100 }], 9000);
+    motion.drag([{ x: 100, y: 700 }], 9008);
+    motion.release([], 9010);
+    expect(onTarget(view)).toBe(true);
+    expect(motion.busy).toBe(false);
+    expect(changes()).toBe(asked);
+    expect(motion.tick(9020)).toBe(false);
+  });
+
+  test('a fresh press takes hold again, with every pointer that is down', () => {
+    const { view, motion } = setup(30, 0, 10);
+    const a = { x: 500, y: 400 };
+    motion.press([a]);
+    let arrived = 0;
+    motion.flyTo(TARGET, 0, { onArrive: () => arrived++ });
+    motion.tick(0);
+    motion.tick(200);
+    // A second finger comes down beside the one that had let go.
+    motion.press([a, { x: 700, y: 400 }]);
+    const anchor = view.screenToWorld(600, 400);
+    const fov = view.fov;
+    motion.drag([{ x: 400, y: 300 }, { x: 800, y: 300 }], 210);
+    expect(view.fov).toBeCloseTo(fov / 2, 12);
+    expectAt(view, anchor, 600, 300);
+    motion.release([], 220);
+    run(motion, 230);
+    expect(arrived).toBe(0);
+  });
+
+  test('lifting one of two fingers during a flight does not take hold again', () => {
+    const { view, motion } = setup(30, 0, 10);
+    const a = { x: 500, y: 400 };
+    motion.press([a]);
+    motion.press([a, { x: 700, y: 400 }]);
+    motion.flyTo(TARGET, 0);
+    motion.tick(0);
+    motion.release([a], 10);
+    for (let now = FRAME; motion.tick(now); now += FRAME) motion.drag([{ x: 500 + now, y: 400 }], now);
+    expect(onTarget(view)).toBe(true);
+    expect(motion.busy).toBe(false);
+  });
+
+  test('stop lets go: nothing is busy, and a pointer still down no longer drags', () => {
+    const { view, motion } = setup(30, 0, 10);
+    motion.press([{ x: 400, y: 400 }]);
+    motion.drag([{ x: 450, y: 400 }], 0);
+    motion.stop();
+    expect(motion.busy).toBe(false);
+    const before = view.state;
+    motion.drag([{ x: 800, y: 200 }], 10);
+    expect(view.state).toEqual(before);
+    expect(motion.busy).toBe(false);
+  });
+
+  test('a nudge lets go, so the next move of a held pointer does not undo it', () => {
+    const { view, motion } = setup(30, 0, 10);
+    motion.press([{ x: 400, y: 400 }]);
+    motion.nudge(0.18, 0);
+    run(motion, 0);
+    expect(motion.busy).toBe(false);
+    const nudged = view.state;
+    motion.drag([{ x: 401, y: 400 }], 5000);
+    expect(view.state).toEqual(nudged);
+  });
+});
+
 describe('a nudge', () => {
   test('glides about the given share of the short side and comes to rest', () => {
     const { view, motion, changes } = setup(30, 0, 10);

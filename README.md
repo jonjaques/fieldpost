@@ -30,7 +30,7 @@ The view is oriented to the galaxy. It turns in galactic longitude and latitude 
 
 Dragging holds the sky. [SkyView.panToKeep](src/viewer/view.ts) solves in closed form for the view that puts the grabbed point under the pointer, so nothing slips. Wheel and pinch zoom use the same solve to pin the point under the cursor.
 
-Every change of view over time goes through [SkyMotion](src/viewer/motion.ts): drags and their glide, zooms, keyboard nudges and flights. It takes the time as an argument and touches no DOM, so `bun test` runs a whole flight in a loop. [SkyControls](src/viewer/controls.ts) only turns pointer, wheel and key events into its calls.
+Every change of view over time goes through [SkyMotion](src/viewer/motion.ts): drags and their glide, zooms, keyboard nudges and flights. It takes the time as an argument and touches no DOM, so `bun test` runs a whole flight in a loop. A flight or a nudge takes the sky out of the hand: a pointer still down lets go until it is pressed again, so it cannot drag the view back. [SkyControls](src/viewer/controls.ts) only turns pointer, wheel and key events into its calls.
 
 Precision: a Roman pixel is 0.11 arcseconds, about 5e-7 radians, which is past what float32 can place on a unit sphere. All view and tile math runs in float64 on the CPU. The GPU receives each tile's matrix already multiplied into camera space, where the numbers are small and float32 is enough.
 

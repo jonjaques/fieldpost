@@ -41,11 +41,16 @@ const INERTIA_DECAY_MS = 320;
  * Dragging holds the sky: the point grabbed stays under the pointer. Zooming
  * keeps the point under the cursor (or between two fingers) fixed.
  *
+ * A flight, a nudge and `stop` take the sky out of the hand. A pointer still
+ * down lets go, and holds again only once a pointer is pressed afresh. Left
+ * holding, it would drag the view back to where it was grabbed, partway
+ * through the trip or after it.
+ *
  * Every call that starts or changes motion asks for a frame through
  * `onChange`. The frame loop then calls `tick` until it returns false.
  */
 export class SkyMotion {
-  /** The pointers held down, as of the last press, drag or release. */
+  /** The pointers holding the sky, as of the last press, drag or release. Empty once they have let go. */
   private held: readonly Point[] = [];
   private dragAnchor: Vec3 | null = null;
   private pinch: { distance: number; fov: number; anchor: Vec3 } | null = null;
@@ -62,7 +67,7 @@ export class SkyMotion {
     private readonly onChange: () => void,
   ) {}
 
-  /** True while a pointer is held down or anything is still moving. */
+  /** True while a pointer holds the sky or anything is still moving. */
   get busy(): boolean {
     return this.held.length > 0 || !!this.inertia || !!this.zoom || !!this.flight;
   }
@@ -123,7 +128,10 @@ export class SkyMotion {
    *
    * The flight lands when it reaches the target, and then runs `onArrive` and
    * every arrival listener. It is cut short, running neither, by `stop`, a
-   * press, a zoom or another flight.
+   * press, a zoom, a nudge or another flight.
+   *
+   * Pointers held down when it starts let go of the sky (see `stop`), so `busy`
+   * is false the moment it lands.
    */
   flyTo(target: ViewState, now: number, options: FlightOptions = {}): void {
     const { durationMs, onArrive } = options;
@@ -186,7 +194,7 @@ export class SkyMotion {
   /**
    * Push the view, as an arrow key does: a glide that covers `dx` and `dy`
    * times the short side of the viewport, in screen directions, and eases to
-   * a stop. Cancels everything else that moves.
+   * a stop. Cancels everything else that moves, and held pointers let go.
    */
   nudge(dx: number, dy: number): void {
     const step = Math.min(this.view.width, this.view.height);
@@ -196,9 +204,9 @@ export class SkyMotion {
   }
 
   /**
-   * A pointer went down. `pointers` are all those now held, the new one
-   * included. Cancels everything that moves and grabs the sky: one pointer
-   * drags, two or more pinch.
+   * A pointer went down. `pointers` are all those now down, the new one
+   * included, and any that had let go. Cancels everything that moves and
+   * grabs the sky: one pointer drags, two or more pinch.
    */
   press(pointers: readonly Point[]): void {
     this.stop();
@@ -207,11 +215,12 @@ export class SkyMotion {
   }
 
   /**
-   * Held pointers moved, at `now`. `pointers` are all those held, in the
-   * order of the last press or release. Recent drag positions are kept to
-   * judge the speed of the release.
+   * Pointers that are down moved, at `now`. `pointers` are all of them, in
+   * the order of the last press or release. Recent drag positions are kept to
+   * judge the speed of the release. Does nothing if they have let go.
    */
   drag(pointers: readonly Point[], now: number): void {
+    if (this.held.length === 0) return;
     this.held = pointers;
     const { view } = this;
     const [a, b] = pointers;
@@ -228,11 +237,13 @@ export class SkyMotion {
   }
 
   /**
-   * A pointer came up at `now`. `pointers` are those still held. The last
+   * A pointer came up at `now`. `pointers` are those still down. The last
    * one up lets go, gliding on if the drag was still moving quickly. Any
-   * left keep holding the sky from where they are.
+   * left keep holding the sky from where they are. Does nothing if they had
+   * let go already.
    */
   release(pointers: readonly Point[], now: number): void {
+    if (this.held.length === 0) return;
     if (pointers.length === 0) {
       this.held = pointers;
       const first = this.samples[0];
@@ -250,11 +261,19 @@ export class SkyMotion {
     this.onChange();
   }
 
-  /** Cut short a flight and stop zoom and inertia. A held pointer keeps holding. */
+  /**
+   * Stop everything: cut short a flight, stop zoom and inertia, and let go of
+   * the sky. `busy` is false afterward. Pointers still down do nothing more
+   * until one is pressed, so whoever moves the view next is not dragged back.
+   */
   stop(): void {
     this.flight = null;
     this.inertia = null;
     this.zoom = null;
+    this.held = [];
+    this.dragAnchor = null;
+    this.pinch = null;
+    this.samples = [];
   }
 
   /** The one way a flight ends with its arrival callbacks: cleared first, so `busy` no longer counts it. */
