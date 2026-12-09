@@ -27,10 +27,10 @@
  * made by scripts/mirror-dzi.ts.
  */
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CATALOG_BY_ID, singleTileLevel, type PyramidSource } from '../shared/catalog';
+import { CATALOG_BY_ID, type PyramidSource } from '../shared/catalog';
+import { cutPyramid, megabytes } from './cut-pyramid';
 
 // fileURLToPath, not URL.pathname: the latter stays percent-encoded, so a
 // checkout under a folder with a space in its name would not be found.
@@ -53,7 +53,6 @@ const flag = (name: string, fallback: number): number => {
 };
 const quality = flag('quality', 90);
 const tileSize = flag('tile', 512);
-const overlap = 1;
 const activate = args.includes('--activate');
 if (!Number.isInteger(tileSize) || tileSize < 64 || !Number.isInteger(quality) || quality < 1 || quality > 100) {
   console.error('--tile takes a whole number of pixels, 64 or more, and --quality a whole number from 1 to 100');
@@ -77,58 +76,15 @@ if (!existsSync(input)) {
   process.exit(2);
 }
 
-const tilesRoot = join(ROOT, 'data/tiles');
-const scratch = join(tilesRoot, `.cutting-${id}`);
-const output = join(tilesRoot, id);
-await rm(`${scratch}_files`, { recursive: true, force: true });
-await rm(`${scratch}.dzi`, { force: true });
-await mkdir(tilesRoot, { recursive: true });
-
 console.log(`cutting ${id}: ${image.width}x${image.height}, ${tileSize} px WebP tiles at quality ${quality}`);
-const cutter = Bun.spawn(
-  [process.env.NODE ?? 'node', join(ROOT, 'scripts/cut-tiles.mjs'), input, scratch, String(image.width), String(image.height), String(tileSize), String(overlap), String(quality)],
-  { stdout: 'pipe', stderr: 'inherit' },
-);
-const report = await new Response(cutter.stdout).text();
-if ((await cutter.exited) !== 0) {
-  console.error('cutting failed. It needs Node on PATH (or NODE=/path/to/node): sharp does not run under bun.');
+let cut;
+try {
+  cut = await cutPyramid({ id, input, width: image.width, height: image.height, tileSize, quality });
+} catch (error) {
+  console.error((error as Error).message);
   process.exit(1);
 }
-const { seconds } = JSON.parse(report.trim().split('\n').pop()!) as { seconds: number };
-
-// Swap the finished pyramid into place only now, so a failed run leaves the old one intact.
-await rm(output, { recursive: true, force: true });
-await rename(`${scratch}_files`, output);
-await rm(`${scratch}.dzi`, { force: true });
-await rm(join(output, 'vips-properties.xml'), { force: true });
-
-const maxLevel = Math.ceil(Math.log2(Math.max(image.width, image.height)));
-// Level n is at most 2^n pixels on its long side, so the finest level that
-// fits one tile is floor(log2(tileSize)). Rounded down so a tile size that is
-// not a power of two still gets a whole-numbered level. The catalog uses the
-// same rule for NASA's pyramids.
-const pyramid: PyramidSource = { tileSize, overlap, format: 'webp', maxLevel, minLevel: singleTileLevel(tileSize) };
-
-let tiles = 0;
-let bytes = 0;
-const perLevel: string[] = [];
-for (const level of (await readdir(output)).filter((name) => /^\d+$/.test(name)).sort((a, b) => Number(a) - Number(b))) {
-  let levelTiles = 0;
-  let levelBytes = 0;
-  for (const name of await readdir(join(output, level))) {
-    levelTiles++;
-    levelBytes += (await stat(join(output, level, name))).size;
-  }
-  // Levels below minLevel are a single tile smaller than the base. Nothing asks for them.
-  if (Number(level) < pyramid.minLevel) {
-    await rm(join(output, level), { recursive: true });
-    continue;
-  }
-  tiles += levelTiles;
-  bytes += levelBytes;
-  perLevel.push(`  level ${level.padStart(2)}: ${String(levelTiles).padStart(6)} tiles ${megabytes(levelBytes).padStart(9)}`);
-}
-await Bun.write(join(output, 'pyramid.json'), `${JSON.stringify(pyramid, null, 2)}\n`);
+const { pyramid, output, tiles, bytes, perLevel, seconds } = cut;
 
 console.log(perLevel.join('\n'));
 console.log(`${id}: ${tiles} tiles, ${megabytes(bytes)}, cut in ${seconds.toFixed(0)} s -> ${output}`);
@@ -141,8 +97,4 @@ if (activate) {
   console.log(`activated in shared/repackaged.json. Upload data/tiles/${id}/ to the bucket under ${id}/ before deploying.`);
 } else {
   console.log(`not activated. Re-run with --activate once the tiles are in the bucket, or to preview them with "bun run dev".`);
-}
-
-function megabytes(value: number): string {
-  return `${(value / 1e6).toFixed(1)} MB`;
 }

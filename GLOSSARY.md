@@ -34,6 +34,18 @@ _Avoid_: z-order, depth
 The all-sky survey drawn behind the observations.
 _Avoid_: background, base map
 
+**Master**:
+The full-resolution original an observation's pyramid is cut from: NASA's TIFF for a Roman image, ESA's for a Hubble or Webb one.
+_Avoid_: source image, original
+
+**AVM**:
+Astronomy Visualization Metadata, the tags a published image carries that place it on the sky: a reference position, a reference pixel, a scale and a rotation.
+_Avoid_: WCS header, FITS header
+
+**Offset**:
+How far the stars in a Hubble or Webb image sit from the same stars in the Roman image under it, when each is placed by its own published coordinates.
+_Avoid_: error, misalignment
+
 ### The view
 
 **View**:

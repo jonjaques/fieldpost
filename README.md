@@ -165,6 +165,64 @@ rclone copy data/tiles/fornax-a      r2:fieldpost-tiles/fornax-a --transfers 64 
 
 Once every pyramid is in the bucket, set `UPSTREAM_FALLBACK` and `MIRROR_ON_READ` to `off` in [wrangler.jsonc](wrangler.jsonc). That is the current state: the bucket holds all six pyramids, about 253,000 objects, and all five repackaged images are active. To confirm the bucket against `data/` after a change, run `rclone check data/tiles r2:fieldpost-tiles --one-way --size-only --exclude pyramid.json`, and the same for `data/dzi`.
 
+### Hubble and Webb images
+
+Sixteen Hubble and Webb images come from ESA's archives at [esahubble.org](https://esahubble.org/images/) and [esawebb.org](https://esawebb.org/images/). They are licensed CC BY 4.0, and the app shows each one's credit line exactly as ESA publishes it. [shared/esa-observations.json](shared/esa-observations.json) holds one record per image: its words, instrument, bands, release date, pixel size, sky position, pyramid, credit and link.
+
+```sh
+bun scripts/esa-images.ts                  # fetch, place and cut all 16 (1.8 GB of masters)
+bun scripts/esa-images.ts webb-weic2205a   # or just one
+bun scripts/esa-offsets.ts                 # measure each against the Roman mosaic under it
+```
+
+`esa-images.ts` downloads each image's entry in ESA's JSON feed and its full-size TIFF into `data/originals/esa/`, resumably, and checks the TIFF against ESA's SHA-256. It reads the AVM tags from the TIFF's own XMP packet, requires the feed to agree, writes the record, and cuts the pyramid into `data/tiles/<id>/` with the same cutter as `repackage.ts`. An existing pyramid is kept unless you pass `--recut`. Four masters are 16-bit and all carry Adobe RGB, L\*-RGB or sRGB profiles. The cutter converts each to 8-bit sRGB through its profile, and the tiles match a ColorSync conversion of the same pixels to within about one level. The titles and blurbs live in the script. Everything else in a record comes from ESA.
+
+Upload a new pyramid under its own prefix, and never over an existing one:
+
+```sh
+for id in $(bun -e "for (const r of require('./shared/esa-observations.json')) console.log(r.id)"); do
+  rclone copy  data/tiles/$id r2:fieldpost-tiles/$id --transfers 64 --exclude pyramid.json --immutable
+  rclone check data/tiles/$id r2:fieldpost-tiles/$id --one-way --size-only --exclude pyramid.json
+done
+```
+
+Measured at quality 90, with the shift `esa-offsets.ts` measured between each image's stars and Roman's:
+
+| Image | Archive id | Pixels | Tiles | Size | Shift against Roman |
+| --- | --- | --- | ---: | ---: | ---: |
+| Galactic center mosaic (Hubble) | opo0902b | 11,700 x 4,500 | 294 | 20.7 MB | 0.4" |
+| Galactic center (Hubble) | heic1606a | 5,174 x 4,469 | 143 | 12.0 MB | 0.4" |
+| Orion Nebula (Hubble) | heic0601a | 18,000 x 18,000 | 1,740 | 26.6 MB | 0.6" |
+| Center of the Orion Nebula (Hubble) | opo9545a1 | 4,999 x 5,999 | 164 | 0.9 MB | 0.3" |
+| NGC 3324 (Hubble) | opo0834a | 7,757 x 3,041 | 131 | 5.1 MB | 0.3" |
+| Supernova remnant N132D (Hubble) | heic0910j | 3,650 x 3,105 | 77 | 6.7 MB | 2.7" |
+| Star cluster NGC 1898 (Hubble) | potw1840a | 2,913 x 2,865 | 50 | 4.9 MB | 0.1" |
+| Supernova remnant 0519-69.0 (Hubble) | potw1317a | 3,995 x 1,940 | 43 | 4.9 MB | 3.3" |
+| NGC 1316 dust lanes (Hubble) | opo0511a | 3,228 x 3,280 | 70 | 4.2 MB | 0.4" |
+| NGC 1317 (Hubble) | potw2148a | 3,821 x 3,896 | 85 | 5.9 MB | 0.4" |
+| Sagittarius C (Webb) | weic2328a | 5,733 x 2,169 | 87 | 5.9 MB | 0.1" |
+| Sagittarius B2 (Webb) | weic2520a | 11,256 x 4,877 | 302 | 25.4 MB | 0.3" |
+| IRS 3 field at Sagittarius A\* (Webb) | weic2617a | 4,756 x 3,454 | 99 | 5.2 MB | 0.1" |
+| Orion Bar (Webb) | weic2315b | 4,049 x 4,500 | 101 | 2.8 MB | 0.9" |
+| OMC-2 young stars (Webb) | potm2605a | 12,846 x 7,556 | 533 | 21.7 MB | 0.0" |
+| Cosmic Cliffs (Webb) | weic2205a | 14,575 x 8,441 | 685 | 13.5 MB | 0.1" |
+| These sixteen | | 0.83 gigapixels | 4,604 | 166 MB | |
+
+#### Positions
+
+Fieldpost places these images with ESA's published coordinates, as the AVM tags give them, and does not re-fit them to a star catalog. Small offsets are accepted. What to expect:
+
+- Hubble's pointing before late 2005 can be off by up to about 1 arcsecond, about 9 Roman pixels.
+- ESA's own record for the 2006 Orion mosaic (heic0601a) warns of a difference of about 5 arcseconds, about 45 Roman pixels. Against Roman it measures 0.6 arcseconds.
+- Measured against Roman, the sixteen land 0.02 to 3.3 arcseconds from where Roman puts the same stars, with no rotation above 0.26 degrees and no scale error above 0.42%. The two largest shifts, 2.7 and 3.3 arcseconds, are both in the Large Magellanic Cloud. These shifts are measured against Roman's own published astrometry, which was not checked here.
+
+One published value is corrected. ESA's tags for NGC 1316 (opo0511a) give a positive x scale, which mirrors the image, while its page says "North is 98.6° right of vertical", which holds only with the usual negative one. As published, no stars match Roman's Fornax A. With the sign turned, 233 do, 0.44 arcseconds off. The fix sits in `SPATIAL_FIXES` in `esa-images.ts` and stops applying if ESA corrects the tag.
+
+If the offsets ever need to go, in order of cost:
+
+1. Measure each image's shift against the Roman mosaic under it, as `esa-offsets.ts` already does, and correct the position only. Save the measured offset in the record.
+2. Re-fit fully. Detect stars with photutils, take Gaia stars moved to the image's date, and fit with tweakwcs: a similarity transform first, then an affine one if the residuals ask for it. Store the fit error, star count, catalog and date in the record.
+
 ## Deploy
 
 ```sh
