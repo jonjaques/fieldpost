@@ -64,7 +64,9 @@ interface Job {
 for (const record of records) {
   const esa = new TanPlane(record.wcs, record.width, record.height);
   const center = esa.bounds().center;
-  const roman = CATALOG.find((image) => new TanPlane(image.wcs, image.width, image.height).contains(center));
+  const roman = CATALOG.find(
+    (image) => image.layer === 'roman' && new TanPlane(image.wcs, image.width, image.height).contains(center),
+  );
   if (!roman) {
     console.log(`${record.id}: no Roman mosaic under it`);
     continue;
