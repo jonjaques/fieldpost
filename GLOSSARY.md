@@ -26,6 +26,10 @@ _Avoid_: gallery, set
 The patch of sky an observation covers, at its true position and rotation.
 _Avoid_: outline, bounds, extent
 
+**Stacking**:
+The order observations are drawn in where they overlap, bottom to top: by layer, then the larger footprint under the smaller. The selected observation follows it too.
+_Avoid_: z-order, depth
+
 **Backdrop**:
 The all-sky survey drawn behind the observations.
 _Avoid_: background, base map
@@ -41,11 +45,11 @@ The angle across the shorter side of the window.
 _Avoid_: zoom level
 
 **Home view**:
-The view fitted to show every observation on the visitor's own screen. A view is at home until the visitor moves it, and again once a flight home lands.
+The view fitted to show every observation in the Roman layer on the visitor's own screen. A view is at home until the visitor moves it, and again once a flight home lands.
 _Avoid_: overview, default view, full sky
 
 **Selected observation**:
-The observation a view is in: the view's center falls inside its footprint, and the footprint is large enough on screen to see.
+The observation a view is in: the topmost one, in a switched-on layer, whose footprint holds the view's center and is large enough on screen to see.
 _Avoid_: current image, focused image
 
 **Native scale**:

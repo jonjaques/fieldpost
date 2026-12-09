@@ -34,6 +34,14 @@ Every change of view over time goes through [SkyMotion](src/viewer/motion.ts): d
 
 Precision: a Roman pixel is 0.11 arcseconds, about 5e-7 radians, which is past what float32 can place on a unit sphere. All view and tile math runs in float64 on the CPU. The GPU receives each tile's matrix already multiplied into camera space, where the numbers are small and float32 is enough.
 
+### Layers
+
+Every observation belongs to one telescope's layer: Roman, Hubble or Webb ([shared/layers.ts](shared/layers.ts)). The Hubble and Webb images lie inside Roman's fields, so wherever they overlap one has to be drawn over the other. One stacking rule decides it, in [shared/footprint.ts](shared/footprint.ts): layer first, Roman at the bottom and Webb at the top, then the larger footprint under the smaller. A switched-on Hubble or Webb image therefore covers Roman, and a small frame shows over the wide mosaic around it.
+
+The renderer and the selection both follow that rule. [tileDrawOrder](src/viewer/draw-order.ts) orders every tile of a higher observation over every tile of a lower one, and only then by level, all above the backdrop. Before layers, tiles were ordered by level alone, which would have interleaved two overlapping images by zoom.
+
+The home view fits the Roman layer only, so an image from another telescope never moves it.
+
 ### Tiles
 
 Each image is a Deep Zoom pyramid. Every frame, [PyramidLayer](src/viewer/pyramid-layer.ts) works out which part of the image is on screen and which level matches the screen's pixel density. It asks for that level, every second level below it, and the single base tile, nearest the view center first. It draws coarse under fine, and hides a coarse tile once finer tiles cover its visible part.
@@ -68,7 +76,7 @@ The view lives in the query string and is rewritten, without adding history entr
 
 `ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window, so a link opened on a screen of another shape keeps its center and that width. Positions carry enough decimals to land within a fraction of a screen pixel at the deepest zoom. A center takes both `ra` and `dec`, and one given without `fov` opens 100° wide. An address with no center, a lone `fov` included, opens on a view fitted to show all six fields, and "Show full sky" returns to it.
 
-The selected observation is whichever image the center falls in, once that image is large enough to see: its radius has to span 8% of the screen's short side. The app and the Worker read the address through the same module and both ask [shared/footprint.ts](shared/footprint.ts), so the page title and the link preview cannot disagree. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
+The selected observation is the topmost image under the center, by the stacking rule, once that image is large enough to see: its radius has to span 8% of the screen's short side. A speck on top does not hide a larger image under it. The app and the Worker read the address through the same module and both ask [shared/footprint.ts](shared/footprint.ts), so the page title and the link preview cannot disagree. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
 
 Link previews get the same titles. Crawlers run no script, so the Worker rewrites `index.html` for each shared address with the view's title, its coordinates and field of view, and absolute URLs for `og:url` and the share card ([worker/meta.ts](worker/meta.ts)). Every preview uses one card, [public/brand/share-carina.jpg](public/brand/share-carina.jpg): Roman's wide view of the Carina Nebula complex with the lockup. The app does not render per-view images. The Worker also points `<link rel="canonical">` at the site root for every view, since the camera writes a new query string as it moves.
 
@@ -188,19 +196,19 @@ node scripts/share-card.mjs                  # the Carina link-preview card, fro
 shared/catalog.ts        every observation: layer, size, astrometry, tile layout, dates, credit, license
 shared/esa-observations.json  the Hubble and Webb records, written by the imagery scripts
 shared/layers.ts         the three layers, their stacking order and the set a visitor has on
-shared/footprint.ts      where each image sits, which one a view is in, and the views that frame them
+shared/footprint.ts      where each image sits, which is drawn over which, which one a view is in, and the views that frame them
 shared/link.ts           reading and writing ra/dec/fov/bg in an address
 shared/tile-address.ts   reading a tile's path back, for the Worker and the dev server
 shared/brand.ts          approved copy and page titles, for the client and the Worker
 shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
-src/viewer/              view model, motion, controls, tile layers and lifetime, engine, renderer (no React)
+src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, renderer (no React)
 src/app/                 React shell: canvas, panel, toolbar, readout, address and title
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews
 public/                  favicons, install icons, lockups, stamp, share card, robots.txt, sitemap
 scripts/                 download, mirror and repackage the data; build the wordmark and share card
-tests/                   bun tests: catalog, sky math, footprints, links, motion, tile lifetime, tile addresses
+tests/                   bun tests: catalog, sky math, footprints, stacking, links, motion, tile lifetime, tile addresses
 ```
 
 ## Credits

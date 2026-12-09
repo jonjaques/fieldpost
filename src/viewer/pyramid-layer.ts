@@ -15,10 +15,11 @@ import {
   type IUniform,
 } from 'three';
 import { levelGrid, levelSize, tilePath, type CatalogImage } from '../../shared/catalog';
-import { footprintOf, nativeScale } from '../../shared/footprint';
+import { footprintOf, nativeScale, stackIndex, type Footprint } from '../../shared/footprint';
 import { separation, type Vec3 } from '../sky/coords';
 import type { TanPlane } from '../sky/wcs';
 import { coverageMask } from './coverage-mask';
+import { tileDrawOrder } from './draw-order';
 import { PROJECT_FRAGMENT, PROJECT_VERTEX, type ProjectionUniform } from './projection';
 import { browserTiles, Tile, TileLifetime, type FrameInfo, type TileEnvironment } from './tile-lifetime';
 import type { TileProgress } from './tile-status';
@@ -89,7 +90,7 @@ class ImageTile extends Tile {
 }
 
 /**
- * One Roman image: a Deep Zoom style pyramid drawn on its tangent plane.
+ * One observation: a Deep Zoom style pyramid drawn on its tangent plane.
  *
  * Each frame the layer works out which part of the image is on screen and
  * which pyramid level matches the screen's pixel density, asks for those
@@ -103,9 +104,12 @@ export class PyramidLayer {
   /** Angle from the image center to its farthest corner, radians. */
   readonly radius: number;
 
+  private readonly footprint: Footprint;
   private readonly tiles: TileLifetime<ImageTile>;
   private readonly mask: IUniform<Texture>;
   private readonly baseLevel: number;
+  /** The observation's place in the stack, which orders its tiles against other observations. */
+  private readonly stackIndex: number;
   private maskSize: { width: number; height: number } | null = null;
 
   constructor(
@@ -116,11 +120,13 @@ export class PyramidLayer {
     private readonly environment: TileEnvironment = browserTiles,
   ) {
     const footprint = footprintOf(image);
+    this.footprint = footprint;
     this.plane = footprint.plane;
     this.center = footprint.center;
     this.radius = footprint.radius;
     this.baseLevel = image.pyramid.minLevel;
-    this.group.name = `roman:${image.id}`;
+    this.stackIndex = stackIndex(footprint);
+    this.group.name = `${image.layer}:${image.id}`;
     this.group.matrixAutoUpdate = false;
 
     const white = new DataTexture(new Uint8Array([255]), 1, 1, RedFormat, UnsignedByteType);
@@ -179,7 +185,7 @@ export class PyramidLayer {
     let targetLevel = this.baseLevel;
     if (rect) {
       // nativeScale is in CSS pixels. The level has to match device pixels.
-      const ideal = maxLevel + Math.log2(nativeScale(this, view) * info.dpr);
+      const ideal = maxLevel + Math.log2(nativeScale(this.footprint, view) * info.dpr);
       targetLevel = Math.max(this.baseLevel, Math.min(maxLevel, Math.ceil(ideal - 0.4)));
       const focus = this.plane.worldToPixel(view.forward) ?? [image.width / 2, image.height / 2];
 
@@ -376,7 +382,7 @@ export class PyramidLayer {
 
     const mesh = new Mesh(QUAD, material);
     mesh.frustumCulled = false;
-    mesh.renderOrder = 100 + tile.level;
+    mesh.renderOrder = tileDrawOrder(this.stackIndex, tile.level);
     mesh.matrixAutoUpdate = false;
     // Columns: one tile-width along the image's x axis, one tile-height along
     // its y axis, the plane normal, and the tile's top-left corner. Composed in

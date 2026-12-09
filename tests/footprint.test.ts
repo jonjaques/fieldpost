@@ -7,11 +7,14 @@ import {
   homeView,
   labelFade,
   observationAt,
+  stackIndex,
   type Footprint,
   type Insets,
 } from '../shared/footprint';
+import { ALL_LAYERS } from '../shared/layers';
 import { radecToVec } from '../src/sky/coords';
 import { MAX_FOV, SkyView, type ViewState } from '../src/viewer/view';
+import { esaImage } from './esa-fixtures';
 
 const SCREENS = [
   [1440, 900],
@@ -33,6 +36,19 @@ function centerOf(view: SkyView): Footprint | null {
   return observationAt(view.forward, view.fov);
 }
 
+/**
+ * Whether a view selected this footprint, judged on its own geometry: with
+ * nothing else in the stack, so an observation stacked over it cannot hide it.
+ */
+function selectsAlone(view: SkyView, footprint: Footprint): boolean {
+  return observationAt(view.forward, view.fov, ALL_LAYERS, [footprint]) === footprint;
+}
+
+/** True when the catalog-wide selection is this footprint, or one stacked over it. */
+function itOrAbove(found: Footprint | null, footprint: Footprint): boolean {
+  return found === footprint || (found !== null && stackIndex(found) > stackIndex(footprint));
+}
+
 /** The field, in degrees, at which a view centered on an observation starts to select it. */
 function selectionEdge(footprint: Footprint): number {
   const center = footprint.center;
@@ -40,7 +56,7 @@ function selectionEdge(footprint: Footprint): number {
   let narrow = 0.01;
   for (let i = 0; i < 60; i++) {
     const mid = Math.sqrt(wide * narrow);
-    if (observationAt(center, mid) === footprint) narrow = mid;
+    if (observationAt(center, mid, ALL_LAYERS, [footprint]) === footprint) narrow = mid;
     else wide = mid;
   }
   return narrow;
@@ -58,10 +74,12 @@ describe('footprints', () => {
       const middle = plane.pixelToWorld(image.width / 2, image.height / 2);
       const length = Math.hypot(...middle);
       const direction = middle.map((v) => v / length) as typeof middle;
-      expect(observationAt(direction)?.image.id).toBe(image.id);
+      expect(observationAt(direction, undefined, ALL_LAYERS, [footprint])?.image.id).toBe(image.id);
       // A field of zero or less counts as no field.
-      expect(observationAt(direction, 0)?.image.id).toBe(image.id);
-      expect(observationAt(direction, -1)?.image.id).toBe(image.id);
+      expect(observationAt(direction, 0, ALL_LAYERS, [footprint])?.image.id).toBe(image.id);
+      expect(observationAt(direction, -1, ALL_LAYERS, [footprint])?.image.id).toBe(image.id);
+      // In the whole catalog, an observation stacked over it may cover its middle.
+      expect(itOrAbove(observationAt(direction), footprint)).toBe(true);
     }
   });
 
@@ -76,7 +94,8 @@ describe('framing one observation', () => {
     for (const [width, height] of SCREENS) {
       for (const footprint of FOOTPRINTS) {
         const view = viewAt(framingView(footprint, { width, height }), width, height);
-        expect(centerOf(view)?.image.id).toBe(footprint.image.id);
+        expect(selectsAlone(view, footprint)).toBe(true);
+        expect(itOrAbove(centerOf(view), footprint)).toBe(true);
       }
     }
   });
@@ -170,6 +189,20 @@ describe('the home view', () => {
   test('never narrows past the default link field, however large the screen', () => {
     expect(homeView({ width: 5120, height: 2880 }).fov).toBeGreaterThanOrEqual(100);
   });
+
+  test('fits only the Roman layer, so an observation far from its fields never moves it', () => {
+    const andromeda = footprintOf(esaImage('hubble', 'andromeda', [10.68, 41.27], [40000, 12000], 0.05));
+    for (const [width, height] of SCREENS) {
+      for (const insets of INSETS) {
+        const viewport = { width, height };
+        expect(homeView(viewport, insets, [...FOOTPRINTS, andromeda])).toEqual(homeView(viewport, insets));
+      }
+    }
+    // It fits the Roman fields it is given: on a phone, four of them fit closer than six.
+    const phone = { width: 390, height: 844 };
+    const four = FOOTPRINTS.filter((footprint) => !['galactic-center', 'orion'].includes(footprint.image.id));
+    expect(homeView(phone, INSETS[0], four).fov).toBeLessThan(homeView(phone, INSETS[0]).fov);
+  });
 });
 
 describe('selection and sky labels', () => {
@@ -196,7 +229,7 @@ describe('selection and sky labels', () => {
         view.resize(1440, 900);
         view.set({ fov });
         view.panToKeep(footprint.center, 720, 450);
-        return { selected: centerOf(view) === footprint, ...labelFade(footprint, view) };
+        return { selected: selectsAlone(view, footprint), ...labelFade(footprint, view) };
       };
       // Just too small to select: the label is fully shown.
       const before = at(edge * 1.01);
@@ -215,9 +248,10 @@ describe('selection and sky labels', () => {
 
   test('a wide view centered on a speck of an observation is not in it', () => {
     const carina = FOOTPRINTS.find((footprint) => footprint.image.id === 'carina')!;
-    expect(observationAt(carina.center, 108)).toBeNull();
-    expect(observationAt(carina.center, 8)).toBe(carina);
+    const roman = new Set(['roman'] as const);
+    expect(observationAt(carina.center, 108, roman)).toBeNull();
+    expect(observationAt(carina.center, 8, roman)).toBe(carina);
     // The share depends on the field alone, so the same link selects the same observation on any screen.
-    expect(observationAt(carina.center, 150)).toBeNull();
+    expect(observationAt(carina.center, 150, roman)).toBeNull();
   });
 });
