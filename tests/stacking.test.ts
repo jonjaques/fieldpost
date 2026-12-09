@@ -21,7 +21,9 @@ const webb = footprintOf(esaImage('webb', 'frame', [ra, dec], [14575, 8441], 0.0
 /** A Webb frame beside the center, holding none of it. */
 const webbAside = footprintOf(esaImage('webb', 'aside', [ra + 0.5, dec], [4000, 4000], 0.031));
 
-const stack = stackOrder([webbAside, webb, hubbleSmall, ...FOOTPRINTS, hubbleWide]);
+/** Roman's six, which these tests stack the made-up images over, whatever the real ESA records hold. */
+const roman = FOOTPRINTS.filter((footprint) => footprint.image.layer === 'roman');
+const stack = stackOrder([webbAside, webb, hubbleSmall, ...roman, hubbleWide]);
 const center = orion.center;
 const on = (...layers: LayerId[]) => new Set(layers);
 

@@ -137,11 +137,13 @@ describe('the home view', () => {
     { top: 48, right: 72, bottom: 96, left: 360 },
   ];
 
-  /** Viewport positions of every field's center in the home view. */
+  /** Viewport positions of every Roman field's center in the home view. */
   function fieldsAtHome(width: number, height: number, insets: Insets) {
     const state = homeView({ width, height }, insets);
     const view = viewAt(state, width, height);
-    return { fov: state.fov, at: FOOTPRINTS.map(({ center }) => view.worldToScreen(center)!) };
+    // Only Roman's fields: home fits the Roman layer alone.
+    const fields = FOOTPRINTS.filter((footprint) => footprint.image.layer === 'roman');
+    return { fov: state.fov, at: fields.map(({ center }) => view.worldToScreen(center)!) };
   }
 
   test('keeps every field inside the insets, phone portrait included', () => {
