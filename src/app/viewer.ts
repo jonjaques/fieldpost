@@ -189,9 +189,13 @@ export class Viewer {
     // the UI through the store instead (see updateStatus), debounced off this loop.
     const loading = this.engine.update(now, dpr, upload);
     // After the update, so the tile counts are this frame's. The plan is
-    // asked for next, so a cut is drawn in the frame that makes it.
-    if (this.compare?.mode === 'blink' && this.blink.tick(now, this.sidesReady())) this.publishComparison();
-    this.wakeForBlink();
+    // asked for next, so a cut is drawn in the frame that makes it. Blink
+    // cuts to a side only once its tiles are uploaded and faded in, not just
+    // arrived. A fresh clock, not the frame's: the update takes time, and a
+    // cut that fell due during it must be made now or have a timer set for it.
+    const ready = !loading && this.sidesReady();
+    if (this.compare?.mode === 'blink' && this.blink.tick(performance.now(), ready)) this.publishComparison();
+    this.wakeForBlink(ready);
     this.afterFrame();
     return moving || loading;
   }
@@ -361,15 +365,17 @@ export class Viewer {
   }
 
   /**
-   * Draw a frame when blink's next cut falls due. A cut already due waits
-   * for tiles instead, and their arrival draws the frame.
+   * Draw a frame when blink's next cut falls due, at once if it already has.
+   * A cut that waits on tiles has no time to wake for: their arrival draws
+   * the frame. `ready` is whether both sides have the tiles the view needs.
    */
-  private wakeForBlink(): void {
+  private wakeForBlink(ready = this.sidesReady()): void {
     clearTimeout(this.blinkTimer);
-    const due = this.compare?.mode === 'blink' ? this.blink.dueAt() : null;
+    const due = this.compare?.mode === 'blink' ? this.blink.dueAt(ready) : null;
     if (due === null) return;
-    const wait = due - performance.now();
-    if (wait > 0) this.blinkTimer = setTimeout(this.invalidate, wait);
+    // Rounded up, since setTimeout drops the fraction, and a frame woken just
+    // short of the cut would make no cut.
+    this.blinkTimer = setTimeout(this.invalidate, Math.max(0, Math.ceil(due - performance.now())));
   }
 
   /** Phones compare without blink, so turning a tablet into a phone-sized window leaves blink for the divider. */

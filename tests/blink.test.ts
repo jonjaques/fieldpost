@@ -64,6 +64,8 @@ describe('blink', () => {
     page.tick(0, false);
     expect(page.cuts).toEqual([]);
     expect(blink.dueAt()).toBe(0);
+    // Waiting on tiles, not on the clock: their arrival draws the frame, so there is no time to wake for.
+    expect(blink.dueAt(false)).toBeNull();
     page.tick(2500, false);
     expect(page.cuts).toEqual([]);
     // The tiles land: the frame they draw cuts.
@@ -84,6 +86,19 @@ describe('blink', () => {
     // Already showing: nothing to cut.
     expect(blink.press(show('left'), 3000)).toBe(false);
     expect(page.cuts).toEqual([0, 2000]);
+  });
+
+  test('a press on the side already showing stops playing, and says it changed something', () => {
+    const blink = new Blink();
+    const page = watch(blink);
+    page.press(TOGGLE, 0);
+    page.tick(0);
+    expect(blink.showing).toBe('right');
+    // The page republishes only when a press reports a change, and the button must turn back to Play.
+    expect(blink.press(show('right'), 500)).toBe(true);
+    expect(blink.playing).toBe(false);
+    expect(blink.dueAt()).toBeNull();
+    expect(page.cuts).toEqual([0]);
   });
 
   test('a press that comes too soon waits for the cap rather than flashing', () => {

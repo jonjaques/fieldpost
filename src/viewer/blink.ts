@@ -4,7 +4,9 @@ import type { Side } from '../../shared/compare';
  * The most cuts blink makes in any one second. WCAG 2.3.1 allows no more than
  * three flashes a second and makes no exception for content the visitor
  * controls, so every cut counts as a flash, whether blink is playing or a
- * press asked for it.
+ * press asked for it. WCAG counts a flash as a pair of opposing changes, so
+ * counting each cut as one leaves room for a cut that reaches the screen a
+ * frame late, after a stall, without the screen ever passing the limit.
  */
 export const MAX_CUTS_PER_SECOND = 3;
 
@@ -65,8 +67,8 @@ export class Blink {
       if (this.playing) this.nextAt = now;
       return true;
     }
+    const changed = this.playing || this.wanted !== null || press.side !== this.showing;
     this.playing = false;
-    const changed = this.wanted !== null || press.side !== this.showing;
     this.wanted = press.side === this.showing ? null : press.side;
     this.tick(now, true);
     return changed;
@@ -109,12 +111,13 @@ export class Blink {
 
   /**
    * When `tick` may next cut, for the page to wake up then, or null when no
-   * cut is waiting. While playing it may come due before the tiles are
-   * ready, and then the tiles' arrival draws the frame that cuts.
+   * cut is waiting on the clock. `ready` is what the page would pass to
+   * `tick`: while playing and not ready, the next cut waits on tiles rather
+   * than on the clock, and their arrival draws the frame that cuts.
    */
-  dueAt(): number | null {
+  dueAt(ready = true): number | null {
     if (this.wanted !== null) return this.allowedAt();
-    if (!this.playing) return null;
+    if (!this.playing || !ready) return null;
     return Math.max(this.nextAt, this.allowedAt());
   }
 
