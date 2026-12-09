@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { CATALOG } from '../../shared/catalog';
+import { FOOTPRINTS, labelFade } from '../../shared/footprint';
 import { useViewer } from './viewer';
 
 /**
@@ -26,16 +28,12 @@ export function SkyLabels() {
   }, [viewer]);
 
   useEffect(() => {
-    const { engine } = viewer;
-    return engine.onFrame((view) => {
-      const short = Math.min(view.width, view.height);
-      for (const layer of engine.images) {
-        const node = nodes.current.get(layer.image.id);
+    return viewer.engine.onFrame((view) => {
+      for (const footprint of FOOTPRINTS) {
+        const node = nodes.current.get(footprint.image.id);
         if (!node) continue;
-        const at = view.worldToScreen(layer.center);
-        const radius = layer.radius / Math.max(1e-9, view.pixelAngleAt(layer.center));
-        // Fade from fully shown to gone as the field grows from 8% to 16% of the short side.
-        const prominence = Math.max(0, Math.min(1, (0.16 * short - radius) / (0.08 * short)));
+        const at = view.worldToScreen(footprint.center);
+        const { radius, prominence } = labelFade(footprint, view);
         const onScreen =
           at && at[0] > -40 && at[1] > -40 && at[0] < view.width + 40 && at[1] < view.height + 40;
         if (!at || !onScreen || prominence === 0) {
@@ -53,7 +51,7 @@ export function SkyLabels() {
 
   return (
     <div ref={container} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      {viewer.engine.images.map(({ image }) => (
+      {CATALOG.map((image) => (
         <button
           key={image.id}
           type="button"

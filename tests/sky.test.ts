@@ -1,15 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { ABOUT, viewTitle } from '../shared/brand';
-import { CATALOG, CATALOG_BY_ID } from '../shared/catalog';
-import { DEFAULT_LINK_FOV, isHomeView, largeEnoughToSelect, linkView, parseViewParams } from '../shared/view-query';
+import { ABOUT } from '../shared/brand';
+import { CATALOG_BY_ID } from '../shared/catalog';
+import { observationAt } from '../shared/footprint';
+import { readLink } from '../shared/link';
 import { ARCSEC, DEG, formatRa, galacticToVec, radecToVec, separation, vecToGalactic, vecToRadec } from '../src/sky/coords';
 import { childTiles, faceToVec, tileContaining, tileFromIndex, tilePoint } from '../src/sky/healpix';
 import { TanPlane } from '../src/sky/wcs';
-import { SkyEngine } from '../src/viewer/engine';
-import { DEFAULT_SURVEY_ID, surveyById } from '../src/viewer/surveys';
 import { SkyView, wrapDegrees } from '../src/viewer/view';
-import { parseUrl } from '../src/app/url-state';
-import { imageAt, pageMeta } from '../worker/meta';
+import { pageMeta } from '../worker/meta';
 
 function plane(id: string): TanPlane {
   const image = CATALOG_BY_ID.get(id)!;
@@ -319,65 +317,16 @@ describe('link previews', () => {
     const orion = CATALOG_BY_ID.get('orion')!;
     const [ra, dec] = vecToRadec(plane('orion').pixelToWorld(orion.width / 2, orion.height / 2));
     expect(pageMeta(new URLSearchParams(`ra=${ra}&dec=${dec}`)).title).toBe('A sky view · Fieldpost');
-    expect(linkView({ ra, dec })).toEqual({ ra, dec, fov: DEFAULT_LINK_FOV });
-    expect(linkView({ ra, dec, fov: 2 })).toEqual({ ra, dec, fov: 2 });
-  });
-
-  test('every image can be found from its own middle', () => {
-    for (const image of CATALOG) {
-      const [ra, dec] = vecToRadec(plane(image.id).pixelToWorld(image.width / 2, image.height / 2));
-      expect(imageAt(ra, dec)?.id).toBe(image.id);
-    }
-  });
-
-  test('the client and the Worker read an address the same way', () => {
-    expect(parseUrl('?ra=83.8&dec=-5.39&fov=0.25&bg=dss2')).toEqual({
-      view: { ra: 83.8, dec: -5.39, fov: 0.25 },
-      surveyId: 'dss2',
-    });
-    expect(isHomeView(parseViewParams(new URLSearchParams('bg=gaia')))).toBe(true);
-    expect(viewTitle(false, null)).toBe('A sky view · Fieldpost');
+    expect(pageMeta(new URLSearchParams(`ra=${ra}&dec=${dec}&fov=2`)).title).toBe('Orion Nebula · Fieldpost');
   });
 });
 
 describe('the selected observation', () => {
-  function engineAt(width: number, height: number): SkyEngine {
-    const engine = new SkyEngine(surveyById(DEFAULT_SURVEY_ID));
-    engine.resize(width, height);
-    return engine;
-  }
-
-  test('the home view is in no observation, on a phone or a desktop', () => {
-    for (const [width, height] of [[390, 844], [1440, 900], [360, 640]] as const) {
-      const engine = engineAt(width, height);
-      engine.view.set(engine.homeView({ top: 48, right: 72, bottom: 96, left: 72 }));
-      expect(engine.activeImage()).toBeNull();
-      expect(engine.snapshot(1)).toMatchObject({ activeImageId: null, nativeScale: null });
-    }
-  });
-
-  test('flying to an observation selects it', () => {
-    const engine = engineAt(390, 844);
-    for (const image of CATALOG) {
-      engine.view.set(engine.viewForImage(image.id)!);
-      expect(engine.activeImage()?.image.id).toBe(image.id);
-    }
-  });
-
-  test('restoring a shared camera restores its selection', () => {
-    const engine = engineAt(1440, 900);
-    engine.view.set(parseUrl('?ra=83.82&dec=-5.39&fov=0.5').view);
-    expect(engine.snapshot(1).activeImageId).toBe('orion');
-    // The client and the link preview agree on the same address.
-    expect(imageAt(83.82, -5.39, 0.5)?.id).toBe('orion');
-  });
-
-  test('an image counts once its radius spans 8% of the short side', () => {
-    const radius = 1 * DEG;
-    // Small angles: the share is about radius / fov.
-    expect(largeEnoughToSelect(radius, 12)).toBe(true);
-    expect(largeEnoughToSelect(radius, 13)).toBe(false);
-    // The share depends on the field alone, so the same link selects the same image on any screen.
-    expect(largeEnoughToSelect(radius, 150)).toBe(false);
+  test('restoring a shared camera restores its selection, in the client and the link preview', () => {
+    const view = new SkyView();
+    view.resize(1440, 900);
+    view.set(readLink('?ra=83.82&dec=-5.39&fov=0.5').view!);
+    expect(observationAt(view.forward, view.fov)?.image.id).toBe('orion');
+    expect(pageMeta(new URLSearchParams('ra=83.82&dec=-5.39&fov=0.5')).title).toBe('Orion Nebula · Fieldpost');
   });
 });

@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts", "pwa-assets.config.ts", "scripts", "tests", "shared", "src/sky", "src/viewer/view.ts", "src/viewer/flight.ts"]
+  "include": ["vite.config.ts", "pwa-assets.config.ts", "scripts", "tests", "shared", "src/sky", "src/viewer/view.ts", "src/viewer/motion.ts"]
 }

@@ -67,10 +67,20 @@ export function cdFromScaleRotation(
   return [scale[0] * c, -scale[1] * s, scale[0] * s, scale[1] * c];
 }
 
+/**
+ * The finest Deep Zoom level whose whole image fits in one tile of this size,
+ * which is the coarsest level worth requesting. Level n is at most 2^n pixels
+ * on its long side. Rounded down so a tile size that is not a power of two
+ * still gets a whole-numbered level.
+ */
+export function singleTileLevel(tileSize: number): number {
+  return Math.floor(Math.log2(tileSize));
+}
+
 function dziPyramid(width: number, height: number, format: PyramidSource['format']): PyramidSource {
   const tileSize = 256;
   const maxLevel = Math.ceil(Math.log2(Math.max(width, height)));
-  return { tileSize, overlap: 1, format, maxLevel, minLevel: Math.log2(tileSize) };
+  return { tileSize, overlap: 1, format, maxLevel, minLevel: singleTileLevel(tileSize) };
 }
 
 const STSCI_TEAM =
@@ -233,7 +243,10 @@ export function isValidTile(image: CatalogImage, level: number, col: number, row
   return col < cols && row < rows;
 }
 
-/** Path of a tile, relative to both our own /tiles route and the R2 bucket. */
+/**
+ * Path of a tile, relative to both our own /tiles route and the R2 bucket.
+ * shared/tile-address.ts reads it back.
+ */
 export function tilePath(image: CatalogImage, level: number, col: number, row: number): string {
   return `${image.id}/${level}/${col}_${row}.${image.pyramid.format}`;
 }

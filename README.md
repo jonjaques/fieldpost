@@ -11,7 +11,7 @@ Runs as a Cloudflare Worker with static assets. Tiles come from an R2 bucket.
 ```sh
 bun install
 bun run dev         # http://localhost:5173
-bun test            # coordinate, projection and view math
+bun test            # sky math, footprints, links, motion and tile handling
 bun run typecheck
 bun run build
 ```
@@ -30,18 +30,24 @@ The view is oriented to the galaxy. It turns in galactic longitude and latitude 
 
 Dragging holds the sky. [SkyView.panToKeep](src/viewer/view.ts) solves in closed form for the view that puts the grabbed point under the pointer, so nothing slips. Wheel and pinch zoom use the same solve to pin the point under the cursor.
 
+Every change of view over time goes through [SkyMotion](src/viewer/motion.ts): drags and their glide, zooms, keyboard nudges and flights. It takes the time as an argument and touches no DOM, so `bun test` runs a whole flight in a loop. A flight or a nudge takes the sky out of the hand: a pointer still down lets go until it is pressed again, so it cannot drag the view back. [SkyControls](src/viewer/controls.ts) only turns pointer, wheel and key events into its calls.
+
 Precision: a Roman pixel is 0.11 arcseconds, about 5e-7 radians, which is past what float32 can place on a unit sphere. All view and tile math runs in float64 on the CPU. The GPU receives each tile's matrix already multiplied into camera space, where the numbers are small and float32 is enough.
 
 ### Tiles
 
-Each image is a Deep Zoom pyramid. Every frame, [PyramidLayer](src/viewer/pyramid-layer.ts) works out which part of the image is on screen and which level matches the screen's pixel density, then:
+Each image is a Deep Zoom pyramid. Every frame, [PyramidLayer](src/viewer/pyramid-layer.ts) works out which part of the image is on screen and which level matches the screen's pixel density. It asks for that level, every second level below it, and the single base tile, nearest the view center first. It draws coarse under fine, and hides a coarse tile once finer tiles cover its visible part.
 
-- requests that level, every second level below it, and the single base tile, nearest the view center first
-- draws whatever has arrived, coarse under fine, each tile fading in
-- hides a coarse tile once finer tiles cover its visible part
-- cancels requests for tiles that have left the view, and evicts the least recently used
+What happens to a tile after a layer asks for it is the same for the images and the backdrop, so both layers hand it to [TileLifetime](src/viewer/tile-lifetime.ts):
 
-Uploading a decoded tile to the GPU is the one step that can stall a frame. A fast zoom can land twenty tiles at once, so both layers queue arrivals, and [SkyRenderer](src/viewer/renderer.ts) uploads at most four a frame, stopping early once a frame has spent 4 ms on them. A tile is uploaded only when it is about to be drawn, which is also when three.js would upload it on its own. Until then it waits, decoded, or is dropped on eviction. The renderer draws on demand: a frame runs only when the view moves, a tile arrives or a fade is still running.
+- requests go out in the layer's priority order, and those for tiles that have left the view are canceled
+- a decoded tile waits until it is about to be drawn, then uploads and fades in
+- a failed tile is retried after a wait that grows with each failure in a row
+- the least recently used tiles are evicted, never the coarsest ones
+
+The network, the decoder and the clock sit behind one small interface, so the tests run the whole lifetime with tiles held in memory.
+
+Uploading a decoded tile to the GPU is the one step that can stall a frame. A fast zoom can land twenty tiles at once, so arrivals queue, and [SkyRenderer](src/viewer/renderer.ts) uploads at most four a frame, stopping early once a frame has spent 4 ms on them. A tile is uploaded only when it is about to be drawn, which is also when three.js would upload it on its own. Until then it waits, decoded, or is dropped on eviction. The renderer draws on demand: a frame runs only when the view moves, a tile arrives or a fade is still running.
 
 The mosaics have ragged outlines padded with black. A coverage mask built from the base tile marks the interior as opaque. Near the edge a pixel is opaque only if it has signal, so the padding shows the backdrop instead of hiding it.
 
@@ -53,16 +59,16 @@ The backdrop is a HiPS survey fetched from CDS in Strasbourg, drawn as HEALPix t
 
 ### Shareable links
 
-The view lives in the query string and is rewritten, without adding history entries, once the sky stops moving.
+The view lives in the query string and is rewritten, without adding history entries, once the sky stops moving. [shared/link.ts](shared/link.ts) reads and writes it for the app, the Worker and the manifest alike. [ViewAddress](src/app/view-address.ts) decides when the address and the title are written, and whether the view is still at home.
 
 ```
 ?ra=266.4168&dec=-29.0078&fov=0.0275      Sagittarius A* at one Roman pixel per screen pixel
 &bg=dss2                                   backdrop, when not the default
 ```
 
-`ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window, so a link opened on a screen of another shape keeps its center and that width. Positions carry enough decimals to land within a fraction of a screen pixel at the deepest zoom. A bare address opens on a view fitted to show all six fields, and "Show full sky" returns to it.
+`ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window, so a link opened on a screen of another shape keeps its center and that width. Positions carry enough decimals to land within a fraction of a screen pixel at the deepest zoom. A center takes both `ra` and `dec`, and one given without `fov` opens 100° wide. An address with no center, a lone `fov` included, opens on a view fitted to show all six fields, and "Show full sky" returns to it.
 
-The selected observation is whichever image the center falls in, once that image is large enough to see: its radius has to span 8% of the screen's short side. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
+The selected observation is whichever image the center falls in, once that image is large enough to see: its radius has to span 8% of the screen's short side. The app and the Worker read the address through the same module and both ask [shared/footprint.ts](shared/footprint.ts), so the page title and the link preview cannot disagree. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
 
 Link previews get the same titles. Crawlers run no script, so the Worker rewrites `index.html` for each shared address with the view's title, its coordinates and field of view, and absolute URLs for `og:url` and the share card ([worker/meta.ts](worker/meta.ts)). Every preview uses one card, [public/brand/share-carina.jpg](public/brand/share-carina.jpg): Roman's wide view of the Carina Nebula complex with the lockup. The app does not render per-view images. The Worker also points `<link rel="canonical">` at the site root for every view, since the camera writes a new query string as it moves.
 
@@ -125,7 +131,7 @@ With the Milky Way core's 214,686 mirrored tiles (9.5 GB) the bucket holds about
 
 The cutter uses sharp, which hangs under bun 1.4, so `repackage.ts` starts it with Node. Node has to be on `PATH`.
 
-In development, tiles found under `data/tiles` or `data/dzi` are served from disk, so you can look at a repackaged pyramid before uploading it:
+In development, a tile the catalog knows is served from disk when it is found under `data/tiles` or `data/dzi`, so you can look at a repackaged pyramid before uploading it:
 
 ```sh
 bun scripts/repackage.ts fornax-a --activate
@@ -180,17 +186,19 @@ node scripts/share-card.mjs                  # the Carina link-preview card, fro
 
 ```
 shared/catalog.ts        the six images: size, astrometry, tile layout, credits
+shared/footprint.ts      where each image sits, which one a view is in, and the views that frame them
+shared/link.ts           reading and writing ra/dec/fov/bg in an address
+shared/tile-address.ts   reading a tile's path back, for the Worker and the dev server
 shared/brand.ts          approved copy and page titles, for the client and the Worker
-shared/view-query.ts     reading ra/dec/fov from an address
 shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
-src/viewer/              view model, controls, tile layers, engine, renderer (no React)
-src/app/                 React shell: canvas, panel, toolbar, readout, URL state
+src/viewer/              view model, motion, controls, tile layers and lifetime, engine, renderer (no React)
+src/app/                 React shell: canvas, panel, toolbar, readout, address and title
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews
 public/                  favicons, install icons, lockups, stamp, share card, robots.txt, sitemap
 scripts/                 download, mirror and repackage the data; build the wordmark and share card
-tests/sky.test.ts        math and link-preview tests
+tests/                   bun tests: sky math, footprints, links, motion, tile lifetime, tile addresses
 ```
 
 ## Credits

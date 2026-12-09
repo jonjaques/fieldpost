@@ -1,0 +1,245 @@
+import { expect, test } from 'bun:test';
+import { BufferGeometry, Group, Mesh, ShaderMaterial } from 'three';
+import { Tile, TileLifetime } from '../src/viewer/tile-lifetime';
+import { REPEATED_FAILURES } from '../src/viewer/tile-status';
+import { flush, frameInfo, MemoryTiles } from './memory-tiles';
+
+const FADE_MS = 100;
+
+/** A bare layer over a TileLifetime: tiles named by key, wanted in the order given. */
+function setup(options: { concurrency?: number; keepLoaded?: number; keepKnown?: number } = {}) {
+  const tiles = new MemoryTiles();
+  const group = new Group();
+  let changes = 0;
+  let frame = 0;
+  const lifetime = new TileLifetime<Tile>(
+    {
+      group,
+      concurrency: options.concurrency ?? 4,
+      fadeMs: FADE_MS,
+      retryMs: [100, 300],
+      keepLoaded: options.keepLoaded ?? 100,
+      keepKnown: options.keepKnown ?? 4,
+      onChange: () => changes++,
+      buildMesh: () => new Mesh(new BufferGeometry(), new ShaderMaterial({ uniforms: { opacity: { value: 0 } } })),
+    },
+    tiles,
+  );
+  const tile = (key: string, pinned = false) => lifetime.get(key) ?? lifetime.add(new Tile(key, `/${key}`, pinned));
+  return {
+    tiles,
+    group,
+    lifetime,
+    tile,
+    changes: () => changes,
+    /** One frame that wants `keys`, in order, and draws the tiles `shows` lets through. */
+    frame(keys: string[], { budget = Infinity, shows = (_: Tile): boolean => true } = {}): boolean {
+      const info = frameInfo(tiles, ++frame, budget);
+      lifetime.begin(info);
+      keys.forEach((key, i) => {
+        const t = tile(key);
+        t.lastUsed = info.frame;
+        lifetime.want(t, i, true);
+      });
+      return lifetime.draw(shows);
+    },
+    /** Land the newest load of `key`. */
+    async land(key: string) {
+      const bitmap = tiles.succeed(tiles.last(`/${key}`)!);
+      await flush();
+      return bitmap;
+    },
+  };
+}
+
+test('requests go out by priority, at most `concurrency` at once', async () => {
+  const { tiles, frame, land } = setup({ concurrency: 2 });
+  frame(['a', 'b', 'c']);
+  expect(tiles.inFlight().map((load) => load.url)).toEqual(['/a', '/b']);
+  await land('a');
+  expect(tiles.inFlight().map((load) => load.url)).toEqual(['/b', '/c']);
+});
+
+test('a request dropped from the wanted set is aborted, and its late completion is ignored', async () => {
+  const { tiles, lifetime, tile, frame, changes } = setup();
+  frame(['a']);
+  const first = tiles.last('/a')!;
+  frame([]);
+  expect(first.signal.aborted).toBe(true);
+
+  // Wanted again: a fresh request goes out, and the old one landing late changes nothing.
+  frame(['a']);
+  const second = tiles.last('/a')!;
+  expect(second).not.toBe(first);
+  const before = changes();
+  const stale = tiles.succeed(first);
+  await flush();
+  expect(stale.closed).toBe(true);
+  expect(changes()).toBe(before);
+  expect(tile('a').texture).toBeNull();
+  frame(['a']);
+  expect(lifetime.progress.pending).toBe(1);
+  expect(second.signal.aborted).toBe(false);
+});
+
+test('a tile fades in over fadeMs from when it arrives, not from when it is uploaded', async () => {
+  const { tiles, group, frame, land } = setup();
+  frame(['a']);
+  await land('a');
+  tiles.advance(FADE_MS / 2);
+  // Hidden until now, so this frame uploads it. It is already halfway in.
+  expect(frame(['a'])).toBe(true);
+  const mesh = group.children[0] as Mesh<BufferGeometry, ShaderMaterial>;
+  expect(mesh.visible).toBe(true);
+  expect(mesh.material.uniforms.opacity!.value).toBeCloseTo(0.5);
+  tiles.advance(FADE_MS / 2);
+  expect(frame(['a'])).toBe(false);
+  expect(mesh.material.uniforms.opacity!.value).toBe(1);
+});
+
+test('a refused upload asks for another frame, and the tile uploads once budget returns', async () => {
+  const { tiles, group, frame, land, lifetime, tile } = setup();
+  frame(['a', 'b']);
+  await land('b');
+  await land('a');
+  tiles.advance(1_000);
+
+  expect(frame(['a', 'b'], { budget: 0 })).toBe(true);
+  expect(group.children.length).toBe(0);
+  // Arrived, so not missing while it waits for budget.
+  expect(lifetime.progress.pending).toBe(0);
+
+  // Oldest arrival first.
+  expect(frame(['a', 'b'], { budget: 1 })).toBe(true);
+  expect(tile('b').mesh).not.toBeNull();
+  expect(tile('a').mesh).toBeNull();
+
+  expect(frame(['a', 'b'], { budget: 1 })).toBe(false);
+  expect(tile('a').mesh).not.toBeNull();
+});
+
+test('a tile that does not show stays decoded and waiting, and uploads once it does', async () => {
+  const { tiles, frame, land, tile } = setup();
+  frame(['a']);
+  await land('a');
+  tiles.advance(1_000);
+  const hidden = { shows: () => false };
+  expect(frame(['a'], hidden)).toBe(false);
+  expect(tile('a').mesh).toBeNull();
+  expect(tiles.loads.length).toBe(1);
+  expect(frame(['a'])).toBe(false);
+  expect(tile('a').mesh?.visible).toBe(true);
+});
+
+test('a failure backs off, wakes the loop when the retry is due, and counts as failing once repeated', async () => {
+  const { tiles, frame, lifetime, changes } = setup();
+  frame(['a']);
+  tiles.fail(tiles.last('/a')!);
+  await flush();
+  expect(changes()).toBe(1);
+
+  frame(['a']);
+  expect(lifetime.progress).toEqual({ pending: 1, failing: 0 });
+  tiles.advance(99);
+  frame(['a']);
+  expect(tiles.loads.length).toBe(1);
+  tiles.advance(1);
+  frame(['a']);
+  expect(tiles.loads.length).toBe(2);
+  // The wake-up comes 20 ms after the retry is due.
+  tiles.advance(19);
+  expect(changes()).toBe(1);
+  tiles.advance(1);
+  expect(changes()).toBe(2);
+
+  for (let failures = 2; failures <= REPEATED_FAILURES; failures++) {
+    tiles.fail(tiles.last('/a')!);
+    await flush();
+    tiles.advance(300);
+    frame(['a']);
+  }
+  expect(lifetime.progress).toEqual({ pending: 1, failing: 1 });
+});
+
+test('retryNow forgets the backoff and asks for a frame', async () => {
+  const { tiles, frame, lifetime, changes } = setup();
+  for (let i = 0; i < REPEATED_FAILURES; i++) {
+    frame(['a']);
+    tiles.fail(tiles.last('/a')!);
+    await flush();
+    tiles.advance(1_000);
+  }
+  frame(['a']);
+  tiles.fail(tiles.last('/a')!);
+  await flush();
+  const loads = tiles.loads.length;
+  frame(['a']);
+  expect(lifetime.progress.failing).toBe(1);
+  expect(tiles.loads.length).toBe(loads);
+
+  const before = changes();
+  lifetime.retryNow();
+  expect(changes()).toBe(before + 1);
+  frame(['a']);
+  expect(tiles.loads.length).toBe(loads + 1);
+  expect(lifetime.progress).toEqual({ pending: 1, failing: 0 });
+});
+
+test('eviction frees the stalest tiles first and never a pinned one', async () => {
+  const { tiles, frame, land, lifetime, tile } = setup({ keepLoaded: 2 });
+  const hidden = { shows: () => false };
+  tile('base', true);
+  frame(['base', 'a'], hidden);
+  const base = await land('base');
+  const a = await land('a');
+  frame(['b'], hidden);
+  const b = await land('b');
+  frame(['c'], hidden);
+  const c = await land('c');
+  // Two may stay decoded. a goes first, then b. base is the stalest of all, but pinned.
+  frame([], hidden);
+  expect(lifetime.get('a')).toBeUndefined();
+  expect(lifetime.get('b')).toBeUndefined();
+  expect(lifetime.get('base')).toBeDefined();
+  expect(lifetime.get('c')).toBeDefined();
+  expect([base.closed, a.closed, b.closed, c.closed]).toEqual([false, true, true, false]);
+});
+
+test('eviction also bounds tiles that never arrived', () => {
+  const { frame, lifetime } = setup({ keepLoaded: 1, keepKnown: 4 });
+  for (let i = 0; i < 10; i++) frame([`t${i}`]);
+  expect([...lifetime.values()].map((tile) => tile.key)).toEqual(['t6', 't7', 't8', 't9']);
+});
+
+test('every bitmap is closed, whichever way its tile leaves', async () => {
+  const { tiles, frame, land, lifetime, tile } = setup();
+  frame(['uploaded', 'waiting', 'drawn-unclosed', 'late']);
+
+  // Uploaded: closed by the upload, as three.js does.
+  const uploaded = await land('uploaded');
+  frame(['uploaded', 'waiting', 'drawn-unclosed', 'late'], { shows: (t) => t.key === 'uploaded' });
+  expect(tile('uploaded').mesh).not.toBeNull();
+  expect(uploaded.closed).toBe(true);
+
+  // Released before upload.
+  const waiting = await land('waiting');
+
+  // Released after an upload that did not close it.
+  const drawn = await land('drawn-unclosed');
+  const info = { ...frameInfo(tiles, 99), upload: () => true };
+  lifetime.begin(info);
+  lifetime.want(tile('late'), 0, true);
+  lifetime.draw((t) => t.key === 'drawn-unclosed');
+  expect(tile('drawn-unclosed').mesh).not.toBeNull();
+  expect(drawn.closed).toBe(false);
+
+  lifetime.dispose();
+  expect(waiting.closed).toBe(true);
+  expect(drawn.closed).toBe(true);
+
+  // Landing after dispose.
+  const late = tiles.succeed(tiles.last('/late')!);
+  await flush();
+  expect(late.closed).toBe(true);
+  expect(tiles.bitmaps.every((bitmap) => bitmap.closed)).toBe(true);
+});

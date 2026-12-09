@@ -1,3 +1,4 @@
+import { DEFAULT_BACKDROP_ID } from '../../shared/link';
 import type { HipsSurvey } from './hips-layer';
 
 /**
@@ -42,7 +43,8 @@ export const SURVEYS: HipsSurvey[] = [
   },
 ];
 
-export const DEFAULT_SURVEY_ID = '2mass';
+/** Links leave this backdrop out, so its id lives with them (shared/link.ts). */
+export const DEFAULT_SURVEY_ID = DEFAULT_BACKDROP_ID;
 
 export function surveyById(id: string | null | undefined): HipsSurvey {
   return SURVEYS.find((survey) => survey.id === id) ?? SURVEYS[0]!;

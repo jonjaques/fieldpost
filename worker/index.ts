@@ -1,10 +1,5 @@
-import {
-  CATALOG_BY_ID,
-  isValidTile,
-  tilePath,
-  upstreamTileUrl,
-  type CatalogImage,
-} from '../shared/catalog';
+import { upstreamTileUrl, type CatalogImage } from '../shared/catalog';
+import { readTilePath, tileContentType, type TileSource } from '../shared/tile-address';
 import { pageMeta } from './meta';
 
 /**
@@ -28,16 +23,7 @@ import { pageMeta } from './meta';
  * and never reaches this Worker (see run_worker_first in wrangler.jsonc).
  */
 
-const TILE_PATH = /^\/tiles\/([a-z0-9-]+)\/(\d{1,2})\/(\d{1,5})_(\d{1,5})\.([a-z0-9]+)$/;
-
 type Format = CatalogImage['pyramid']['format'];
-
-const CONTENT_TYPE: Record<Format, string> = {
-  jpg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  avif: 'image/avif',
-};
 
 /** The first bytes of a tile in each format NASA publishes. Our own formats never come from upstream. */
 const SIGNATURE: Partial<Record<Format, number[]>> = {
@@ -112,24 +98,16 @@ async function serveTile(
 
   // Validate against the catalog before touching any storage. This is what
   // stops the route from being an open proxy or a way to fill the bucket with junk.
-  const match = TILE_PATH.exec(url.pathname);
-  const image = match ? CATALOG_BY_ID.get(match[1]!) : undefined;
-  if (!match || !image) return notFound();
-  const level = Number(match[2]);
-  const col = Number(match[3]);
-  const row = Number(match[4]);
-  if (match[5] !== image.pyramid.format || !isValidTile(image, level, col, row)) return notFound();
-  // One address per tile. "08/0_0" names the same tile as "8/0_0", and every
-  // such spelling would get its own cache entry and its own read of the bucket.
-  const key = tilePath(image, level, col, row);
-  if (url.pathname !== `/tiles/${key}`) return notFound();
+  const tile = readTilePath(url.pathname);
+  if (!tile) return notFound();
+  const { image, level, col, row, key } = tile;
 
   const cache = caches.default;
   const cacheKey = new Request(`${url.origin}${url.pathname}`, { method: 'GET' });
   const cached = await cache.match(cacheKey);
   if (cached) return withSource(cached, 'edge');
 
-  const contentType = CONTENT_TYPE[image.pyramid.format];
+  const contentType = tileContentType(image.pyramid.format);
 
   const object = await env.TILES.get(key);
   if (object) {
@@ -206,7 +184,7 @@ function isImage(bytes: ArrayBuffer, format: Format): boolean {
 }
 
 /** Tag where a tile came from. Useful when checking that R2 and the edge cache are doing their jobs. */
-function withSource(response: Response, source: 'edge' | 'r2' | 'upstream'): Response {
+function withSource(response: Response, source: TileSource): Response {
   const tagged = new Response(response.body, response);
   tagged.headers.set('x-tile-source', source);
   return tagged;
