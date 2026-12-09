@@ -3,6 +3,7 @@ import type { Texture } from 'three';
 import { create } from 'zustand';
 import { CATALOG_BY_ID } from '../../shared/catalog';
 import { footprintOf, framingView, homeView, type Insets } from '../../shared/footprint';
+import { ALL_LAYERS, withLayer, type LayerId, type LayerSet } from '../../shared/layers';
 import { readLink } from '../../shared/link';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot } from '../viewer/engine';
@@ -19,6 +20,8 @@ interface ViewerStore {
   /** Throttled copy of the view for the readouts. Null until the first frame. */
   frame: FrameSnapshot | null;
   surveyId: string;
+  /** The layers switched on, as the engine has them. */
+  layers: LayerSet;
   /** Debounced: changes a few times per load at most, never every frame. */
   skyStatus: SkyLoadState;
   /** The link just copied, for the "Link copied" plate. Clears after COPIED_MS. */
@@ -28,6 +31,7 @@ interface ViewerStore {
 export const useViewerStore = create<ViewerStore>(() => ({
   frame: null,
   surveyId: DEFAULT_SURVEY_ID,
+  layers: ALL_LAYERS,
   skyStatus: 'settled',
   copiedUrl: null,
 }));
@@ -65,11 +69,12 @@ export class Viewer {
     const link = readLink(window.location.search);
     const survey = surveyById(link.backdrop);
     this.engine = new SkyEngine(survey);
+    this.engine.setLayers(link.layers);
     // A link that names a view goes there. A bare address opens on the home view.
     if (link.view) this.engine.view.set(link.view);
     this.motion = new SkyMotion(this.engine.view, () => this.invalidate());
     this.address = new ViewAddress(
-      { home: link.view === null, backdrop: survey.id },
+      { home: link.view === null, backdrop: survey.id, layers: this.engine.layers },
       {
         view: this.engine.view,
         motion: this.motion,
@@ -90,7 +95,7 @@ export class Viewer {
       frame: (now, dpr, upload) => this.frame(now, dpr, upload),
     });
     this.engine.onInvalidate = this.invalidate;
-    useViewerStore.setState({ surveyId: survey.id });
+    useViewerStore.setState({ surveyId: survey.id, layers: this.engine.layers });
     window.addEventListener('popstate', this.onPopState);
     window.addEventListener('online', this.onOnline);
     window.addEventListener('offline', this.updateStatus);
@@ -157,9 +162,27 @@ export class Viewer {
     return survey.id;
   }
 
+  /** Switch one layer on or off. The address follows at once. */
+  setLayer(layer: LayerId, on: boolean): void {
+    this.address.setLayers(this.showLayers(withLayer(this.engine.layers, layer, on)));
+  }
+
+  /** Show these layers and tell the store. Returns the set the engine keeps. */
+  private showLayers(layers: LayerSet): LayerSet {
+    this.engine.setLayers(layers);
+    useViewerStore.setState({ layers: this.engine.layers, frame: this.engine.snapshot() });
+    return this.engine.layers;
+  }
+
+  /**
+   * Fly to frame an observation. If its layer is switched off it is switched
+   * on first, since flying to an image that is not drawn would show nothing.
+   */
   flyToImage(id: string): void {
     const image = CATALOG_BY_ID.get(id);
-    if (image) this.motion.flyTo(framingView(footprintOf(image), this.engine.view), performance.now());
+    if (!image) return;
+    if (!this.engine.layers.has(image.layer)) this.setLayer(image.layer, true);
+    this.motion.flyTo(framingView(footprintOf(image), this.engine.view), performance.now());
   }
 
   /**
@@ -274,7 +297,7 @@ export class Viewer {
     this.motion.stop();
     this.engine.view.set(next.view ?? this.homeView());
     // The same reading as the constructor's: no coordinates means the home view.
-    this.address.reopened(next.view === null, this.showSurvey(next.backdrop));
+    this.address.reopened(next.view === null, this.showSurvey(next.backdrop), this.showLayers(next.layers));
     this.invalidate();
   };
 }

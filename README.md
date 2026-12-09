@@ -76,11 +76,12 @@ The view lives in the query string and is rewritten, without adding history entr
 ```
 ?ra=266.4168&dec=-29.0078&fov=0.0275      Sagittarius A* at one Roman pixel per screen pixel
 &bg=dss2                                   backdrop, when not the default
+&layers=roman,webb                         the layers on, when not all three
 ```
 
-`ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window, so a link opened on a screen of another shape keeps its center and that width. Positions carry enough decimals to land within a fraction of a screen pixel at the deepest zoom. A center takes both `ra` and `dec`, and one given without `fov` opens 100° wide. An address with no center, a lone `fov` included, opens on a view fitted to show all six fields, and "Show full sky" returns to it.
+`ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window, so a link opened on a screen of another shape keeps its center and that width. Positions carry enough decimals to land within a fraction of a screen pixel at the deepest zoom. A center takes both `ra` and `dec`, and one given without `fov` opens 100° wide. An address with no center, a lone `fov` included, opens on a view fitted to show all six fields, and "Show full sky" returns to it. `layers` lists the layers that are on, bottom to top, and is left out while all three are, so every link from before layers opens as it did. Every layer off is written `layers=none`. Unknown ids are ignored, and a value that names no known layer opens with all of them on, so a link from a later version never opens on an empty sky. A switch writes the address at once, as a backdrop change does.
 
-The selected observation is the topmost image under the center, by the stacking rule, once that image is large enough to see: its radius has to span 8% of the screen's short side. A speck on top does not hide a larger image under it. The app and the Worker read the address through the same module and both ask [shared/footprint.ts](shared/footprint.ts), so the page title and the link preview cannot disagree. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
+The selected observation is the topmost image under the center, by the stacking rule, once that image is large enough to see: its radius has to span 8% of the screen's short side. A speck on top does not hide a larger image under it. The app and the Worker read the address, layers included, through the same module and both ask [shared/footprint.ts](shared/footprint.ts), so the page title and the link preview cannot disagree. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
 
 Link previews get the same titles. Crawlers run no script, so the Worker rewrites `index.html` for each shared address with the view's title, its coordinates and field of view, and absolute URLs for `og:url` and the share card ([worker/meta.ts](worker/meta.ts)). Every preview uses one card, [public/brand/share-carina.jpg](public/brand/share-carina.jpg): Roman's wide view of the Carina Nebula complex with the lockup. The app does not render per-view images. The Worker also points `<link rel="canonical">` at the site root for every view, since the camera writes a new query string as it moves.
 
@@ -201,7 +202,7 @@ shared/catalog.ts        every observation: layer, size, astrometry, tile layout
 shared/esa-observations.json  the Hubble and Webb records, written by the imagery scripts
 shared/layers.ts         the three layers, their stacking order and the set a visitor has on
 shared/footprint.ts      where each image sits, which is drawn over which, which one a view is in, and the views that frame them
-shared/link.ts           reading and writing ra/dec/fov/bg in an address
+shared/link.ts           reading and writing ra/dec/fov/bg/layers in an address
 shared/tile-address.ts   reading a tile's path back, for the Worker and the dev server
 shared/brand.ts          approved copy and page titles, for the client and the Worker
 shared/web-app-manifest.ts  app shortcuts for the web app manifest

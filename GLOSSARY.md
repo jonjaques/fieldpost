@@ -69,7 +69,7 @@ The moment a flight ends on its target.
 ### Links
 
 **Link**:
-An address that names a view and a backdrop, so that opening it shows the same sky on any screen. A link that names no view opens on the home view.
+An address that names a view, a backdrop and the layers on, so that opening it shows the same sky on any screen. A link that names no view opens on the home view, and one that names no layers opens with every layer on.
 _Avoid_: permalink, deep link, URL state
 
 **Address**:

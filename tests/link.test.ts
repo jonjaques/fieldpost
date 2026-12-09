@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { viewTitle } from '../shared/brand';
-import { FOOTPRINTS, homeView, observationAt } from '../shared/footprint';
+import { FOOTPRINTS, homeView, observationAt, stackIndex } from '../shared/footprint';
+import { ALL_LAYERS, LAYER_IDS, type LayerId, type LayerSet } from '../shared/layers';
 import { DEFAULT_BACKDROP_ID, DEFAULT_LINK_FOV, readLink, writeLink, type Link } from '../shared/link';
 import { catalogShortcuts } from '../shared/web-app-manifest';
 import { formatAngle, radecToVec, vecToRadec } from '../src/sky/coords';
@@ -8,37 +9,39 @@ import { surveyById } from '../src/viewer/surveys';
 import { MAX_FOV, MIN_FOV, SkyView, type ViewState } from '../src/viewer/view';
 import { pageMeta } from '../worker/meta';
 
+const ALL = ALL_LAYERS;
+
 describe('reading a link', () => {
   // Every shape of address, and what it opens.
   const shapes: [string, Link][] = [
-    ['?ra=83.8186&dec=-5.3897&fov=0.25', { view: { ra: 83.8186, dec: -5.3897, fov: 0.25 }, backdrop: '2mass' }],
-    ['?ra=83.8186&dec=-5.3897&fov=0.25&bg=dss2', { view: { ra: 83.8186, dec: -5.3897, fov: 0.25 }, backdrop: 'dss2' }],
+    ['?ra=83.8186&dec=-5.3897&fov=0.25', { view: { ra: 83.8186, dec: -5.3897, fov: 0.25 }, backdrop: '2mass', layers: ALL }],
+    ['?ra=83.8186&dec=-5.3897&fov=0.25&bg=dss2', { view: { ra: 83.8186, dec: -5.3897, fov: 0.25 }, backdrop: 'dss2', layers: ALL }],
     // A center with no field opens from afar.
-    ['?ra=83.8186&dec=-5.3897', { view: { ra: 83.8186, dec: -5.3897, fov: 100 }, backdrop: '2mass' }],
+    ['?ra=83.8186&dec=-5.3897', { view: { ra: 83.8186, dec: -5.3897, fov: 100 }, backdrop: '2mass', layers: ALL }],
     // A field alone, ra alone or dec alone names no place, so it is the home view.
-    ['?fov=2', { view: null, backdrop: '2mass' }],
-    ['?ra=120', { view: null, backdrop: '2mass' }],
-    ['?dec=-30', { view: null, backdrop: '2mass' }],
-    ['?ra=159.5&fov=1&bg=dss2', { view: null, backdrop: 'dss2' }],
-    ['?dec=-58.4&fov=1', { view: null, backdrop: '2mass' }],
+    ['?fov=2', { view: null, backdrop: '2mass', layers: ALL }],
+    ['?ra=120', { view: null, backdrop: '2mass', layers: ALL }],
+    ['?dec=-30', { view: null, backdrop: '2mass', layers: ALL }],
+    ['?ra=159.5&fov=1&bg=dss2', { view: null, backdrop: 'dss2', layers: ALL }],
+    ['?dec=-58.4&fov=1', { view: null, backdrop: '2mass', layers: ALL }],
     // Blank and non-numeric values count as absent.
-    ['?ra=&dec=abc&fov=%20', { view: null, backdrop: '2mass' }],
-    ['?ra=10&dec=Infinity&fov=wide', { view: null, backdrop: '2mass' }],
-    ['?ra=10&dec=20&fov=wide', { view: { ra: 10, dec: 20, fov: 100 }, backdrop: '2mass' }],
+    ['?ra=&dec=abc&fov=%20', { view: null, backdrop: '2mass', layers: ALL }],
+    ['?ra=10&dec=Infinity&fov=wide', { view: null, backdrop: '2mass', layers: ALL }],
+    ['?ra=10&dec=20&fov=wide', { view: { ra: 10, dec: 20, fov: 100 }, backdrop: '2mass', layers: ALL }],
     // Out-of-range declinations clamp to the pole.
-    ['?ra=10&dec=-95&fov=1', { view: { ra: 10, dec: -90, fov: 1 }, backdrop: '2mass' }],
-    ['?ra=10&dec=200&fov=1', { view: { ra: 10, dec: 90, fov: 1 }, backdrop: '2mass' }],
+    ['?ra=10&dec=-95&fov=1', { view: { ra: 10, dec: -90, fov: 1 }, backdrop: '2mass', layers: ALL }],
+    ['?ra=10&dec=200&fov=1', { view: { ra: 10, dec: 90, fov: 1 }, backdrop: '2mass', layers: ALL }],
     // A field no view can show clamps to the nearest one it can.
-    ['?ra=10&dec=20&fov=0', { view: { ra: 10, dec: 20, fov: MIN_FOV }, backdrop: '2mass' }],
-    ['?ra=10&dec=20&fov=-3', { view: { ra: 10, dec: 20, fov: MIN_FOV }, backdrop: '2mass' }],
-    ['?ra=10&dec=20&fov=900', { view: { ra: 10, dec: 20, fov: MAX_FOV }, backdrop: '2mass' }],
+    ['?ra=10&dec=20&fov=0', { view: { ra: 10, dec: 20, fov: MIN_FOV }, backdrop: '2mass', layers: ALL }],
+    ['?ra=10&dec=20&fov=-3', { view: { ra: 10, dec: 20, fov: MIN_FOV }, backdrop: '2mass', layers: ALL }],
+    ['?ra=10&dec=20&fov=900', { view: { ra: 10, dec: 20, fov: MAX_FOV }, backdrop: '2mass', layers: ALL }],
     // Extra parameters are ignored.
-    ['?ra=1&dec=2&fov=3&utm_source=x&image=orion', { view: { ra: 1, dec: 2, fov: 3 }, backdrop: '2mass' }],
+    ['?ra=1&dec=2&fov=3&utm_source=x&image=orion', { view: { ra: 1, dec: 2, fov: 3 }, backdrop: '2mass', layers: ALL }],
     // An address with no coordinates is the home view.
-    ['', { view: null, backdrop: '2mass' }],
-    ['?', { view: null, backdrop: '2mass' }],
-    ['?bg=gaia', { view: null, backdrop: 'gaia' }],
-    ['?bg=', { view: null, backdrop: '2mass' }],
+    ['', { view: null, backdrop: '2mass', layers: ALL }],
+    ['?', { view: null, backdrop: '2mass', layers: ALL }],
+    ['?bg=gaia', { view: null, backdrop: 'gaia', layers: ALL }],
+    ['?bg=', { view: null, backdrop: '2mass', layers: ALL }],
   ];
 
   for (const [search, expected] of shapes) {
@@ -63,7 +66,7 @@ describe('writing a link', () => {
   test('the home address carries at most the backdrop', () => {
     expect(writeLink(null, DEFAULT_BACKDROP_ID)).toBe('');
     expect(writeLink(null, 'dss2')).toBe('?bg=dss2');
-    expect(readLink(writeLink(null, 'dss2'))).toEqual({ view: null, backdrop: 'dss2' });
+    expect(readLink(writeLink(null, 'dss2'))).toEqual({ view: null, backdrop: 'dss2', layers: ALL });
   });
 
   test('the default backdrop is left out', () => {
@@ -114,18 +117,23 @@ describe('writing a link', () => {
 });
 
 describe('shortcuts', () => {
-  test('every shortcut opens a view in which its observation is selected', () => {
+  test('one per Roman observation, each opening a view in which it is selected', () => {
     const shortcuts = catalogShortcuts();
-    expect(shortcuts).toHaveLength(FOOTPRINTS.length);
+    const roman = FOOTPRINTS.filter((footprint) => footprint.image.layer === 'roman');
+    expect(shortcuts).toHaveLength(roman.length);
     shortcuts.forEach((shortcut, i) => {
-      const footprint = FOOTPRINTS[i]!;
+      const footprint = roman[i]!;
       expect(shortcut.name).toBe(footprint.image.title);
       expect(shortcut.url.startsWith('/?')).toBe(true);
       const { view, backdrop } = readLink(shortcut.url.slice(1));
       expect(backdrop).toBe(DEFAULT_BACKDROP_ID);
-      expect(observationAt(radecToVec(view!.ra, view!.dec), view!.fov)).toBe(footprint);
+      const center = radecToVec(view!.ra, view!.dec);
+      // With Roman alone it is the one selected. With every layer on, a Hubble or Webb image over it may be.
+      expect(observationAt(center, view!.fov, new Set(['roman']))).toBe(footprint);
+      const selected = observationAt(center, view!.fov)!;
+      expect(selected === footprint || stackIndex(selected) > stackIndex(footprint)).toBe(true);
       // The link preview agrees.
-      expect(pageMeta(new URLSearchParams(shortcut.url.slice(1))).title).toStartWith(footprint.image.title);
+      expect(pageMeta(new URLSearchParams(shortcut.url.slice(1))).title).toStartWith(selected.image.title);
     });
   });
 });
@@ -160,8 +168,20 @@ describe('the client and the Worker read an address the same way', () => {
     const view = new SkyView();
     view.resize(1440, 900);
     view.set(link.view ?? homeView(view));
-    return viewTitle(link.view === null, observationAt(view.forward, view.fov)?.image.title ?? null);
+    return viewTitle(link.view === null, observationAt(view.forward, view.fov, link.layers)?.image.title ?? null);
   }
+
+  test('they title a view the same under every combination of layers', () => {
+    for (const { center } of FOOTPRINTS) {
+      const [ra, dec] = vecToRadec(center);
+      for (const fov of [0.05, 0.5, 5, 100]) {
+        for (const layers of ['', '&layers=roman', '&layers=hubble,webb', '&layers=webb', '&layers=none']) {
+          const search = `ra=${ra}&dec=${dec}&fov=${fov}${layers}`;
+          expect(pageMeta(new URLSearchParams(search)).title).toBe(clientTitle(search));
+        }
+      }
+    }
+  });
 
   // Carina's center, where a missing coordinate used to be filled in from the engine's starting view.
   const partial = ['fov=2', 'dec=-58.4&fov=1', 'ra=159.5&fov=1', 'ra=159.5', 'dec=-58.4', 'ra=159.5&dec=x&fov=1'];
@@ -178,7 +198,8 @@ describe('the client and the Worker read an address the same way', () => {
     const orion = FOOTPRINTS.find((footprint) => footprint.image.id === 'orion')!;
     const [ra, dec] = vecToRadec(orion.center);
     for (const fov of ['-1', '0']) {
-      const search = `ra=${ra}&dec=${dec}&fov=${fov}`;
+      // Roman alone, so no image from another layer deep inside Orion can take the title.
+      const search = `ra=${ra}&dec=${dec}&fov=${fov}&layers=roman`;
       expect(clientTitle(search)).toBe('Orion Nebula · Fieldpost');
       const meta = pageMeta(new URLSearchParams(search));
       expect(meta.title).toBe('Orion Nebula · Fieldpost');
@@ -188,5 +209,76 @@ describe('the client and the Worker read an address the same way', () => {
     const wide = `ra=${ra}&dec=${dec}&fov=900`;
     expect(clientTitle(wide)).toBe('A sky view · Fieldpost');
     expect(pageMeta(new URLSearchParams(wide)).description).toContain(`field ${formatAngle(MAX_FOV)}. `);
+  });
+});
+
+describe('layers in a link', () => {
+  const on = (...layers: LayerId[]): LayerSet => new Set(layers);
+
+  const reads: [string, LayerSet][] = [
+    // Every link from before layers names none, and opens with all of them on.
+    ['', ALL],
+    ['?ra=83.8&dec=-5.39&fov=0.5', ALL],
+    ['?layers=roman,webb', on('roman', 'webb')],
+    ['?layers=webb,roman', on('roman', 'webb')],
+    ['?layers=hubble', on('hubble')],
+    ['?layers=roman,hubble,webb', ALL],
+    ['?layers=none', on()],
+    // Unknown ids are ignored, and case and spaces do not matter.
+    ['?layers=roman,chandra', on('roman')],
+    ['?layers=%20Webb%20,%20ROMAN', on('roman', 'webb')],
+    ['?layers=roman,roman', on('roman')],
+    ['?layers=roman%2Cwebb', on('roman', 'webb')],
+    // "none" counts only alone.
+    ['?layers=none,hubble', on('hubble')],
+    // A value that names no known layer shows every layer rather than an empty sky.
+    ['?layers=', ALL],
+    ['?layers=chandra', ALL],
+    ['?layers=,', ALL],
+  ];
+  for (const [search, layers] of reads) {
+    test(`reads ${search || '(empty)'}`, () => {
+      expect(readLink(search).layers).toEqual(layers);
+    });
+  }
+
+  test('are left out when every one is on, so old links write as they always did', () => {
+    const view = { ra: 83.8186, dec: -5.3897, fov: 0.25 };
+    expect(writeLink(view, DEFAULT_BACKDROP_ID)).toBe('?ra=83.8186&dec=-5.3897&fov=0.25');
+    expect(writeLink(view, DEFAULT_BACKDROP_ID, on('webb', 'hubble', 'roman'))).toBe('?ra=83.8186&dec=-5.3897&fov=0.25');
+    expect(writeLink(null, 'dss2', ALL)).toBe('?bg=dss2');
+  });
+
+  test('are written bottom to top with plain commas, or as none', () => {
+    const view = { ra: 83.8186, dec: -5.3897, fov: 0.25 };
+    expect(writeLink(view, 'dss2', on('webb', 'roman'))).toBe('?ra=83.8186&dec=-5.3897&fov=0.25&bg=dss2&layers=roman,webb');
+    expect(writeLink(null, DEFAULT_BACKDROP_ID, on('roman'))).toBe('?layers=roman');
+    expect(writeLink(null, DEFAULT_BACKDROP_ID, on())).toBe('?layers=none');
+  });
+
+  test('every combination reads back as written, with the view and backdrop intact', () => {
+    const view = { ra: 159.37, dec: -58.63, fov: 1.5 };
+    for (let mask = 0; mask < 2 ** LAYER_IDS.length; mask++) {
+      const layers = on(...LAYER_IDS.filter((_, i) => mask & (1 << i)));
+      for (const shown of [view, null]) {
+        const read = readLink(writeLink(shown, 'gaia', layers));
+        expect(read.layers).toEqual(layers);
+        expect(read.backdrop).toBe('gaia');
+        expect(read.view).toEqual(shown);
+      }
+    }
+  });
+
+  test("the link preview chooses among the link's layers, as the client does", () => {
+    const orion = FOOTPRINTS.find((footprint) => footprint.image.id === 'orion')!;
+    const [ra, dec] = vecToRadec(orion.center);
+    const place = `ra=${ra}&dec=${dec}&fov=0.5`;
+    expect(pageMeta(new URLSearchParams(`${place}&layers=roman`)).title).toBe('Orion Nebula · Fieldpost');
+    expect(pageMeta(new URLSearchParams(`${place}&layers=roman`)).description).toContain(orion.image.blurb);
+    // With Roman switched off, Roman's Orion is never named, whatever lies over it.
+    for (const layers of ['hubble,webb', 'hubble', 'webb', 'none']) {
+      expect(pageMeta(new URLSearchParams(`${place}&layers=${layers}`)).description).not.toContain(orion.image.blurb);
+    }
+    expect(pageMeta(new URLSearchParams(`${place}&layers=none`)).title).toBe('A sky view · Fieldpost');
   });
 });
