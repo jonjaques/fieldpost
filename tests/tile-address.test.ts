@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import repackaged from '../shared/repackaged.json';
 import { CATALOG, CATALOG_BY_ID, levelGrid, singleTileLevel, type CatalogImage } from '../shared/catalog';
 import { readTilePath, tileContentType, tilePath } from '../shared/tile-address';
@@ -121,8 +121,12 @@ describe('the Worker tile route', () => {
   const get = (path: string, method = 'GET') =>
     worker.fetch(new Request(`https://fieldpost.test${path}`, { method }), env, ctx);
 
+  // bun runs every test file in one process, so the fake cache is taken down again.
+  const globals = globalThis as { caches?: unknown };
+  const realCaches = globals.caches;
+
   beforeAll(async () => {
-    (globalThis as { caches?: unknown }).caches = {
+    globals.caches = {
       default: {
         match: async (request: Request) => edge.get(request.url)?.clone(),
         put: async (request: Request, response: Response) => void edge.set(request.url, response),
@@ -130,6 +134,10 @@ describe('the Worker tile route', () => {
     };
     const specifier = '../worker/index';
     worker = (await import(specifier)).default;
+  });
+  afterAll(() => {
+    if (realCaches === undefined) delete globals.caches;
+    else globals.caches = realCaches;
   });
   afterEach(() => {
     bucket.clear();

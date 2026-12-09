@@ -167,7 +167,14 @@ export class Viewer {
    * is home again: it refits on resize and its address drops the coordinates.
    */
   goHome(): void {
-    this.motion.flyTo(this.homeView(), performance.now(), { onArrive: this.address.arrivedHome });
+    this.motion.flyTo(this.homeView(), performance.now(), {
+      onArrive: () => {
+        this.address.arrivedHome();
+        // The flight aimed at the home view as it was fitted on takeoff. A
+        // resize on the way was not refitted, since the view was not home yet.
+        this.fitHome();
+      },
+    });
   }
 
   private homeView() {

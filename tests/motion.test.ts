@@ -120,6 +120,40 @@ describe('a flight', () => {
     expect(landing(setup(30, 0, 1).motion, galactic(90, 0, 1), 1234)).toBe(1234);
   });
 
+  test('with no duration, lands on its first tick, even one at the start time', () => {
+    const { view, motion } = setup(30, 0, 10);
+    let arrived = 0;
+    motion.flyTo(galactic(60, 5, 2), 1000, { durationMs: 0, onArrive: () => arrived++ });
+    expect(motion.tick(1000)).toBe(false);
+    expect(arrived).toBe(1);
+    expect(view.fov).toBe(2);
+    expect(separation(view.forward, galacticToVec(60, 5))).toBeLessThan(1e-9);
+  });
+
+  test('apparent speed stays even along the path', () => {
+    // van Wijk and Nuij's measure of apparent motion: ds = √((ρ·du)² + (dw/ρ)²) / w.
+    const rho = Math.SQRT2;
+    const distance = 40;
+    const duration = 4000;
+    const { view, motion } = setup(30, 0, 0.02);
+    motion.flyTo(galactic(30 + distance, 0, 0.3), 0, { durationMs: duration });
+    // The flight eases in and out along the path, so sample at the times that split the path evenly.
+    const timeAt = (along: number) =>
+      (along < 0.5 ? Math.cbrt(along / 4) : 1 - Math.cbrt(2 * (1 - along)) / 2) * duration;
+    const steps = 400;
+    const points = Array.from({ length: steps + 1 }, (_, i) => {
+      motion.tick(timeAt(i / steps));
+      return { u: wrapDegrees(view.lon - 30), fov: view.fov };
+    });
+    const speeds = points.slice(1).map((point, i) => {
+      const prev = points[i]!;
+      const w = (point.fov + prev.fov) / 2;
+      return Math.hypot(rho * (point.u - prev.u), (point.fov - prev.fov) / rho) / w;
+    });
+    const mean = speeds.reduce((a, b) => a + b) / speeds.length;
+    for (const speed of speeds) expect(Math.abs(speed / mean - 1)).toBeLessThan(0.02);
+  });
+
   test('crosses longitude 0 the short way', () => {
     const { motion } = setup(350, 0, 5);
     motion.flyTo(galactic(10, 0, 5), 0);

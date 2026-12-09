@@ -79,7 +79,9 @@ export class SkyMotion {
 
     if (this.flight) {
       const f = this.flight;
-      const t = Math.min(1, (now - f.start) / f.duration);
+      // A flight given no duration lands on its first tick. Dividing by it
+      // would give NaN when that tick comes at the start time, and send NaN to the view.
+      const t = f.duration > 0 ? Math.min(1, (now - f.start) / f.duration) : 1;
       const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
       const { progress, fov } = f.path.at(e);
       view.setGalactic(f.lonFrom + f.lonDelta * progress, f.latFrom + f.latDelta * progress, Math.min(f.maxFov, fov));

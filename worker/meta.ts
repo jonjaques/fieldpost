@@ -6,10 +6,10 @@ import { formatAngle, formatDec, formatRa, radecToVec } from '../src/sky/coords'
 /**
  * Titles and descriptions for link previews. Social crawlers run no script,
  * so the Worker writes these into index.html before it goes out. The rules
- * match the client's (src/app/viewer.ts): no coordinates is the home view, and
- * a view in a Roman image (observationAt in shared/footprint.ts) is titled
- * after that image. A link that names no field is checked at the width the
- * client opens it at (readLink in shared/link.ts).
+ * match the client's (src/app/view-address.ts): no coordinates is the home
+ * view, and a view in a Roman image (observationAt in shared/footprint.ts) is
+ * titled after that image. A link that names no field is checked at the width
+ * the client opens it at (readLink in shared/link.ts).
  *
  * Kept free of Worker globals so the tests can run it under Bun.
  */
