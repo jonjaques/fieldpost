@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { viewTitle } from '../shared/brand';
+import { CATALOG_LAYERS } from '../shared/catalog';
+import { COMPARE_MODES, type Comparison } from '../shared/compare';
 import { FOOTPRINTS, homeView, observationAt, stackIndex } from '../shared/footprint';
 import { ALL_LAYERS, LAYER_IDS, type LayerId, type LayerSet } from '../shared/layers';
 import { DEFAULT_BACKDROP_ID, DEFAULT_LINK_FOV, readLink, writeLink, type Link } from '../shared/link';
@@ -11,9 +13,14 @@ import { pageMeta } from '../worker/meta';
 
 const ALL = ALL_LAYERS;
 
+/** What a link from before compare opens: the plain view, with nothing refused. */
+function plain(link: Omit<Link, 'compare' | 'compareRefused'>): Link {
+  return { ...link, compare: null, compareRefused: false };
+}
+
 describe('reading a link', () => {
-  // Every shape of address, and what it opens.
-  const shapes: [string, Link][] = [
+  // Every shape of address, and what it opens. None of them compares.
+  const shapes: [string, Omit<Link, 'compare' | 'compareRefused'>][] = [
     ['?ra=83.8186&dec=-5.3897&fov=0.25', { view: { ra: 83.8186, dec: -5.3897, fov: 0.25 }, backdrop: '2mass', layers: ALL }],
     ['?ra=83.8186&dec=-5.3897&fov=0.25&bg=dss2', { view: { ra: 83.8186, dec: -5.3897, fov: 0.25 }, backdrop: 'dss2', layers: ALL }],
     // A center with no field opens from afar.
@@ -46,8 +53,8 @@ describe('reading a link', () => {
 
   for (const [search, expected] of shapes) {
     test(search || '(empty)', () => {
-      expect(readLink(search)).toEqual(expected);
-      expect(readLink(new URLSearchParams(search))).toEqual(expected);
+      expect(readLink(search)).toEqual(plain(expected));
+      expect(readLink(new URLSearchParams(search))).toEqual(plain(expected));
     });
   }
 
@@ -66,7 +73,7 @@ describe('writing a link', () => {
   test('the home address carries at most the backdrop', () => {
     expect(writeLink(null, DEFAULT_BACKDROP_ID)).toBe('');
     expect(writeLink(null, 'dss2')).toBe('?bg=dss2');
-    expect(readLink(writeLink(null, 'dss2'))).toEqual({ view: null, backdrop: 'dss2', layers: ALL });
+    expect(readLink(writeLink(null, 'dss2'))).toEqual(plain({ view: null, backdrop: 'dss2', layers: ALL }));
   });
 
   test('the default backdrop is left out', () => {
@@ -280,5 +287,130 @@ describe('layers in a link', () => {
       expect(pageMeta(new URLSearchParams(`${place}&layers=${layers}`)).description).not.toContain(orion.image.blurb);
     }
     expect(pageMeta(new URLSearchParams(`${place}&layers=none`)).title).toBe('A sky view · Fieldpost');
+  });
+});
+
+describe('comparisons in a link', () => {
+  const view = { ra: 83.8186, dec: -5.3897, fov: 0.25 };
+  const place = '?ra=83.8186&dec=-5.3897&fov=0.25';
+  const compare = (left: LayerId, right: LayerId, mode: Comparison['mode'] = 'divider', split = 50): Comparison => ({
+    left,
+    right,
+    mode,
+    split,
+  });
+
+  const reads: [string, Comparison | null][] = [
+    // Links from before compare name none, and open the plain view.
+    ['', null],
+    [place, null],
+    [`${place}&layers=roman,webb`, null],
+    // Left then right, with the divider at 50 unless the link says otherwise.
+    ['?cmp=hubble,roman', compare('hubble', 'roman')],
+    ['?cmp=roman,hubble', compare('roman', 'hubble')],
+    ['?cmp=webb,hubble', compare('webb', 'hubble')],
+    ['?cmp=%20Webb%20,ROMAN', compare('webb', 'roman')],
+    ['?cmp=hubble%2Croman', compare('hubble', 'roman')],
+    ['?cmp=hubble,roman&mode=fade', compare('hubble', 'roman', 'fade')],
+    ['?cmp=hubble,roman&mode=BLINK', compare('hubble', 'roman', 'blink')],
+    ['?cmp=hubble,roman&mode=divider', compare('hubble', 'roman')],
+    // A mode from a later version still compares, with the divider.
+    ['?cmp=hubble,roman&mode=wipe', compare('hubble', 'roman')],
+    ['?cmp=hubble,roman&split=40', compare('hubble', 'roman', 'divider', 40)],
+    ['?cmp=hubble,roman&mode=fade&split=0', compare('hubble', 'roman', 'fade', 0)],
+    // The split is a whole percent, from 0 to 100.
+    ['?cmp=hubble,roman&split=33.6', compare('hubble', 'roman', 'divider', 34)],
+    ['?cmp=hubble,roman&split=-20', compare('hubble', 'roman', 'divider', 0)],
+    ['?cmp=hubble,roman&split=250', compare('hubble', 'roman', 'divider', 100)],
+    ['?cmp=hubble,roman&split=half', compare('hubble', 'roman')],
+    ['?cmp=hubble,roman&split=', compare('hubble', 'roman')],
+    // A mode or a split with nothing to compare says nothing.
+    ['?mode=fade&split=30', null],
+    ['?cmp=&mode=fade', null],
+  ];
+  for (const [search, expected] of reads) {
+    test(`reads ${search || '(empty)'}`, () => {
+      const link = readLink(search);
+      expect(link.compare).toEqual(expected);
+      expect(link.compareRefused).toBe(false);
+    });
+  }
+
+  // Each of these asks for a comparison, and none can be shown.
+  const refused = [
+    '?cmp=hubble,chandra',
+    '?cmp=chandra,roman',
+    '?cmp=chandra,spitzer&mode=fade',
+    '?cmp=hubble',
+    '?cmp=hubble,hubble',
+    '?cmp=hubble,roman,webb',
+    '?cmp=hubble,',
+    '?cmp=,',
+  ];
+  for (const search of refused) {
+    test(`refuses ${search}, and opens the plain view with the rest of the link intact`, () => {
+      const link = readLink(`${place}&bg=dss2&layers=roman,webb&${search.slice(1)}`);
+      expect(link.compare).toBeNull();
+      expect(link.compareRefused).toBe(true);
+      expect(link.view).toEqual(view);
+      expect(link.backdrop).toBe('dss2');
+      expect(link.layers).toEqual(new Set(['roman', 'webb']));
+    });
+  }
+
+  test('only layers that hold observations can be compared', () => {
+    for (const layer of LAYER_IDS) {
+      const other = LAYER_IDS.find((id) => id !== layer)!;
+      expect(readLink(`?cmp=${layer},${other}`).compareRefused).toBe(!CATALOG_LAYERS.includes(layer));
+    }
+  });
+
+  test('the divider, the split at 50 and blink’s unused split are left out', () => {
+    expect(writeLink(view, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman'))).toBe(`${place}&cmp=hubble,roman`);
+    expect(writeLink(view, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman', 'fade'))).toBe(
+      `${place}&cmp=hubble,roman&mode=fade`,
+    );
+    expect(writeLink(view, DEFAULT_BACKDROP_ID, ALL, compare('roman', 'webb', 'divider', 40))).toBe(
+      `${place}&cmp=roman,webb&split=40`,
+    );
+    expect(writeLink(view, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman', 'blink', 40))).toBe(
+      `${place}&cmp=hubble,roman&mode=blink`,
+    );
+    expect(writeLink(null, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman'))).toBe('?cmp=hubble,roman');
+  });
+
+  test('a split from a drag is written as the whole percent it rounds to', () => {
+    expect(writeLink(null, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman', 'divider', 37.4))).toBe(
+      '?cmp=hubble,roman&split=37',
+    );
+    expect(writeLink(null, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman', 'fade', 49.6))).toBe(
+      '?cmp=hubble,roman&mode=fade',
+    );
+  });
+
+  test('without a comparison, a link writes exactly as it did before compare', () => {
+    expect(writeLink(view, 'dss2', new Set(['roman']), null)).toBe(writeLink(view, 'dss2', new Set(['roman'])));
+    expect(writeLink(view, 'dss2', new Set(['roman']))).toBe(`${place}&bg=dss2&layers=roman`);
+  });
+
+  test('every comparison reads back as written, with the view, backdrop and layers intact', () => {
+    for (const left of CATALOG_LAYERS) {
+      for (const right of CATALOG_LAYERS) {
+        if (left === right) continue;
+        for (const mode of COMPARE_MODES) {
+          for (const split of [0, 5, 37, 50, 63, 100]) {
+            for (const shown of [view, null]) {
+              const written = compare(left, right, mode, split);
+              const read = readLink(writeLink(shown, 'gaia', new Set(['hubble']), written));
+              // Blink does not use the split, so it does not keep it.
+              expect(read.compare).toEqual(mode === 'blink' ? { ...written, split: 50 } : written);
+              expect(read.view).toEqual(shown);
+              expect(read.backdrop).toBe('gaia');
+              expect(read.layers).toEqual(new Set(['hubble']));
+            }
+          }
+        }
+      }
+    }
   });
 });

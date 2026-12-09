@@ -78,10 +78,36 @@ _Avoid_: transition, jump
 **Arrival**:
 The moment a flight ends on its target.
 
+### Comparing
+
+**Compare view**:
+Two layers over the same sky, one on each side, under one camera, so panning and zooming move both. It shows them with the divider, as a fade or as a blink. The view without a comparison is the plain view.
+_Avoid_: split view, before and after, comparison mode
+
+**Side**:
+The left or right half of a comparison, showing exactly one layer over the backdrop. Where its layer has no image, a side shows the backdrop.
+_Avoid_: pane, half, panel
+
+**Split**:
+How much of the view the left side has, from 0 to 100: the divider's place as a share of the screen's width, or how opaque the fade draws the left side. A link carries it as a whole percent.
+_Avoid_: position, ratio, opacity
+
+**Divider**:
+The line between the two sides, with the one handle that moves it.
+_Avoid_: slider, wipe, curtain
+
+**Fade**:
+A comparison that draws the left side over the right at the split's opacity, across the whole view.
+_Avoid_: blend, crossfade, onion skin
+
+**Blink**:
+A comparison that shows one side at a time across the whole view and cuts between them, at most three times a second.
+_Avoid_: flicker, toggle, flip
+
 ### Links
 
 **Link**:
-An address that names a view, a backdrop and the layers on, so that opening it shows the same sky on any screen. A link that names no view opens on the home view, and one that names no layers opens with every layer on.
+An address that names a view, a backdrop, the layers on and any comparison, so that opening it shows the same sky on any screen. A link that names no view opens on the home view, one that names no layers opens with every layer on, and one that names no comparison opens the plain view.
 _Avoid_: permalink, deep link, URL state
 
 **Address**:

@@ -79,9 +79,14 @@ The view lives in the query string and is rewritten, without adding history entr
 ?ra=266.4168&dec=-29.0078&fov=0.0275      Sagittarius A* at one Roman pixel per screen pixel
 &bg=dss2                                   backdrop, when not the default
 &layers=roman,webb                         the layers on, when not all three
+&cmp=hubble,roman                          the two layers compared, left then right
+&mode=fade                                 fade or blink, when not the divider
+&split=40                                  the divider's place or the fade's amount, when not 50
 ```
 
 `ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window, so a link opened on a screen of another shape keeps its center and that width. Positions carry enough decimals to land within a fraction of a screen pixel at the deepest zoom. A center takes both `ra` and `dec`, and one given without `fov` opens 100° wide. An address with no center, a lone `fov` included, opens on a view fitted to show all six fields, and "Show full sky" returns to it. `layers` lists the layers that are on, bottom to top, and is left out while all three are, so every link from before layers opens as it did. Every layer off is written `layers=none`. Unknown ids are ignored, and a value that names no known layer opens with all of them on, so a link from a later version never opens on an empty sky. A switch writes the address at once, as a backdrop change does.
+
+`cmp`, `mode` and `split` carry a comparison ([shared/compare.ts](shared/compare.ts)) and are left out of a link that does not compare, so every link from before compare opens the plain view. `cmp` names two different layers from the catalog, left then right. Anything else in it, such as a layer the catalog does not have, is refused: the page opens the plain view and says why. `mode` is `fade` or `blink`, and is left out for the divider. An unknown mode reads as the divider. `split` is how much of the view the left side has, as a whole percent: where the divider sits across the screen's width, or how opaque the fade draws the left side. It is left out at 50, and in blink, which does not use it. It is a share of the width rather than a place on the sky, so on a screen of another shape the divider crosses a different star. Nothing in a link says whether blink was playing, so a link never opens playing. `layers` keeps working alongside: it holds the layers the plain view goes back to once the comparison ends.
 
 The selected observation is the topmost image under the center, by the stacking rule, that looks large: its radius spans 30% of the screen's short side. Failing that, it is the lowest image under the center that is more than a speck, with a radius of 8% of the short side. So picking Roman's Orion field selects it, even though Hubble's Orion mosaic is drawn over its middle, and the mosaic takes over once you zoom in on it. The app and the Worker read the address, layers included, through the same module and both ask [shared/footprint.ts](shared/footprint.ts), so the page title and the link preview cannot disagree. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
 
@@ -262,7 +267,8 @@ shared/catalog.ts        every observation: layer, size, astrometry, tile layout
 shared/esa-observations.json  the Hubble and Webb records, written by the imagery scripts
 shared/layers.ts         the three layers, their stacking order and the set a visitor has on
 shared/footprint.ts      where each image sits, which is drawn over which, which one a view is in, and the views that frame them
-shared/link.ts           reading and writing ra/dec/fov/bg/layers in an address
+shared/compare.ts        what a comparison is: its two layers, mode and split
+shared/link.ts           reading and writing ra/dec/fov/bg/layers/cmp/mode/split in an address
 shared/tile-address.ts   reading a tile's path back, for the Worker and the dev server
 shared/brand.ts          approved copy, layer names and credits, and page titles, for the client and the Worker
 shared/web-app-manifest.ts  app shortcuts for the web app manifest
