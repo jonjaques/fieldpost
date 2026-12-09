@@ -137,6 +137,10 @@ _Avoid_: tile URL, tile key
 Everything that happens to a tile after the view first needs it: request, decoding, upload, fade-in, retry after failure, and eviction.
 _Avoid_: tile cache, tile loading
 
+**Pass**:
+One draw of the scene within a frame: the backdrop and the layers it names, over the whole canvas or some of its columns. The plain view draws one pass, a comparison one per side.
+_Avoid_: render, layer pass
+
 **Upload budget**:
 The limit on how many tiles may be sent to the GPU in one frame.
 

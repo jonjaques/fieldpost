@@ -69,6 +69,16 @@ The mosaics have ragged outlines padded with black. A coverage mask built from t
 
 A full-resolution view of the galactic center on a 1440 by 900 screen took 80 tile requests and 3.2 MB with NASA's 256 px tiles.
 
+### Drawing a frame
+
+[SkyRenderer](src/viewer/renderer.ts) draws each frame as a list of passes from [renderPlan](src/viewer/render-plan.ts). A pass draws the backdrop and the layers it names through the one camera, with every other layer's group hidden for that pass only. The plain view is one pass of the switched-on layers. A comparison draws one pass per side, each with exactly one layer, so where that layer has no image its side shows the backdrop:
+
+- the divider holds each side to its own columns with the scissor test, split on a whole device pixel so the two meet with no gap or overlap
+- fade draws its left side, backdrop and all, into an offscreen target first, then the right side onto the canvas, and lays the target over it at the split's opacity. Drawn straight over the canvas at half opacity, two overlapping tiles of one layer would cover it three quarters. The target stores sRGB, as the canvas does, so faint nebulosity keeps its gradations, and it is freed once the fade ends
+- blink draws only the side showing
+
+There is no second canvas and no second WebGL context, so the sides share one camera and cannot drift apart. The engine updates every layer once a frame, whatever the passes, so both sides' tiles share the frame's four uploads and one budget. renderPlan is a plain function and the tests run every mode through it. The renderer itself needs WebGL, so it has no test.
+
 ### Backdrop
 
 The backdrop is a HiPS survey fetched from CDS in Strasbourg, drawn as HEALPix tiles by [HipsLayer](src/viewer/hips-layer.ts). The default is 2MASS color. It is public domain, uniform over the whole sky, and near-infrared like Roman, so the two line up star for star. DSS2 (visible light) and Gaia DR3 are one click away.
@@ -275,7 +285,7 @@ shared/tile-address.ts   reading a tile's path back, for the Worker and the dev 
 shared/brand.ts          approved copy, layer names and credits, and page titles, for the client and the Worker
 shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
-src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, renderer (no React)
+src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, render plan, renderer (no React)
 src/app/                 React shell: canvas, panel and layer switches, toolbar, readout, address and title
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews

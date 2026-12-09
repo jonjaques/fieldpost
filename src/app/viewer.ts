@@ -8,6 +8,7 @@ import { readLink } from '../../shared/link';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot } from '../viewer/engine';
 import { SkyMotion } from '../viewer/motion';
+import { renderPlan } from '../viewer/render-plan';
 import { SkyRenderer } from '../viewer/renderer';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
 import { SkyStatusTracker, type SkyStatus } from '../viewer/tile-status';
@@ -90,10 +91,11 @@ export class Viewer {
     );
     this.controls = new SkyControls(this.motion, element);
     // Last: the renderer measures the canvas at once and reports its size through resize().
-    this.renderer = new SkyRenderer(canvas, this.engine.camera, this.engine.root, {
+    this.renderer = new SkyRenderer(canvas, this.engine.camera, this.engine.root, this.engine.layerGroups, {
       resize: (width, height) => this.resize(width, height),
       frame: (now, dpr, upload) => this.frame(now, dpr, upload),
       restored: () => this.engine.contextRestored(),
+      plan: (width) => renderPlan(null, 'left', this.engine.layers, width),
     });
     this.engine.onInvalidate = this.invalidate;
     useViewerStore.setState({ surveyId: survey.id, layers: this.engine.layers });

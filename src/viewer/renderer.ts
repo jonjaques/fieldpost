@@ -1,4 +1,19 @@
-import { Scene, WebGLRenderer, type Camera, type Object3D, type Texture } from 'three';
+import {
+  Mesh,
+  NormalBlending,
+  OrthographicCamera,
+  PlaneGeometry,
+  Scene,
+  ShaderMaterial,
+  SRGBColorSpace,
+  WebGLRenderer,
+  WebGLRenderTarget,
+  type Camera,
+  type Object3D,
+  type Texture,
+} from 'three';
+import type { LayerId } from '../../shared/layers';
+import type { RenderPlan } from './render-plan';
 
 export interface RendererHooks {
   /** The canvas changed size, in CSS pixels. */
@@ -14,7 +29,31 @@ export interface RendererHooks {
    * held. Load them again. Frames resume afterwards.
    */
   restored(): void;
+  /**
+   * The passes that draw this frame, for a drawing buffer this many device
+   * pixels wide (see renderPlan). Asked after `frame`, so a blink cut made
+   * there shows in the same frame.
+   */
+  plan(width: number): RenderPlan;
 }
+
+// The overlay is laid over the canvas as it is: its own colors at the plan's
+// opacity, whatever alpha its tiles left in it, since its backdrop covers it.
+const OVERLAY_VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+const OVERLAY_FRAGMENT = /* glsl */ `
+uniform sampler2D map;
+uniform float opacity;
+varying vec2 vUv;
+void main() {
+  gl_FragColor = vec4(texture2D(map, vUv).rgb, opacity);
+  #include <colorspace_fragment>
+}`;
 
 /**
  * Texture uploads allowed per frame. A tile is 512 px square with mipmaps,
@@ -31,6 +70,14 @@ const UPLOAD_BUDGET_MS = 4;
  *
  * Frames run only after `invalidate`, and keep running while the frame hook
  * asks for more. A still sky with every tile loaded costs nothing.
+ *
+ * A frame draws the scene once per pass of its plan, through the one camera:
+ * once in the plain view, once per side while comparing. Each pass shows only
+ * its own layers' groups and puts the others back afterwards, and a pass
+ * that covers some columns is held to them by the scissor test. A fade draws
+ * its top side into an offscreen target first and lays it over the canvas at
+ * the plan's opacity. That target stores sRGB, as the canvas does, so the dark
+ * sky keeps its gradations, and it is freed again once no frame needs it.
  *
  * A browser may take the WebGL context away, as phones do under memory
  * pressure or when the tab sits in the background. three.js keeps the context
@@ -50,11 +97,29 @@ export class SkyRenderer {
   private uploadStart = 0;
   private lost = false;
   private readonly abort = new AbortController();
+  /** The fade's offscreen image of its top side. Made when a plan first needs it. */
+  private overlay: WebGLRenderTarget | null = null;
+  private readonly overlayScene = new Scene();
+  private readonly overlayCamera = new OrthographicCamera();
+  private readonly overlayMaterial = new ShaderMaterial({
+    vertexShader: OVERLAY_VERTEX,
+    fragmentShader: OVERLAY_FRAGMENT,
+    uniforms: { map: { value: null }, opacity: { value: 1 } },
+    transparent: true,
+    blending: NormalBlending,
+    depthTest: false,
+    depthWrite: false,
+  });
 
+  /**
+   * `layers` holds each layer's group under `root`, which a pass shows or
+   * hides for its own draw (SkyEngine.layerGroups).
+   */
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly camera: Camera,
     private readonly root: Object3D,
+    private readonly layers: ReadonlyMap<LayerId, Object3D>,
     private readonly hooks: RendererHooks,
   ) {
     // No antialiasing: every tile is a textured quad drawn edge to edge, and
@@ -64,6 +129,9 @@ export class SkyRenderer {
     // Nothing in the scene moves on its own. The layers set every matrix themselves.
     this.scene.matrixAutoUpdate = false;
     this.scene.add(root);
+    const quad = new Mesh(new PlaneGeometry(2, 2), this.overlayMaterial);
+    quad.frustumCulled = false;
+    this.overlayScene.add(quad);
     this.observer = new ResizeObserver(this.measure);
     this.observer.observe(canvas);
     // three.js listens first: it calls preventDefault on loss, which is what
@@ -86,6 +154,8 @@ export class SkyRenderer {
     this.observer.disconnect();
     this.densityQuery?.removeEventListener('change', this.measure);
     this.scene.remove(this.root);
+    this.releaseOverlay();
+    this.overlayMaterial.dispose();
     this.gl.dispose();
   }
 
@@ -109,9 +179,61 @@ export class SkyRenderer {
     this.uploads = 0;
     this.uploadStart = performance.now();
     const again = this.hooks.frame(this.uploadStart, this.dpr, this.upload);
-    this.gl.render(this.scene, this.camera);
+    this.draw(this.hooks.plan(this.canvas.width));
     if (again) this.invalidate();
   };
+
+  /** Draw every pass of the plan, then lay the overlay over the canvas if a pass drew into it. */
+  private draw(plan: RenderPlan): void {
+    const { gl, layers } = this;
+    const shown = new Map([...layers].map(([id, group]) => [id, group.visible]));
+    let overlay: WebGLRenderTarget | null = null;
+    for (const pass of plan.passes) {
+      for (const [id, group] of layers) group.visible = pass.layers.includes(id);
+      if (pass.overlay) overlay = this.overlayTarget();
+      gl.setRenderTarget(pass.overlay ? overlay : null);
+      if (pass.columns) {
+        // The scissor is in CSS pixels on the canvas, which three.js scales by
+        // the pixel ratio, and in the target's own pixels on a target.
+        const scale = pass.overlay ? 1 : gl.getPixelRatio();
+        gl.setScissor(pass.columns.x / scale, 0, pass.columns.width / scale, this.canvas.height / scale);
+        gl.setScissorTest(true);
+      } else {
+        gl.setScissorTest(false);
+      }
+      gl.render(this.scene, this.camera);
+    }
+    gl.setScissorTest(false);
+    gl.setRenderTarget(null);
+    for (const [id, group] of layers) group.visible = shown.get(id)!;
+
+    if (!overlay) {
+      this.releaseOverlay();
+      return;
+    }
+    this.overlayMaterial.uniforms.map!.value = overlay.texture;
+    this.overlayMaterial.uniforms.opacity!.value = plan.overlayOpacity;
+    gl.autoClear = false;
+    gl.render(this.overlayScene, this.overlayCamera);
+    gl.autoClear = true;
+  }
+
+  /** The overlay target, at the drawing buffer's size. */
+  private overlayTarget(): WebGLRenderTarget {
+    const { width, height } = this.canvas;
+    if (!this.overlay) {
+      this.overlay = new WebGLRenderTarget(width, height, { colorSpace: SRGBColorSpace, depthBuffer: false });
+    } else if (this.overlay.width !== width || this.overlay.height !== height) {
+      this.overlay.setSize(width, height);
+    }
+    return this.overlay;
+  }
+
+  private releaseOverlay(): void {
+    this.overlay?.dispose();
+    this.overlay = null;
+    this.overlayMaterial.uniforms.map!.value = null;
+  }
 
   private readonly upload = (texture: Texture): boolean => {
     if (this.uploads >= UPLOADS_PER_FRAME) return false;
