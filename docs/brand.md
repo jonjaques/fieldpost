@@ -33,6 +33,8 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | Default browser and social title | Fieldpost · Roman sky atlas |
 | Observation title | {Observation name} · Fieldpost |
 | Untargeted shared view title | A sky view · Fieldpost |
+| Compare title, inside an observation | {Left telescope} and {Right telescope}, {Observation name} · Fieldpost |
+| Compare title, anywhere else | {Left telescope} and {Right telescope} compared · Fieldpost |
 | Link control | Copy link to view |
 | Success announcement | Link copied |
 | Clipboard failure with selectable URL | Copy this URL to share your view. |

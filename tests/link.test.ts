@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { viewTitle } from '../shared/brand';
 import { CATALOG_LAYERS } from '../shared/catalog';
-import { COMPARE_MODES, type Comparison } from '../shared/compare';
+import { comparedLayers, COMPARE_MODES, type Comparison } from '../shared/compare';
 import { FOOTPRINTS, homeView, observationAt, stackIndex } from '../shared/footprint';
 import { ALL_LAYERS, LAYER_IDS, type LayerId, type LayerSet } from '../shared/layers';
 import { DEFAULT_BACKDROP_ID, DEFAULT_LINK_FOV, readLink, writeLink, type Link } from '../shared/link';
@@ -175,19 +175,34 @@ describe('the client and the Worker read an address the same way', () => {
     const view = new SkyView();
     view.resize(1440, 900);
     view.set(link.view ?? homeView(view));
-    return viewTitle(link.view === null, observationAt(view.forward, view.fov, link.layers)?.image.title ?? null);
+    const shown = link.compare ? comparedLayers(link.compare) : link.layers;
+    const observation = observationAt(view.forward, view.fov, shown)?.image.title ?? null;
+    return viewTitle(link.view === null, observation, link.compare);
   }
 
-  test('they title a view the same under every combination of layers', () => {
+  test('they title a view the same under every combination of layers and comparisons', () => {
+    const states = [
+      '',
+      '&layers=roman',
+      '&layers=hubble,webb',
+      '&layers=webb',
+      '&layers=none',
+      '&cmp=hubble,roman',
+      '&cmp=roman,webb&mode=fade&split=30',
+      '&cmp=webb,hubble&mode=blink',
+      '&cmp=webb,roman&layers=hubble',
+      '&cmp=hubble,chandra&layers=roman',
+    ];
     for (const { center } of FOOTPRINTS) {
       const [ra, dec] = vecToRadec(center);
       for (const fov of [0.05, 0.5, 5, 100]) {
-        for (const layers of ['', '&layers=roman', '&layers=hubble,webb', '&layers=webb', '&layers=none']) {
-          const search = `ra=${ra}&dec=${dec}&fov=${fov}${layers}`;
+        for (const state of states) {
+          const search = `ra=${ra}&dec=${dec}&fov=${fov}${state}`;
           expect(pageMeta(new URLSearchParams(search)).title).toBe(clientTitle(search));
         }
       }
     }
+    for (const state of states) expect(pageMeta(new URLSearchParams(state)).title).toBe(clientTitle(state));
   });
 
   // Carina's center, where a missing coordinate used to be filled in from the engine's starting view.
@@ -412,5 +427,48 @@ describe('comparisons in a link', () => {
         }
       }
     }
+  });
+});
+
+describe('the preview of a compare link', () => {
+  const at = (id: string, fov: number) => {
+    const footprint = FOOTPRINTS.find((candidate) => candidate.image.id === id)!;
+    const [ra, dec] = vecToRadec(footprint.center);
+    return `ra=${ra}&dec=${dec}&fov=${fov}`;
+  };
+
+  test('names both sides, left first, and the observation the view is in', () => {
+    expect(pageMeta(new URLSearchParams(`${at('orion', 1.6)}&cmp=hubble,roman`)).title).toBe(
+      'Hubble and Roman, Orion Nebula · Fieldpost',
+    );
+    expect(pageMeta(new URLSearchParams(`${at('orion', 1.6)}&cmp=roman,hubble&mode=fade`)).title).toBe(
+      'Roman and Hubble, Orion Nebula · Fieldpost',
+    );
+    // Zoomed in on Webb's Cosmic Cliffs, it is the observation the view is in.
+    expect(pageMeta(new URLSearchParams(`${at('webb-weic2205a', 0.15)}&cmp=webb,roman`)).title).toBe(
+      'Webb and Roman, Cosmic Cliffs · Fieldpost',
+    );
+  });
+
+  test('chooses among the two layers compared, whatever the plain view has on', () => {
+    // With only Hubble on in the plain view, the comparison still lets Roman's Orion take the title.
+    const search = `${at('orion', 1.6)}&layers=hubble&cmp=webb,roman`;
+    expect(pageMeta(new URLSearchParams(search)).title).toBe('Webb and Roman, Orion Nebula · Fieldpost');
+    expect(pageMeta(new URLSearchParams(search)).description).toContain(
+      FOOTPRINTS.find((footprint) => footprint.image.id === 'orion')!.image.blurb,
+    );
+  });
+
+  test('outside every observation, and at home, says what is compared', () => {
+    expect(pageMeta(new URLSearchParams('ra=150&dec=20&fov=10&cmp=hubble,roman')).title).toBe(
+      'Hubble and Roman compared · Fieldpost',
+    );
+    expect(pageMeta(new URLSearchParams('cmp=hubble,roman&mode=blink')).title).toBe('Hubble and Roman compared · Fieldpost');
+  });
+
+  test('a refused comparison is titled as the plain view', () => {
+    expect(pageMeta(new URLSearchParams(`${at('orion', 1.6)}&layers=roman&cmp=hubble,chandra`)).title).toBe(
+      'Orion Nebula · Fieldpost',
+    );
   });
 });

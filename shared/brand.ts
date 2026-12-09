@@ -4,6 +4,7 @@
  * writes the same titles into link previews for crawlers that run no script.
  */
 
+import type { Comparison } from './compare';
 import type { LayerId } from './layers';
 
 export const BRAND_NAME = 'Fieldpost';
@@ -74,12 +75,20 @@ export function dateLabel(observed: string | null, released: string): string {
 }
 
 /**
- * The page title for a view.
+ * The page title for a view. A comparison names both sides, left first:
+ * "Hubble and Roman, Orion Nebula · Fieldpost" inside an observation, and
+ * "Hubble and Roman compared · Fieldpost" anywhere else, the home view
+ * included, since a link to it still opens comparing.
  *
  * @param home True for the opening overview, whose address has no coordinates.
- * @param observation The Roman image the view is centered inside, if any.
+ * @param observation The observation the view is in, if any (observationAt in shared/footprint.ts).
+ * @param compared The comparison shown, or null for the plain view.
  */
-export function viewTitle(home: boolean, observation: string | null): string {
+export function viewTitle(home: boolean, observation: string | null, compared: Comparison | null = null): string {
+  if (compared) {
+    const sides = `${LAYER_NAME[compared.left]} and ${LAYER_NAME[compared.right]}`;
+    return !home && observation ? `${sides}, ${observation} · ${BRAND_NAME}` : `${sides} compared · ${BRAND_NAME}`;
+  }
   if (home) return `${BRAND_NAME} · Roman sky atlas`;
   if (observation) return `${observation} · ${BRAND_NAME}`;
   return `A sky view · ${BRAND_NAME}`;
