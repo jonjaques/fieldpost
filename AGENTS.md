@@ -53,6 +53,17 @@ bun run preview     # a production build, with the service worker
 - `data/` holds tens of gigabytes of downloaded masters and tiles and is not in git. Never delete or rewrite it.
 - Check that port 5173 is free before you start a server, and stop the server you started when you finish.
 
+## Worktrees
+
+Several agents work on Fieldpost at once, each in its own git worktree. Set up and work so that yours does not get in the way of the others.
+
+- Start new work in a new worktree on a new branch from `main`, unless you were handed one. Do not switch the branch of a checkout you did not create, since another session may be using it.
+- Run `bun install` in a fresh worktree. `node_modules/`, `dist/` and `.wrangler/` belong to each worktree and are not shared.
+- `data/` exists only in the main checkout. Without it, dev has no tiles on disk and its simulated bucket is empty, so images do not load. To see them, link it from your worktree with `ln -s <main checkout>/data data`, which git ignores, and treat it as read-only. Run `scripts/repackage.ts` and `scripts/mirror-dzi.ts` only from the main checkout.
+- Vite takes the next free port when 5173 is in use. Read the URL it prints rather than assuming 5173, and stop only the server you started.
+- `.dev.vars` is not in a new worktree. Do not copy it over. It holds secrets, and dev needs no setup without it.
+- When your branch is merged or abandoned, leave removing the worktree to the session that made it or to the project owner.
+
 ## Git
 
 - Work on a feature branch, never on `main`.

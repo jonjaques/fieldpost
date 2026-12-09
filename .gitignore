@@ -6,7 +6,7 @@ dist/
 .DS_Store
 
 # Downloaded masters, mirrored tiles and repackaged pyramids (tens of GB).
-data/
+/data
 
 # Per-session state from the impeccable design hook. config.json is shared and tracked.
 .impeccable/hook.cache.json
