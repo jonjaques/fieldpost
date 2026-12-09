@@ -1,0 +1,710 @@
+[
+  {
+    "id": "hubble-heic0601a",
+    "layer": "hubble",
+    "archiveId": "heic0601a",
+    "title": "Orion Nebula",
+    "blurb": "More than 3,000 stars of various sizes appear in this sharpest view of the Orion Nebula, some of them never seen in visible light before.",
+    "instrument": "ACS",
+    "filters": [
+      "B 435 nm",
+      "V 555 nm",
+      "H-alpha 658 nm",
+      "I 775 nm",
+      "Z 850 nm"
+    ],
+    "released": "2006-01-11",
+    "width": 18000,
+    "height": 18000,
+    "wcs": {
+      "crval": [
+        83.7905320053,
+        -5.41397796614
+      ],
+      "crpix": [
+        9000,
+        9000
+      ],
+      "cd": [
+        -0.0000278028143237,
+        0,
+        0,
+        0.0000278028143237
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 15,
+      "minLevel": 9
+    },
+    "credit": "NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/heic0601a/",
+    "astrometryNote": "Data is calculated based on Simbad coordinates! Using this image as an overlay on a DSS background, a 5 arcsec (or so) difference is expected to be seen!"
+  },
+  {
+    "id": "hubble-heic0910j",
+    "layer": "hubble",
+    "archiveId": "heic0910j",
+    "title": "Supernova remnant N132D",
+    "blurb": "These glowing wisps are the remains of a star 10 to 15 times the mass of the Sun, seen exploding as a supernova 3,000 years ago.",
+    "instrument": "ACS and WFC3",
+    "filters": [
+      "SII 673 nm",
+      "B 475 nm",
+      "Z 850 nm",
+      "H-alpha + Nii 658 nm"
+    ],
+    "released": "2009-09-09",
+    "width": 3650,
+    "height": 3105,
+    "wcs": {
+      "crval": [
+        81.2583340729,
+        -69.6421076198
+      ],
+      "crpix": [
+        1825,
+        1552.5
+      ],
+      "cd": [
+        0.000010285987977317125,
+        0.000009333308965843095,
+        0.000009333308965843095,
+        -0.000010285987977317125
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 12,
+      "minLevel": 9
+    },
+    "credit": "NASA, ESA and the Hubble SM4 ERO Team",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/heic0910j/"
+  },
+  {
+    "id": "hubble-heic1606a",
+    "layer": "hubble",
+    "archiveId": "heic1606a",
+    "title": "Galactic center",
+    "blurb": "The Milky Way's supermassive black hole sits at the center of this nuclear star cluster, and at the center of this infrared image.",
+    "instrument": "WFC3",
+    "filters": [
+      "H2O/CH4 continuum 1.274 μm",
+      "H2O/CH4 line 1.384 μm",
+      "H2O and NH3 1.532 μm"
+    ],
+    "released": "2016-03-31",
+    "width": 5174,
+    "height": 4469,
+    "wcs": {
+      "crval": [
+        266.417569626,
+        -29.0086209331
+      ],
+      "crpix": [
+        2587,
+        2234.5
+      ],
+      "cd": [
+        -0.000014747151637048715,
+        -0.00001472657509073647,
+        -0.00001472657509073647,
+        0.000014747151637048715
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 13,
+      "minLevel": 9
+    },
+    "credit": "NASA, ESA, and the Hubble Heritage Team (STScI/AURA) Acknowledgment: NASA, ESA, T. Do and A. Ghez (UCLA), and V. Bajaj (STScI)",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/heic1606a/"
+  },
+  {
+    "id": "hubble-opo0511a",
+    "layer": "hubble",
+    "archiveId": "opo0511a",
+    "title": "NGC 1316 dust lanes",
+    "blurb": "Loops and blobs of dust in the giant elliptical galaxy NGC 1316 show that it formed from a past merger of two gas-rich galaxies.",
+    "instrument": "ACS",
+    "filters": [
+      "B 435 nm",
+      "V 555 nm",
+      "I 814 nm"
+    ],
+    "released": "2005-03-31",
+    "width": 3228,
+    "height": 3280,
+    "wcs": {
+      "crval": [
+        50.6738956,
+        -37.2082778
+      ],
+      "crpix": [
+        1615,
+        1641
+      ],
+      "cd": [
+        0.0000020777313325025245,
+        0.000013725752038013236,
+        0.000013738358208850534,
+        -0.0000020758248284113255
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 12,
+      "minLevel": 9
+    },
+    "credit": "NASA, ESA, and The Hubble Heritage Team (STScI/AURA)",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/opo0511a/",
+    "astrometryNote": "WCS info from NASA/Hubble"
+  },
+  {
+    "id": "hubble-opo0834a",
+    "layer": "hubble",
+    "archiveId": "opo0834a",
+    "title": "NGC 3324",
+    "blurb": "NGC 3324 sits at the northwest corner of the Carina Nebula, home of the Keyhole Nebula and the outbursting star Eta Carinae.",
+    "instrument": "WFPC2 and ACS",
+    "filters": [
+      "Oiii 502 nm",
+      "H-alpha + Nii 658 nm",
+      "Sii 673 nm"
+    ],
+    "released": "2008-10-02",
+    "width": 7757,
+    "height": 3041,
+    "wcs": {
+      "crval": [
+        159.2358636,
+        -58.6368735
+      ],
+      "crpix": [
+        3879.5,
+        1521.5
+      ],
+      "cd": [
+        0.0000023884582659835634,
+        0.000013615118595588403,
+        0.000013615087076903135,
+        -0.000002388463795222116
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 13,
+      "minLevel": 9
+    },
+    "credit": "NASA, ESA, and The Hubble Heritage Team (STScI/AURA)",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/opo0834a/"
+  },
+  {
+    "id": "hubble-opo0902b",
+    "layer": "hubble",
+    "archiveId": "opo0902b",
+    "title": "Galactic center mosaic",
+    "blurb": "The sharpest infrared survey of the galactic center to date reveals a new population of massive stars in the central 300 by 115 light-years.",
+    "instrument": "NICMOS",
+    "filters": [
+      "Near-IR"
+    ],
+    "released": "2009-01-05",
+    "width": 11700,
+    "height": 4500,
+    "wcs": {
+      "crval": [
+        266.375302089,
+        -28.9882482738
+      ],
+      "crpix": [
+        5850,
+        2250
+      ],
+      "cd": [
+        -0.00002895539166583352,
+        -0.00004736216262778755,
+        -0.00004736216262778755,
+        0.00002895539166583352
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 14,
+      "minLevel": 9
+    },
+    "credit": "NASA, ESA and Q.D. Wang (University of Massachusetts, Amherst)",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/opo0902b/"
+  },
+  {
+    "id": "hubble-opo9545a1",
+    "layer": "hubble",
+    "archiveId": "opo9545a1",
+    "title": "Center of the Orion Nebula",
+    "blurb": "This panorama of the center of the Orion Nebula was composited from a mosaic of 15 separate Hubble fields.",
+    "instrument": "WFPC2",
+    "filters": [
+      "Oiii 502 nm",
+      "H-alpha 656 nm",
+      "Nii 658 nm"
+    ],
+    "released": "1995-11-20",
+    "width": 4999,
+    "height": 5999,
+    "wcs": {
+      "crval": [
+        83.8030740673,
+        -5.3864183621
+      ],
+      "crpix": [
+        2499.5,
+        2999.5
+      ],
+      "cd": [
+        -0.000027721797954076995,
+        6.773726565051176e-8,
+        6.773726565051176e-8,
+        0.000027721797954076995
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 13,
+      "minLevel": 9
+    },
+    "credit": "C.R. O'Dell (Rice University), and NASA/ESA",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/opo9545a1/"
+  },
+  {
+    "id": "hubble-potw1317a",
+    "layer": "hubble",
+    "archiveId": "potw1317a",
+    "title": "Supernova remnant 0519-69.0",
+    "blurb": "These thin red shells are the remains of a white dwarf star that exploded as a supernova around 600 years ago.",
+    "instrument": "ACS",
+    "filters": [
+      "V 550 nm",
+      "R 658 nm"
+    ],
+    "released": "2013-04-29",
+    "width": 3995,
+    "height": 1940,
+    "wcs": {
+      "crval": [
+        79.892862164,
+        -69.0349624314
+      ],
+      "crpix": [
+        1997,
+        970
+      ],
+      "cd": [
+        0.000009129169743125699,
+        0.00001045759255425422,
+        0.00001045759255425422,
+        -0.000009129169743125699
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 12,
+      "minLevel": 9
+    },
+    "credit": "ESA/Hubble & NASA. Acknowledgement: Claude Cornen",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/potw1317a/"
+  },
+  {
+    "id": "hubble-potw1840a",
+    "layer": "hubble",
+    "archiveId": "potw1840a",
+    "title": "Star cluster NGC 1898",
+    "blurb": "The globular cluster NGC 1898 lies toward the center of the Large Magellanic Cloud, one of our closest cosmic neighbors.",
+    "instrument": "WFC3 and ACS",
+    "filters": [
+      "B 438 nm",
+      "I 814 nm",
+      "g 475 nm",
+      "U 336 nm"
+    ],
+    "released": "2018-10-01",
+    "width": 2913,
+    "height": 2865,
+    "wcs": {
+      "crval": [
+        79.1794638346,
+        -69.6564640254
+      ],
+      "crpix": [
+        1456.5,
+        1432.5
+      ],
+      "cd": [
+        0.0000027854926344420915,
+        -0.000010632786275637156,
+        -0.000010632786275637156,
+        -0.0000027854926344420915
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 12,
+      "minLevel": 9
+    },
+    "credit": "ESA/Hubble & NASA",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/potw1840a/"
+  },
+  {
+    "id": "hubble-potw2148a",
+    "layer": "hubble",
+    "archiveId": "potw2148a",
+    "title": "NGC 1317",
+    "blurb": "The spiral galaxy NGC 1317 is one of a pair, but its larger neighbor NGC 1316 lies just outside this field of view.",
+    "instrument": "WFC3",
+    "filters": [
+      "I 814 nm",
+      "V 555 nm",
+      "B 438 nm",
+      "U 336 nm",
+      "UV 275 nm"
+    ],
+    "released": "2021-11-29",
+    "width": 3821,
+    "height": 3896,
+    "wcs": {
+      "crval": [
+        50.694618154905825,
+        -37.09954790778107
+      ],
+      "crpix": [
+        1910.5,
+        1948
+      ],
+      "cd": [
+        0.000010221576157085712,
+        0.000004092478161025981,
+        0.000004092478161025981,
+        -0.000010221576157085712
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 12,
+      "minLevel": 9
+    },
+    "credit": "ESA/Hubble & NASA, J. Lee and the PHANGS-HST Team",
+    "license": "CC BY 4.0",
+    "href": "https://esahubble.org/images/potw2148a/"
+  },
+  {
+    "id": "webb-potm2605a",
+    "layer": "webb",
+    "archiveId": "potm2605a",
+    "title": "OMC-2 young stars",
+    "blurb": "A small northern part of OMC-2, just north of the Orion Nebula, holds stars at every stage of formation, from the youngest embryos on.",
+    "instrument": "NIRCam",
+    "filters": [
+      "p-alpha 1.87 μm",
+      "2.1 μm",
+      "molecular hydrogen 2.12 μm",
+      "3.6 μm",
+      "4.44 μm",
+      "4.8 μm"
+    ],
+    "released": "2026-06-05",
+    "width": 12846,
+    "height": 7556,
+    "wcs": {
+      "crval": [
+        83.85874481228858,
+        -5.1105886788260895
+      ],
+      "crpix": [
+        6423,
+        3778
+      ],
+      "cd": [
+        -0.0000018893975158959002,
+        0.000008466559753847877,
+        0.000008466559753847877,
+        0.0000018893975158959002
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 14,
+      "minLevel": 9
+    },
+    "credit": "ESA/Webb, NASA & CSA, T. Megeath, M. Zamani (ESA/Webb) Acknowledgement: M. H. Özsaraç",
+    "license": "CC BY 4.0",
+    "href": "https://esawebb.org/images/potm2605a/"
+  },
+  {
+    "id": "webb-weic2205a",
+    "layer": "webb",
+    "archiveId": "weic2205a",
+    "title": "Cosmic Cliffs",
+    "blurb": "The Cosmic Cliffs are the edge of a gigantic cavity in NGC 3324, carved by the radiation and winds of massive, hot, young stars.",
+    "instrument": "NIRCam",
+    "filters": [
+      "900 nm",
+      "P-alpha 1.87 μm",
+      "2.0 μm",
+      "molecular hydrogen 4.7 μm",
+      "PAH 3.35 μm",
+      "4.44 μm"
+    ],
+    "released": "2022-07-12",
+    "width": 14575,
+    "height": 8441,
+    "wcs": {
+      "crval": [
+        159.21261854583,
+        -58.62001801087
+      ],
+      "crpix": [
+        7299.61155348266,
+        4191.47108627124
+      ],
+      "cd": [
+        0.0000018725351275850886,
+        0.000008120570661281134,
+        0.000008120570661281134,
+        -0.0000018725351275850886
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 14,
+      "minLevel": 9
+    },
+    "credit": "NASA, ESA, CSA, and STScI",
+    "license": "CC BY 4.0",
+    "href": "https://esawebb.org/images/weic2205a/"
+  },
+  {
+    "id": "webb-weic2315b",
+    "layer": "webb",
+    "archiveId": "weic2315b",
+    "title": "Orion Bar",
+    "blurb": "The Orion Bar, bathed in harsh ultraviolet light from the Trapezium Cluster, is an area of intense star formation and active astrochemistry.",
+    "instrument": "NIRCam",
+    "filters": [
+      "4.8 μm",
+      "1.4 μm",
+      "1.62 μm",
+      "1.64 μm",
+      "1.82 μm",
+      "P-alpha 1.87 μm",
+      "methane 2.1 μm",
+      "molecular hydrogen 2.12 μm",
+      "2.77 μm",
+      "water ice 3.0 μm",
+      "PAH 3.35 μm",
+      "molecular hydrogen 3.23 μm",
+      "molecular hydrogen 4.7 μm"
+    ],
+    "released": "2023-06-26",
+    "width": 4049,
+    "height": 4500,
+    "wcs": {
+      "crval": [
+        83.84280015563591,
+        -5.408231415193022
+      ],
+      "crpix": [
+        2024.5,
+        2250
+      ],
+      "cd": [
+        7.451648375844903e-7,
+        -0.000008517273067769314,
+        -0.000008517273067769314,
+        -7.451648375844903e-7
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 13,
+      "minLevel": 9
+    },
+    "credit": "ESA/Webb, NASA, CSA, M. Zamani (ESA/Webb), the PDRs4All ERS Team",
+    "license": "CC BY 4.0",
+    "href": "https://esawebb.org/images/weic2315b/"
+  },
+  {
+    "id": "webb-weic2328a",
+    "layer": "webb",
+    "archiveId": "weic2328a",
+    "title": "Sagittarius C",
+    "blurb": "An estimated 500,000 stars shine in this view of the Sagittarius C region, a 50 light-year-wide part of the Milky Way's dense center.",
+    "instrument": "NIRCam",
+    "filters": [
+      "1.62 μm",
+      "Br-alpha 4.05 μm",
+      "3.6 μm",
+      "molecular hydrogen 4.7 μm"
+    ],
+    "released": "2023-11-20",
+    "width": 5733,
+    "height": 2169,
+    "wcs": {
+      "crval": [
+        266.17032660119,
+        -29.44766069844
+      ],
+      "crpix": [
+        2876.22489890461,
+        1090.91449015667
+      ],
+      "cd": [
+        4.7707e-7,
+        0.00001740369,
+        0.00001740369,
+        -4.7707e-7
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 13,
+      "minLevel": 9
+    },
+    "credit": "NASA, ESA, CSA, STScI, S. Crowe (UVA)",
+    "license": "CC BY 4.0",
+    "href": "https://esawebb.org/images/weic2328a/"
+  },
+  {
+    "id": "webb-weic2520a",
+    "layer": "webb",
+    "archiveId": "weic2520a",
+    "title": "Sagittarius B2",
+    "blurb": "Stars, gas and cosmic dust in the Sagittarius B2 molecular cloud, near the center of our galaxy, glow in near-infrared light.",
+    "instrument": "NIRCam",
+    "filters": [
+      "1.5 μm",
+      "1.82 μm",
+      "P-alpha 1.87 μm",
+      "molecular hydrogen 2.12 μm",
+      "methane 2.1 μm",
+      "3.0 μm",
+      "3.6 μm",
+      "Br-alpha 4.05 μm",
+      "4.1 μm",
+      "CO 4.66 μm",
+      "4.8 μm"
+    ],
+    "released": "2025-09-24",
+    "width": 11256,
+    "height": 4877,
+    "wcs": {
+      "crval": [
+        266.83469913606916,
+        -28.397777078927504
+      ],
+      "crpix": [
+        5628,
+        2438.5
+      ],
+      "cd": [
+        3.0266067558347e-8,
+        0.000008670554451550629,
+        0.000008670554451550629,
+        -3.0266067558347e-8
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 14,
+      "minLevel": 9
+    },
+    "credit": "NASA, ESA, CSA, STScI, A. Ginsburg (University of Florida), N. Budaiev (University of Florida), T. Yoo (University of Florida). Image processing: A. Pagan (STScI)",
+    "license": "CC BY 4.0",
+    "href": "https://esawebb.org/images/weic2520a/"
+  },
+  {
+    "id": "webb-weic2617a",
+    "layer": "webb",
+    "archiveId": "weic2617a",
+    "title": "IRS 3 field at Sagittarius A*",
+    "blurb": "The evolved star IRS 3, just 0.55 light-years from Sagittarius A*, keeps forming dust and water despite the black hole's intense radiation.",
+    "instrument": "MIRI and NIRCam",
+    "filters": [
+      "5.6 μm",
+      "PAH 7.7 μm",
+      "Silicate 10.0 μm",
+      "12.8 μm",
+      "15.0 μm",
+      "1.15 μm",
+      "molecular hydrogen 2.12 μm",
+      "molecular hydrogen 3.23 μm",
+      "Br-alpha 4.05 μm"
+    ],
+    "released": "2026-08-11",
+    "width": 4756,
+    "height": 3454,
+    "wcs": {
+      "crval": [
+        266.41686977168246,
+        -29.007791347114615
+      ],
+      "crpix": [
+        2378,
+        1727
+      ],
+      "cd": [
+        -0.000008396036193022013,
+        0.000002240290189678431,
+        0.000002240290189678431,
+        0.000008396036193022013
+      ]
+    },
+    "pyramid": {
+      "tileSize": 512,
+      "overlap": 1,
+      "format": "webp",
+      "maxLevel": 13,
+      "minLevel": 9
+    },
+    "credit": "ESA/Webb, NASA & CSA, F. Peißker, J. Lu, F. Yusef-Zadeh, N. B. Sabha, C. Chan",
+    "license": "CC BY 4.0",
+    "href": "https://esawebb.org/images/weic2617a/"
+  }
+]
