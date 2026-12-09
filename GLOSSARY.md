@@ -53,7 +53,7 @@ The observation a view is in: the topmost one, in a switched-on layer, whose foo
 _Avoid_: current image, focused image
 
 **Native scale**:
-How many screen pixels one Roman pixel covers in a view. At 1 the observation is shown at full resolution.
+How many screen pixels one pixel of the selected observation covers in a view. At 1 the observation is shown at full resolution.
 
 **Motion**:
 Any change of view over time: a drag and its glide, a zoom, a nudge or a flight.

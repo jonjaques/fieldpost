@@ -43,9 +43,20 @@ export const SOURCE_LINK: Record<LayerId, string> = {
 /** A whole layer's credit, for the attribution line. Each observation still shows its own full credit. */
 export const LAYER_CREDIT: Record<LayerId, string> = {
   roman: 'NASA, STScI, Caltech/IPAC',
-  hubble: 'ESA/Hubble, CC BY 4.0',
-  webb: 'ESA/Webb, CC BY 4.0',
+  hubble: 'ESA/Hubble (CC BY 4.0)',
+  webb: 'ESA/Webb (CC BY 4.0)',
 };
+
+/**
+ * The image credits in the attribution line, one sentence per layer:
+ * "Roman images: NASA, STScI, Caltech/IPAC. Hubble images: ESA/Hubble (CC BY 4.0)."
+ */
+export function imageCredits(layers: readonly LayerId[]): string {
+  return layers.map((layer) => `${LAYER_NAME[layer]} images: ${LAYER_CREDIT[layer]}.`).join(' ');
+}
+
+/** Before the license link in an ESA observation's details: "Licensed under CC BY 4.0". */
+export const LICENSED_UNDER = 'Licensed under';
 
 /** What Fieldpost did to an ESA image, shown with it. ESA's license asks that changes be indicated. */
 export const ESA_EDITS =

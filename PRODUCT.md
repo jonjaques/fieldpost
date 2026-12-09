@@ -35,7 +35,7 @@ Fieldpost is an **independent, unofficial project**. It uses public-domain NASA 
 
 ## Capabilities and Constraints
 
-- **Catalog:** the six first-release mosaics, totaling 17.9 gigapixels: Milky Way Core, Orion Nebula, Large Magellanic Cloud, Carina Nebula Complex, Fornax A and Abell 3128. Their records are in `shared/catalog.ts`. The catalog is expected to grow with later Roman releases, so future work must not hard-code six.
+- **Catalog:** three layers, one per telescope. The Roman layer is the six first-release mosaics, totaling 17.9 gigapixels: Milky Way Core, Orion Nebula, Large Magellanic Cloud, Carina Nebula Complex, Fornax A and Abell 3128. The Hubble and Webb layers hold images of the same fields from ESA's archives, under CC BY 4.0. Their records are in `shared/catalog.ts` and `shared/esa-observations.json`. The catalog is expected to grow with later Roman releases, so future work must not hard-code six.
 - **Scope:** Fieldpost stays a focused viewer. It has no accounts, no uploads and no user-generated content. New capability should serve finding, understanding or sharing a view of the sky.
 - **Backdrops:** HiPS surveys from CDS: 2MASS color (default, near-infrared like Roman), DSS2 and Gaia DR3.
 - **Sharing:** the view lives in the query string (`ra`, `dec`, `fov`, `bg`). Previously shared links must keep working. The Worker writes link-preview metadata for crawlers, and every preview uses the brand's fallback card. There are no per-view rendered images.

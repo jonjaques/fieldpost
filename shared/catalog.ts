@@ -17,7 +17,7 @@
 
 import { ESA_EDITS, SOURCE_LINK } from './brand';
 import esaObservations from './esa-observations.json';
-import { layerRank, type LayerId } from './layers';
+import { LAYER_IDS, layerRank, type LayerId } from './layers';
 import repackaged from './repackaged.json';
 
 /** A FITS-style TAN projection. Pixel coordinates are 1-based with y up. */
@@ -341,6 +341,11 @@ export const CATALOG: CatalogImage[] = [
     .map(esaObservation)
     .sort((a, b) => layerRank(a.layer) - layerRank(b.layer)),
 ];
+
+/** The layers that hold at least one observation, bottom to top. Only these get a group in the panel. */
+export const CATALOG_LAYERS: readonly LayerId[] = LAYER_IDS.filter((layer) =>
+  CATALOG.some((image) => image.layer === layer),
+);
 
 export const CATALOG_BY_ID: ReadonlyMap<string, CatalogImage> = new Map(
   CATALOG.map((image) => [image.id, image]),

@@ -42,6 +42,8 @@ The renderer and the selection both follow that rule. [tileDrawOrder](src/viewer
 
 The home view fits the Roman layer only, so an image from another telescope never moves it.
 
+The panel ([ImagePanel](src/app/ImagePanel.tsx)) groups the observations by layer, Roman first, each group under a header with that layer's switch. Picking an observation whose layer is off switches the layer on. Sky labels name only switched-on layers, and an image inside a larger one is named only as the larger one's label fades ([skyLabel](shared/footprint.ts)), so the home view names Roman's six fields and the Hubble and Webb images inside them appear as you zoom in.
+
 [SkyEngine](src/viewer/engine.ts) keeps each layer's pyramids in a group of its own and knows which layers are on. A switched-off layer draws nothing and requests no tiles: what it had in flight is aborted, and its loaded tiles are the first the shared budget lets go. Its base tiles stay, so switching it back on shows something at once.
 
 ### Tiles
@@ -90,9 +92,9 @@ Link previews get the same titles. Crawlers run no script, so the Worker rewrite
 Fieldpost is a progressive web app, built by [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) in [vite.config.ts](vite.config.ts). Browsers offer to install it, and the installed app opens offline.
 
 - The service worker precaches the app shell: the page, the bundle and the icons. Every view is a query string on `/`, so any shared link opens from the cached page. The page is precached as `/`, the address the Worker serves, because static assets redirect `/index.html` there.
-- Roman tiles and HiPS backdrop tiles are cached as they are viewed, cache first, up to 1,500 and 800 entries and a month old. A place you have looked at stays visible offline.
+- Observation tiles and HiPS backdrop tiles are cached as they are viewed, cache first, up to 1,500 and 800 entries and a month old. A place you have looked at stays visible offline.
 - A new deploy installs in the background and waits. [UpdatePrompt](src/app/UpdatePrompt.tsx) offers a reload, and an open window checks for a new version every hour. The view is in the address, so reloading keeps it.
-- The manifest has one app shortcut per catalog image, built from the catalog in [shared/web-app-manifest.ts](shared/web-app-manifest.ts). Its `launch_handler` reuses a running window, so a shortcut does not open a second WebGL context.
+- The manifest has one app shortcut per Roman observation, built from the catalog in [shared/web-app-manifest.ts](shared/web-app-manifest.ts). Its `launch_handler` reuses a running window, so a shortcut does not open a second WebGL context.
 - The install icons in `public/` are cut from the favicon by `bun run icons` ([pwa-assets.config.ts](pwa-assets.config.ts)). They are committed, so builds never need sharp.
 
 The service worker is not registered under `bun run dev`. Use `bun run preview` to try it.
@@ -204,11 +206,11 @@ shared/layers.ts         the three layers, their stacking order and the set a vi
 shared/footprint.ts      where each image sits, which is drawn over which, which one a view is in, and the views that frame them
 shared/link.ts           reading and writing ra/dec/fov/bg/layers in an address
 shared/tile-address.ts   reading a tile's path back, for the Worker and the dev server
-shared/brand.ts          approved copy and page titles, for the client and the Worker
+shared/brand.ts          approved copy, layer names and credits, and page titles, for the client and the Worker
 shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
 src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, renderer (no React)
-src/app/                 React shell: canvas, panel, toolbar, readout, address and title
+src/app/                 React shell: canvas, panel and layer switches, toolbar, readout, address and title
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews
 public/                  favicons, install icons, lockups, stamp, share card, robots.txt, sitemap
@@ -218,6 +220,6 @@ tests/                   bun tests: catalog, sky math, footprints, stacking, lin
 
 ## Credits
 
-Roman images: NASA, STScI, Caltech/IPAC. Backdrops: 2MASS (UMass, IPAC/Caltech, NASA, NSF), DSS2 (STScI, Caltech, AAO, ROE; color composition by CDS), Gaia DR3 (ESA/Gaia/DPAC), all served as HiPS by the Centre de Données astronomiques de Strasbourg.
+Roman images: NASA, STScI, Caltech/IPAC. Hubble and Webb images: ESA/Hubble and ESA/Webb under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), each with its own credit line in the app; Fieldpost re-cut them into tiles and placed them by ESA's published coordinates. Backdrops: 2MASS (UMass, IPAC/Caltech, NASA, NSF), DSS2 (STScI, Caltech, AAO, ROE; color composition by CDS), Gaia DR3 (ESA/Gaia/DPAC), all served as HiPS by the Centre de Données astronomiques de Strasbourg.
 
 The wordmark is outlined from DejaVu Serif. Its license notice ships beside the lockups in [public/brand/notices.txt](public/brand/notices.txt).

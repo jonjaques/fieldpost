@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { CATALOG } from '../shared/catalog';
-import { FOOTPRINTS, footprintOf, observationAt, stackOrder, STACK } from '../shared/footprint';
+import { FOOTPRINTS, footprintOf, homeView, labelFade, observationAt, skyLabel, stackOrder, STACK } from '../shared/footprint';
 import { ALL_LAYERS, type LayerId } from '../shared/layers';
 import { radecToVec, vecToRadec } from '../src/sky/coords';
 import { FIRST_IMAGE_ORDER, LEVELS_PER_OBSERVATION, tileDrawOrder } from '../src/viewer/draw-order';
 import { SURVEYS } from '../src/viewer/surveys';
+import { SkyView } from '../src/viewer/view';
 import { esaImage } from './esa-fixtures';
 
 const orion = FOOTPRINTS.find((footprint) => footprint.image.id === 'orion')!;
@@ -108,5 +109,51 @@ describe('the selected observation', () => {
   test('a footprint that does not hold the center is passed over', () => {
     expect(webbAside.plane.contains(center)).toBe(false);
     expect(observationAt(webbAside.center, 0.05, ALL_LAYERS, stack)).toBe(webbAside);
+  });
+});
+
+describe('sky labels', () => {
+  const view = new SkyView();
+  view.resize(1440, 900);
+  const prominence = (footprint: typeof orion, layers = ALL_LAYERS) => skyLabel(footprint, view, layers, stack).prominence;
+
+  test('at home only Roman fields are named, not the images inside them', () => {
+    view.set(homeView(view));
+    for (const footprint of stack.filter((footprint) => footprint.image.layer === 'roman')) {
+      expect(prominence(footprint)).toBe(labelFade(footprint, view).prominence);
+    }
+    expect(prominence(orion)).toBe(1);
+    for (const inside of [hubbleWide, hubbleSmall, webb]) expect(prominence(inside)).toBe(0);
+  });
+
+  test("an image inside a field is named once the field's own label has faded, and only the outermost", () => {
+    view.set({ ra, dec, fov: 3 });
+    // Roman's Orion now fills the screen and the wide Hubble mosaic is still a speck.
+    expect(labelFade(orion, view).prominence).toBe(0);
+    expect(labelFade(hubbleWide, view).prominence).toBe(1);
+    expect(prominence(hubbleWide)).toBe(1);
+    expect(prominence(hubbleSmall)).toBe(0);
+    expect(prominence(webb)).toBe(0);
+  });
+
+  test('fades in as the label holding it back fades out', () => {
+    // Halfway through Roman's Orion fading, an image inside shows at half strength.
+    let fov = 3;
+    for (let i = 0; i < 60; i++) {
+      view.set({ ra, dec, fov });
+      const holder = labelFade(orion, view).prominence;
+      expect(prominence(hubbleWide)).toBeCloseTo(labelFade(hubbleWide, view).prominence * (1 - holder), 9);
+      fov *= 1.05;
+    }
+  });
+
+  test('a switched-off layer is never named, and never holds back a name', () => {
+    view.set({ ra, dec, fov: 3 });
+    expect(prominence(hubbleWide, on('roman', 'webb'))).toBe(0);
+    // With the wide Hubble mosaic off, the Webb frame inside it is named at once.
+    expect(prominence(webb, on('roman', 'webb'))).toBe(1);
+    view.set(homeView(view));
+    expect(prominence(orion, on('hubble', 'webb'))).toBe(0);
+    expect(prominence(hubbleWide, on('hubble', 'webb'))).toBe(1);
   });
 });

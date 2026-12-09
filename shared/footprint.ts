@@ -163,6 +163,50 @@ export function labelFade(footprint: Footprint, view: SkyView): { radius: number
   return { radius, prominence };
 }
 
+/** For each stack, each footprint's holders: larger footprints that hold its center. They never change. */
+const HOLDERS = new WeakMap<readonly Footprint[], Map<Footprint, Footprint[]>>();
+
+function holdersOf(footprint: Footprint, stack: readonly Footprint[]): Footprint[] {
+  let byFootprint = HOLDERS.get(stack);
+  if (!byFootprint) HOLDERS.set(stack, (byFootprint = new Map()));
+  let holders = byFootprint.get(footprint);
+  if (!holders) {
+    holders = stack.filter(
+      (other) => other !== footprint && other.area > footprint.area && other.plane.contains(footprint.center),
+    );
+    byFootprint.set(footprint, holders);
+  }
+  return holders;
+}
+
+/**
+ * A field's sky label as the visitor sees it, with layers: labelFade, held
+ * back by nesting. A label in a switched-off layer is gone. A label whose
+ * center lies inside a larger, switched-on observation waits for that
+ * observation's own label to fade, and fades in as it fades out.
+ *
+ * With 22 observations, most of them inside Roman's six fields, the home view
+ * would otherwise stack a dozen names on the galactic center and Orion.
+ * Instead it shows Roman's six, and the Hubble and Webb names inside a field
+ * appear as the visitor zooms in far enough for that field to speak for
+ * itself. `stack` is the catalog's unless a test passes its own.
+ */
+export function skyLabel(
+  footprint: Footprint,
+  view: SkyView,
+  layers: LayerSet = ALL_LAYERS,
+  stack: readonly Footprint[] = STACK,
+): { radius: number; prominence: number } {
+  const own = labelFade(footprint, view);
+  if (!layers.has(footprint.image.layer)) return { radius: own.radius, prominence: 0 };
+  let prominence = own.prominence;
+  for (const holder of holdersOf(footprint, stack)) {
+    if (prominence === 0) break;
+    if (layers.has(holder.image.layer)) prominence *= 1 - labelFade(holder, view).prominence;
+  }
+  return { radius: own.radius, prominence };
+}
+
 /**
  * How many CSS pixels one full-resolution image pixel covers. Measured at the
  * view center when that is inside the image, otherwise at the image's own

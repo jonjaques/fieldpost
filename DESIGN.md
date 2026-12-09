@@ -163,7 +163,7 @@ The system is dark-only and dense, and it stays out of the way. Panels float jus
 A cool, near-black night palette with warm paper text and a single warm coral postmark.
 
 ### Primary
-- **Postmark Coral** (`postmark-coral`): The active state and nothing else. It marks the pressed backdrop toggle, the 3 px leading rule on the current observation, the keyboard focus outline, and the brand stamp in the lockup. Text on coral is Night Ink.
+- **Postmark Coral** (`postmark-coral`): The active state and nothing else. It marks the pressed backdrop toggle, the track of a switched-on layer switch, the 3 px leading rule on the current observation, the keyboard focus outline, and the brand stamp in the lockup. Text on coral is Night Ink.
 
 ### Neutral
 - **Night Ink** (`night-ink`): The canvas edge, the `theme-color`, and the solid backing behind every element drawn over the sky: sky labels, the coordinate readout, the attribution, tooltips, the "Link copied" status and the sky status. Night Ink also forms the halo behind the focus ring, and the inset that keeps the ring apart from a coral fill.
@@ -175,7 +175,7 @@ A cool, near-black night palette with warm paper text and a single warm coral po
 - **Deep Space** (`deep-space`): The `main` element's black behind the WebGL canvas. It shows only before the backdrop loads or beyond the sky's edge.
 
 ### Named Rules
-**The Postmark Rule.** Coral marks only what is active, focused or branded. A coral hover, heading, link, icon or decorative accent breaks the rule. If coral appears somewhere that isn't the current selection, a pressed toggle, keyboard focus or the stamp, it is a mistake.
+**The Postmark Rule.** Coral marks only what is active, focused or branded. A coral hover, heading, link, icon or decorative accent breaks the rule. If coral appears somewhere that isn't the current selection, a pressed toggle, a switched-on layer switch, keyboard focus or the stamp, it is a mistake.
 
 **The Hands-Off Imagery Rule.** UI color never touches the science. Don't tint, grade, vignette or overlay a gradient on Roman mosaics or backdrop surveys.
 
@@ -263,20 +263,26 @@ A segmented control of outlined toggles (Divider Pewter) on Panel Slate, joined 
 - **Focus:** the shared coral focus ring.
 
 ### Panel toggle
-The row under the lockup is the list's one toggle: a single tab stop with `aria-expanded`. It reads "{Observation} · Roman · First images", with the observation name in Letter Paper at weight 500 and the collection in Mist; the collection truncates first. With no observation in view it reads "Roman · First images". The chevron sits at the row's end in a 28px column, under the About button, and turns over when the list opens. The row is 24px tall (28px plus `TOUCH_TARGET` on coarse pointers), 6.4px radius, with the Selected Graphite 50% hover. The view is in an observation only when the center falls in it and its radius spans at least 8% of the short side, the size at which its sky label starts to fade. Below that the image is a speck: the sky label names it and the panel toggle does not.
+The row under the lockup is the list's one toggle: a single tab stop with `aria-expanded`. It reads "{Observation} · Roman · First images", with the observation name in Letter Paper at weight 500 and the collection in Mist; the collection truncates first. A Hubble or Webb observation reads "{Observation} · Hubble" or "· Webb" instead, since it is not one of Roman's first images. With no observation in view it reads "Roman · First images". The chevron sits at the row's end in a 28px column, under the About button, and turns over when the list opens. The row is 24px tall (28px plus `TOUCH_TARGET` on coarse pointers), 6.4px radius, with the Selected Graphite 50% hover. The view is in an observation only when the center falls in it and its radius spans at least 8% of the short side, the size at which its sky label starts to fade. Below that the image is a speck: the sky label names it and the panel toggle does not.
 
 ### Navigation: the observation list
-The panel is the navigation. Each row pairs a 44px thumbnail (6.4px radius) with the observation name (Title) and the size and date (Label, Mist).
+The panel is the navigation. Observations are grouped by layer, Roman first, then Hubble, then Webb; a layer with no observations has no group. Each group opens with a header: the telescope's name at 12px weight 600 and the layer switch at the row's end. The header sticks to the top of the list while its rows scroll under it, so the switch stays in reach on a phone, and it wears the panel's own Panel Slate so rows pass cleanly beneath it.
+
+Each row pairs a 44px thumbnail (6.4px radius) with the observation name (Title) and the size and date (Label, Mist). Roman rows give the observation dates; Hubble and Webb rows give "Released {year}", so a release is never read as an exposure.
 - **Hover:** Selected Graphite at 50%.
-- **Current:** a 3px Postmark Coral leading rule, a filled Selected Graphite background, and `aria-current="true"`. The current row expands below to show the blurb, monospace filter chips, the credit line and an external "Caption and downloads at NASA" link with an up-right arrow.
+- **Switched off:** the layer's rows stay listed at 60% opacity. Picking one switches the layer back on and flies there.
+- **Current:** a 3px Postmark Coral leading rule, a filled Selected Graphite background, and `aria-current="true"`. The current row expands below to show the blurb, the instrument in Mist before the monospace filter chips, the credit line verbatim, and an external source link with an up-right arrow ("Caption and downloads at NASA", "at ESA/Hubble" or "at ESA/Webb"). A Hubble or Webb observation also shows "Licensed under CC BY 4.0", with the license name underlined in Letter Paper as a link, and the note that Fieldpost re-cut its tiles from ESA's original and placed them by ESA's published coordinates. These lines are Credit size in Mist.
+
+### Layer switch
+One per layer, in the group header. A 32 by 18px pill with a 14px thumb: switched on, a Postmark Coral track and a Night Ink thumb at the end; switched off, a Divider Pewter track and a Letter Paper thumb at the start. The thumb slides, except under reduced motion. It is a native button with `role="switch"`, named by the header's label, so Space and Enter toggle it and screen readers read "Hubble, switch, on". The label spans the header and the header is 44px tall on coarse pointers, so the whole header row is the hit area. Focus is the shared ring; on a switched-on switch it adds the 2px Night Ink inset that the pressed backdrop toggle uses.
 
 ### Sky label (signature)
-A circle and a name tag on the sky for each Roman field. The ring is 1px Letter Paper at 70% with a dark keyline, and becomes fully opaque on hover. The name sits 6px below the ring, at 12px weight 600, on solid Night Ink with a 4.8px radius. On hover the tag fills with Selected Graphite. Only the name takes clicks, so a drag that starts over the field still moves the sky. On coarse pointers an invisible area grows the name to a 44px target without touching the ring. Labels fade out as a field's on-screen radius grows from 8% to 16% of the shorter screen side. The layer is a pointer shortcut only: the observation list offers the same fly-to, so the labels are hidden from assistive tech and kept out of the Tab order.
+A circle and a name tag on the sky for each field in a switched-on layer. The ring is 1px Letter Paper at 70% with a dark keyline, and becomes fully opaque on hover. The name sits 6px below the ring, at 12px weight 600, on solid Night Ink with a 4.8px radius. On hover the tag fills with Selected Graphite. Only the name takes clicks, so a drag that starts over the field still moves the sky. On coarse pointers an invisible area grows the name to a 44px target without touching the ring. Labels fade out as a field's on-screen radius grows from 8% to 16% of the shorter screen side. A field inside a larger switched-on field is labeled only as the larger one's label fades, so the home view names Roman's six and nothing inside them, and the Hubble and Webb names appear as you zoom into a field. Their tags add the telescope in Mist at weight 400: "Orion Nebula · Hubble". The layer is a pointer shortcut only: the observation list offers the same fly-to, so the labels are hidden from assistive tech and kept out of the Tab order.
 
 ### Coordinate readout (signature)
 A Night Ink plate in the bottom-left corner, 8px radius, with a 1px border and Sky lift. It is a two-column definition list in tabular monospace: RA, Dec, Field, and Zoom while the view is in an observation. Keys are Mist and values are Letter Paper. Precision grows below a 1° field. The value column is at least 14ch wide, the width of the finest coordinates, so the plate holds its size as digits come and go.
 
-The Zoom key explains itself: a dotted underline in Mist marks it as a button, and on hover, tap, Enter or Space it opens "100% is one Roman pixel per screen pixel" above the whole plate, so the tip never covers the value. The tip wears the tooltip plate.
+The Zoom key explains itself: a dotted underline in Mist marks it as a button, and on hover, tap, Enter or Space it opens "100% is one Roman pixel per screen pixel" above the whole plate, naming the selected observation's telescope, so the tip never covers the value. The tip wears the tooltip plate.
 
 ### Sky stage
 The sky itself is focusable (`role="application"`, named "Sky view") and described by its keyboard instructions: arrow keys pan, plus and minus zoom. Because the stage fills the window, its focus ring is drawn inset over the canvas: a 2px coral outline inside a 5px Night Ink band. After a fly-to lands, the stage names the observation once in a polite status region that is never drawn.
