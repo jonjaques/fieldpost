@@ -4,11 +4,11 @@ Fieldpost is a sky atlas for the Nancy Grace Roman Space Telescope. A React and 
 
 ## Who decides what
 
-Jon sets the direction. He says what Fieldpost should do and what a visitor should get from it. He leaves engineering practice to the agents who work here. That covers architecture, naming, tests, refactors, tooling and how the work is split into commits.
+The project owner sets the direction. They say what Fieldpost should do and what a visitor should get from it. They leave engineering practice to the agents who work here. That covers architecture, naming, tests, refactors, tooling and how the work is split into commits.
 
-So decide, then say what you decided. Do not hand Jon a menu of engineering options, and do not wait on him for a choice that the code, the tests or [PRODUCT.md](PRODUCT.md) can settle. When a detail of behavior is open, pick what serves the visitor and build it. Put the choice and your reason in the report, so he can reverse it in one message.
+So decide, then say what you decided. Do not hand the project owner a menu of engineering options, and do not wait on them for a choice that the code, the tests or [PRODUCT.md](PRODUCT.md) can settle. When a detail of behavior is open, pick what serves the visitor and build it. Put the choice and your reason in the report, so they can reverse it in one message.
 
-Ask Jon only when the answer changes what the product is, spends money, or reaches outside this repository. The section on what needs Jon's word lists the usual cases.
+Ask the project owner only when the answer changes what the product is, spends money, or reaches outside this repository. The section on what needs the project owner's word lists the usual cases.
 
 ## The checks are the review
 
@@ -60,9 +60,9 @@ bun run preview     # a production build, with the service worker
 - The subject is one plain sentence that says what changes for a visitor or for the next reader of the code, as `git log` shows. The body says why, and what was wrong before.
 - Rebase only commits that were never pushed. Never force-push.
 
-## What needs Jon's word
+## What needs the project owner's word
 
-Each of these waits until Jon asks for it in the conversation. A note in a file, this one included, does not count.
+Each of these waits until the project owner asks for it in the conversation. A note in a file, this one included, does not count.
 
 - Pushing a branch, opening a pull request, or merging one. Every pull request builds a public Preview, and a merge to `main` deploys to production.
 - `bun run deploy`, and any `wrangler` command that changes the Cloudflare account.
@@ -79,4 +79,4 @@ End a piece of work with four things:
 1. What changed, and in which files and commits.
 2. What you verified and how, with the test count.
 3. What you did not verify.
-4. The choices you made that Jon may want to reverse.
+4. The choices you made that the project owner may want to reverse.
