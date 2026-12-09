@@ -4,6 +4,8 @@
  * writes the same titles into link previews for crawlers that run no script.
  */
 
+import type { LayerId } from './layers';
+
 export const BRAND_NAME = 'Fieldpost';
 
 /** Use verbatim: in About and on the brand-level share card. */
@@ -18,8 +20,47 @@ export const COLLECTION = 'Roman · First images';
 
 export const RELEASE_DATE = '7 December 2026';
 
-/** Required by PRODUCT.md: Fieldpost never presents itself as an official product. */
-export const INDEPENDENCE = 'Fieldpost is an independent project, not affiliated with NASA or STScI.';
+/**
+ * Required by PRODUCT.md: Fieldpost never presents itself as an official
+ * product. ESA's license also asks that nothing suggest its endorsement.
+ */
+export const INDEPENDENCE = 'Fieldpost is an independent project, not affiliated with NASA, STScI or ESA.';
+
+/** What the panel, the sky labels and the attribution call each layer. */
+export const LAYER_NAME: Record<LayerId, string> = {
+  roman: 'Roman',
+  hubble: 'Hubble',
+  webb: 'Webb',
+};
+
+/** The link from an observation's details to its source page, by layer. */
+export const SOURCE_LINK: Record<LayerId, string> = {
+  roman: 'Caption and downloads at NASA',
+  hubble: 'Caption and downloads at ESA/Hubble',
+  webb: 'Caption and downloads at ESA/Webb',
+};
+
+/** A whole layer's credit, for the attribution line. Each observation still shows its own full credit. */
+export const LAYER_CREDIT: Record<LayerId, string> = {
+  roman: 'NASA, STScI, Caltech/IPAC',
+  hubble: 'ESA/Hubble, CC BY 4.0',
+  webb: 'ESA/Webb, CC BY 4.0',
+};
+
+/** What Fieldpost did to an ESA image, shown with it. ESA's license asks that changes be indicated. */
+export const ESA_EDITS =
+  'Fieldpost re-cut these tiles from ESA’s full-size original and placed them by ESA’s published coordinates.';
+
+/**
+ * The date shown with an observation: when it was taken, if the source says,
+ * or else the year it was released, worded so the two are never confused.
+ *
+ * @param observed Exposure dates as published, or null.
+ * @param released ISO date of the release.
+ */
+export function dateLabel(observed: string | null, released: string): string {
+  return observed ?? `Released ${released.slice(0, 4)}`;
+}
 
 /**
  * The page title for a view.

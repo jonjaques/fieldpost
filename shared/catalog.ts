@@ -1,13 +1,23 @@
 /**
- * The Roman first-images release (7 December 2026), as published by
- * NASA / STScI / Caltech-IPAC. Shared by the client, the Worker and the scripts.
+ * Every observation Fieldpost shows, layer by layer. Shared by the client, the
+ * Worker and the scripts.
  *
- * Pixel dimensions and tile layout come from each image's Deep Zoom manifest
- * (https://stsci-opo.org/<upstreamId>/manifest.dzi). The astrometry comes from
- * the AVM (Astronomy Visualization Metadata) block embedded in the published
- * JPEG renditions: every image is a gnomonic (TAN) projection in ICRS.
+ * The Roman layer is the first-images release (7 December 2026), as published
+ * by NASA / STScI / Caltech-IPAC. Pixel dimensions and tile layout come from
+ * each image's Deep Zoom manifest (https://stsci-opo.org/<upstreamId>/manifest.dzi).
+ * The astrometry comes from the AVM (Astronomy Visualization Metadata) block
+ * embedded in the published JPEG renditions: every image is a gnomonic (TAN)
+ * projection in ICRS.
+ *
+ * The Hubble and Webb layers come from ESA's archives (esahubble.org and
+ * esawebb.org), recorded in esa-observations.json by the imagery scripts.
+ * Fieldpost cuts their tiles from ESA's full-size originals and places them by
+ * ESA's published coordinates, without fitting them again.
  */
 
+import { ESA_EDITS, SOURCE_LINK } from './brand';
+import esaObservations from './esa-observations.json';
+import { layerRank, type LayerId } from './layers';
 import repackaged from './repackaged.json';
 
 /** A FITS-style TAN projection. Pixel coordinates are 1-based with y up. */
@@ -32,8 +42,31 @@ export interface PyramidSource {
   minLevel: number;
 }
 
+/** The terms an observation's pixels are shown under. */
+export interface License {
+  /** As the source names it, such as "CC BY 4.0". */
+  name: string;
+  /** The license text. Null for the public domain, which has none to link. */
+  href: string | null;
+}
+
+/** Where an observation's position on the sky comes from. */
+export interface Astrometry {
+  /** In a few words, such as "ESA's published coordinates". */
+  source: string;
+  /** The source's own remark on how far to trust it, verbatim. Null when it gives none. */
+  note: string | null;
+}
+
 export interface CatalogImage {
+  /**
+   * Unique, and the first segment of every tile address. Roman's six keep the
+   * bare names they shipped with. Every other id starts with its layer, as in
+   * hubble-heic0601a, so ids from two archives can never collide.
+   */
   id: string;
+  /** The telescope whose layer the observation belongs to. */
+  layer: LayerId;
   title: string;
   blurb: string;
   width: number;
@@ -46,13 +79,23 @@ export interface CatalogImage {
    * bucket can be fetched from stsci-opo.org. False once we have cut our own.
    */
   mirrorsUpstream: boolean;
-  /** Asset id of the Deep Zoom pyramid on stsci-opo.org. */
-  upstreamId: string;
+  /** Asset id of the Deep Zoom pyramid on stsci-opo.org. Null for images NASA does not host. */
+  upstreamId: string | null;
+  /** The camera, or cameras, as the source names them: "WFI", "ACS", "NIRCam and MIRI". */
+  instrument: string;
   filters: string[];
-  observed: string;
+  /** When the exposures were taken, as published. Null where the source gives only a release date. */
+  observed: string | null;
+  /** When the image was published, as an ISO date. Kept apart from `observed`: a release is not an exposure. */
+  released: string;
+  /** The source's credit line, shown verbatim. */
   credit: string;
-  /** NASA page for the full caption and downloads. */
-  href: string;
+  license: License;
+  /** The source's page for the full caption and downloads, and the words that link to it. */
+  source: { href: string; label: string };
+  astrometry: Astrometry;
+  /** What Fieldpost changed or added, for the panel to point out. Null when it changed nothing worth noting. */
+  edits: string | null;
 }
 
 const DEG = Math.PI / 180;
@@ -93,7 +136,23 @@ const STSCI_TEAM =
  */
 const REPACKAGED = repackaged as Record<string, PyramidSource>;
 
-const PUBLISHED: Omit<CatalogImage, 'mirrorsUpstream'>[] = [
+/** What every Roman record shares. */
+const ROMAN = {
+  layer: 'roman',
+  instrument: 'WFI',
+  released: '2026-12-07',
+  license: { name: 'Public domain', href: null },
+  astrometry: { source: "AVM metadata in NASA's published JPEGs", note: null },
+  edits: null,
+} as const;
+
+type RomanRecord = Omit<CatalogImage, 'mirrorsUpstream' | 'source' | keyof typeof ROMAN | 'upstreamId'> & {
+  upstreamId: string;
+  /** NASA page for the full caption and downloads. */
+  href: string;
+};
+
+const PUBLISHED: RomanRecord[] = [
   {
     id: 'galactic-center',
     title: 'Milky Way Core',
@@ -208,10 +267,80 @@ const PUBLISHED: Omit<CatalogImage, 'mirrorsUpstream'>[] = [
   },
 ];
 
-export const CATALOG: CatalogImage[] = PUBLISHED.map((image) => {
+function romanObservation({ href, ...record }: RomanRecord): CatalogImage {
+  const image = { ...record, ...ROMAN, source: { href, label: SOURCE_LINK.roman } };
   const own = REPACKAGED[image.id];
   return own ? { ...image, pyramid: own, mirrorsUpstream: false } : { ...image, mirrorsUpstream: true };
-});
+}
+
+/** One record of esa-observations.json, in the shape the imagery scripts write. */
+export interface EsaRecord {
+  /** `<layer>-<archiveId>`. */
+  id: string;
+  layer: 'hubble' | 'webb';
+  /** The image's id in ESA's archive, as in https://esahubble.org/images/<archiveId>/. */
+  archiveId: string;
+  title: string;
+  blurb: string;
+  instrument: string;
+  filters: string[];
+  /** ISO date of ESA's release. */
+  released: string;
+  width: number;
+  height: number;
+  wcs: TanWcs;
+  pyramid: PyramidSource;
+  /** ESA's credit line, verbatim. */
+  credit: string;
+  license: string;
+  /** The image's page on esahubble.org or esawebb.org. */
+  href: string;
+  /** ESA's own remark on its coordinates, verbatim. */
+  astrometryNote?: string;
+}
+
+/** License texts by the name a source gives. A name missing here is shown without a link. */
+const LICENSE_TEXT: Record<string, string> = {
+  'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+};
+
+/** A catalog observation from an ESA record. The catalog builds its own from esa-observations.json. */
+export function esaObservation(record: EsaRecord): CatalogImage {
+  return {
+    id: record.id,
+    layer: record.layer,
+    title: record.title,
+    blurb: record.blurb,
+    width: record.width,
+    height: record.height,
+    wcs: record.wcs,
+    pyramid: record.pyramid,
+    // ESA's own tiles use another grid and host, so the bucket holds the only copy.
+    mirrorsUpstream: false,
+    upstreamId: null,
+    instrument: record.instrument,
+    filters: record.filters,
+    observed: null,
+    released: record.released,
+    credit: record.credit,
+    license: { name: record.license, href: LICENSE_TEXT[record.license] ?? null },
+    source: { href: record.href, label: SOURCE_LINK[record.layer] },
+    astrometry: { source: "ESA's published coordinates", note: record.astrometryNote ?? null },
+    edits: ESA_EDITS,
+  };
+}
+
+/**
+ * Every observation, Roman's first and then the other layers in stacking
+ * order, each in the order its source lists them. The panel and the app
+ * shortcuts keep this order.
+ */
+export const CATALOG: CatalogImage[] = [
+  ...PUBLISHED.map(romanObservation),
+  ...(esaObservations as EsaRecord[])
+    .map(esaObservation)
+    .sort((a, b) => layerRank(a.layer) - layerRank(b.layer)),
+];
 
 export const CATALOG_BY_ID: ReadonlyMap<string, CatalogImage> = new Map(
   CATALOG.map((image) => [image.id, image]),

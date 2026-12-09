@@ -40,11 +40,15 @@ const TILE_PATH = /^\/tiles\/([a-z0-9-]+)\/(\d{1,2})\/(\d{1,5})_(\d{1,5})\.([a-z
  * The tile a request path names, or undefined. Pass the path as the request
  * has it, from /tiles/ on, still percent-encoded and without the query.
  * Anything that is not exactly the address tilePath writes for a tile in the
- * catalog, in that image's format, is refused.
+ * catalog, in that image's format, is refused. `catalog` is the app's own
+ * unless a test passes another.
  */
-export function readTilePath(path: string): Tile | undefined {
+export function readTilePath(
+  path: string,
+  catalog: ReadonlyMap<string, CatalogImage> = CATALOG_BY_ID,
+): Tile | undefined {
   const match = TILE_PATH.exec(path);
-  const image = match ? CATALOG_BY_ID.get(match[1]!) : undefined;
+  const image = match ? catalog.get(match[1]!) : undefined;
   if (!match || !image) return undefined;
   const level = Number(match[2]);
   const col = Number(match[3]);

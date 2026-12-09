@@ -24,7 +24,7 @@ bun run build
 
 The observer sits at the origin and the sky is the unit sphere around it. Roman orbits L2, 1.5 million km away, and nothing in these images is close enough for that to shift it, so one fixed viewpoint is exact for practical purposes.
 
-Each mosaic is a gnomonic (TAN) projection, and a gnomonic image is a flat picture on a plane tangent to the sphere. So the viewer draws each tile as a flat quad on that plane and never resamples a pixel. The astrometry comes from the AVM metadata embedded in NASA's published JPEGs and lives in [shared/catalog.ts](shared/catalog.ts).
+Each mosaic is a gnomonic (TAN) projection, and a gnomonic image is a flat picture on a plane tangent to the sphere. So the viewer draws each tile as a flat quad on that plane and never resamples a pixel. Roman's astrometry comes from the AVM metadata embedded in NASA's published JPEGs and lives in [shared/catalog.ts](shared/catalog.ts). Hubble and Webb images are placed by ESA's published coordinates, recorded in [shared/esa-observations.json](shared/esa-observations.json), without a fit of Fieldpost's own, so some sit a few arcseconds off.
 
 The view is oriented to the galaxy. It turns in galactic longitude and latitude with galactic north always up, so the Milky Way runs level and the two points where turning gets twitchy, the galactic poles, are far from every Roman field. The projection is stereographic. Zoomed in, it matches an ordinary camera to a fraction of a pixel. Zoomed out, it keeps shapes true and can hold all six fields at once, which a perspective camera cannot.
 
@@ -185,7 +185,9 @@ node scripts/share-card.mjs                  # the Carina link-preview card, fro
 ## Layout
 
 ```
-shared/catalog.ts        the six images: size, astrometry, tile layout, credits
+shared/catalog.ts        every observation: layer, size, astrometry, tile layout, dates, credit, license
+shared/esa-observations.json  the Hubble and Webb records, written by the imagery scripts
+shared/layers.ts         the three layers, their stacking order and the set a visitor has on
 shared/footprint.ts      where each image sits, which one a view is in, and the views that frame them
 shared/link.ts           reading and writing ra/dec/fov/bg in an address
 shared/tile-address.ts   reading a tile's path back, for the Worker and the dev server
@@ -198,7 +200,7 @@ worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews
 public/                  favicons, install icons, lockups, stamp, share card, robots.txt, sitemap
 scripts/                 download, mirror and repackage the data; build the wordmark and share card
-tests/                   bun tests: sky math, footprints, links, motion, tile lifetime, tile addresses
+tests/                   bun tests: catalog, sky math, footprints, links, motion, tile lifetime, tile addresses
 ```
 
 ## Credits

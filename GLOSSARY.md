@@ -1,17 +1,25 @@
 # Fieldpost
 
-A sky atlas that shows the Roman Space Telescope's first images at their true positions over an all-sky backdrop. These are the words the product, the code and the docs share for the sky, the view and the tiles.
+A sky atlas that shows the Roman Space Telescope's first images, and Hubble and Webb images of the same fields, at their true positions over an all-sky backdrop. These are the words the product, the code and the docs share for the sky, the view and the tiles.
 
 ## Language
 
 ### The sky
 
 **Observation**:
-One Roman image in the catalog, with its astrometry and credits.
+One image in the catalog, from one telescope, with its astrometry, dates, credit and license.
 _Avoid_: picture, photo
 
+**Telescope**:
+The instrument an observation comes from: Roman, Hubble or Webb. Each telescope has one layer.
+_Avoid_: mission, source
+
+**Layer**:
+One telescope's observations, switched on or off together. Layers stack Roman, then Hubble, then Webb, so where they overlap a switched-on Hubble or Webb observation covers Roman. A layer is never a single image.
+_Avoid_: overlay, set
+
 **First images**:
-The collection of observations from Roman's first release.
+The collection of observations from Roman's first release: the Roman layer.
 _Avoid_: gallery, set
 
 **Footprint**:

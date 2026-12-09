@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
-import { COLLECTION } from '../../shared/brand';
+import { COLLECTION, dateLabel } from '../../shared/brand';
 import { CATALOG, CATALOG_BY_ID } from '../../shared/catalog';
 import { About } from './About';
 import { useViewer, useViewerStore } from './viewer';
@@ -106,7 +106,7 @@ export function ImagePanel() {
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold">{image.title}</span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {megapixels(image.width * image.height)} · {image.observed}
+                        {megapixels(image.width * image.height)} · {dateLabel(image.observed, image.released)}
                       </span>
                     </span>
                   </button>
@@ -122,12 +122,12 @@ export function ImagePanel() {
                       </div>
                       <p className="text-[0.6875rem] leading-snug text-muted-foreground">{image.credit}</p>
                       <a
-                        href={image.href}
+                        href={image.source.href}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 self-start rounded-sm text-xs font-medium underline-offset-4 focus-ring hover:underline"
                       >
-                        Caption and downloads at NASA
+                        {image.source.label}
                         <ArrowUpRightIcon className="size-3.5" />
                       </a>
                     </div>
