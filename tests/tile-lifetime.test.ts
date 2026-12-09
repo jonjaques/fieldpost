@@ -205,6 +205,20 @@ test('eviction frees the stalest tiles first and never a pinned one', async () =
   expect([base.closed, a.closed, b.closed, c.closed]).toEqual([false, true, true, false]);
 });
 
+test('eviction never takes a tile drawn this frame, even one the layer did not ask for', async () => {
+  // A finer tile still covering the view after a zoom out is drawn but no longer wanted.
+  const layer = setup({ keepLoaded: 2 });
+  layer.frame(['fine']);
+  await layer.land('fine');
+  layer.frame(['fine']);
+  const onlyFine = { shows: (tile: Tile) => tile.key === 'fine' };
+  // Three wanted tiles arrive but do not show yet, which puts four past the limit of two.
+  layer.frame(['a', 'b', 'c'], onlyFine);
+  for (const key of ['a', 'b', 'c']) await layer.land(key);
+  layer.frame(['a', 'b', 'c'], onlyFine);
+  expect(layer.lifetime.get('fine')?.mesh?.visible).toBe(true);
+});
+
 test('eviction also bounds tiles that never arrived', () => {
   const { frame, lifetime } = setup({ keepLoaded: 1, keepKnown: 4 });
   for (let i = 0; i < 10; i++) frame([`t${i}`]);

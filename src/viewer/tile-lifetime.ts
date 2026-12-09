@@ -325,6 +325,10 @@ export class TileLifetime<T extends Tile> {
       const show = shows(tile);
       mesh.visible = show;
       if (!show) continue;
+      // A tile drawn this frame is in use even if the layer did not ask for
+      // it, like a finer tile still covering the view after a zoom out, so
+      // eviction must not take it.
+      tile.lastUsed = info.frame;
       drawn++;
       const opacity = Math.min(1, (info.now - tile.readyAt) / fadeMs);
       mesh.material.uniforms.opacity!.value = opacity;
