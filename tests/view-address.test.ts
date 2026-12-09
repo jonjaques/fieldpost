@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { BRAND_NAME } from '../shared/brand';
+import type { Comparison } from '../shared/compare';
 import { FOOTPRINTS, homeView } from '../shared/footprint';
 import { ALL_LAYERS, type LayerSet } from '../shared/layers';
 import { DEFAULT_BACKDROP_ID, readLink, writeLink } from '../shared/link';
@@ -76,7 +77,7 @@ function open(search: string) {
   const replaced: string[] = [];
   const titles: string[] = [];
   const address = new ViewAddress(
-    { home: link.view === null, backdrop: link.backdrop, layers: link.layers },
+    { home: link.view === null, backdrop: link.backdrop, layers: link.layers, compare: link.compare },
     {
       view,
       motion,
@@ -463,5 +464,69 @@ describe('layer switches', () => {
     page.run();
     page.settled();
     expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
+  });
+});
+
+describe('comparisons', () => {
+  const HUBBLE_ROMAN: Comparison = { left: 'hubble', right: 'roman', mode: 'divider', split: 50 };
+
+  test('a link that compares writes back its comparison and the plain view’s layers, and is titled by both sides', () => {
+    const page = open('?layers=roman&cmp=hubble,roman&mode=fade&split=30');
+    expect(page.replaced).toEqual(['?layers=roman&cmp=hubble,roman&mode=fade&split=30']);
+    expect(page.titles).toEqual([`Hubble and Roman compared · ${BRAND_NAME}`]);
+  });
+
+  test('beginning, changing and ending a comparison write at once, keeping the plain view’s layers', () => {
+    const page = open(`${AWAY}&layers=roman`);
+    page.address.setCompare(HUBBLE_ROMAN);
+    expect(page.replaced.at(-1)).toBe(`${AWAY}&layers=roman&cmp=hubble,roman`);
+    page.address.setCompare({ ...HUBBLE_ROMAN, mode: 'fade', split: 72.4 });
+    expect(page.replaced.at(-1)).toBe(`${AWAY}&layers=roman&cmp=hubble,roman&mode=fade&split=72`);
+    page.address.setCompare(null);
+    expect(page.replaced.at(-1)).toBe(`${AWAY}&layers=roman`);
+  });
+
+  test('stay in the address as the view moves on', () => {
+    const page = open('');
+    page.address.setCompare(HUBBLE_ROMAN);
+    page.motion.zoomBy(0.5);
+    page.run();
+    expect(page.settled()).toBe(writeLink(page.view.state, DEFAULT_BACKDROP_ID, ALL_LAYERS, HUBBLE_ROMAN));
+  });
+
+  test('retitle the page at once at rest, choosing among the two layers compared', () => {
+    const [ra, dec] = vecToRadec(ORION.center);
+    // The plain view has only Webb on, which holds nothing at Orion's center at this field.
+    const page = open(`?ra=${ra}&dec=${dec}&fov=1.6&layers=webb`);
+    expect(page.titles.at(-1)).toBe(`A sky view · ${BRAND_NAME}`);
+    page.address.setCompare(HUBBLE_ROMAN);
+    expect(page.titles.at(-1)).toBe(`Hubble and Roman, Orion Nebula · ${BRAND_NAME}`);
+    page.address.setCompare(null);
+    expect(page.titles.at(-1)).toBe(`A sky view · ${BRAND_NAME}`);
+  });
+
+  test('wait for the title while the view is moving', () => {
+    const page = open(AWAY);
+    const titles = page.titles.length;
+    page.motion.flyTo(inOrion(), page.clock.now);
+    page.frame();
+    page.address.setCompare(HUBBLE_ROMAN);
+    expect(page.titles.length).toBe(titles);
+    page.run();
+    page.settled();
+    expect(page.titles.at(-1)).toBe(`Hubble and Roman, Orion Nebula · ${BRAND_NAME}`);
+  });
+
+  test('the back button reopens a comparison, or the plain view', () => {
+    const page = open(AWAY);
+    page.address.reopened(false, DEFAULT_BACKDROP_ID, ROMAN, HUBBLE_ROMAN);
+    expect(page.replaced.at(-1)).toBe(`${AWAY}&layers=roman&cmp=hubble,roman`);
+    page.address.reopened(false, DEFAULT_BACKDROP_ID, ROMAN);
+    expect(page.replaced.at(-1)).toBe(`${AWAY}&layers=roman`);
+  });
+
+  test('a refused comparison is never written back', () => {
+    const page = open(`${AWAY}&cmp=hubble,chandra&mode=fade`);
+    expect(page.replaced).toEqual([AWAY]);
   });
 });

@@ -1,4 +1,5 @@
 import { viewTitle } from '../../shared/brand';
+import { comparedLayers, type Comparison } from '../../shared/compare';
 import { observationAt } from '../../shared/footprint';
 import type { LayerSet } from '../../shared/layers';
 import { writeLink } from '../../shared/link';
@@ -53,8 +54,10 @@ export interface ViewAddressOptions {
  * flight home included until it lands. Landing home brings it back.
  *
  * The address is written once the view has stayed still for SETTLE_MS and
- * motion has stopped, and at once when the backdrop or the layers change, the
- * back button reopens an address or someone asks for the link. At home it names no
+ * motion has stopped, and at once when the backdrop, the layers or the
+ * comparison change, the back button reopens an address or someone asks for
+ * the link. A divider drag reports its comparison only once the drag ends, so
+ * the address never chases it. At home it names no
  * coordinates: the home view is refitted to every screen, so a link to it
  * should open fitted to the recipient's. An address the same as the last one
  * written is not written again. The first comparison is with an empty
@@ -64,6 +67,7 @@ export class ViewAddress {
   private home: boolean;
   private backdrop: string;
   private layers: LayerSet;
+  private compare: Comparison | null;
   /** The view as of the last frame, to tell a moving sky from tiles fading in. */
   private seen = { lon: NaN, lat: NaN, fov: NaN };
   private written = '';
@@ -75,13 +79,19 @@ export class ViewAddress {
 
   /**
    * `opened` is the link the page opened on: `home` when it names no view
-   * (readLink(...).view === null), the id of the backdrop shown, and the
-   * layers on. Nothing is written until the first frame settles.
+   * (readLink(...).view === null), the id of the backdrop shown, the layers
+   * on, and the comparison shown, if any. While comparing, `layers` are the
+   * plain view's, which the address keeps for when the comparison ends.
+   * Nothing is written until the first frame settles.
    */
-  constructor(opened: { home: boolean; backdrop: string; layers: LayerSet }, options: ViewAddressOptions) {
+  constructor(
+    opened: { home: boolean; backdrop: string; layers: LayerSet; compare?: Comparison | null },
+    options: ViewAddressOptions,
+  ) {
     this.home = opened.home;
     this.backdrop = opened.backdrop;
     this.layers = opened.layers;
+    this.compare = opened.compare ?? null;
     this.view = options.view;
     this.motion = options.motion;
     this.writer = options.writer;
@@ -118,13 +128,25 @@ export class ViewAddress {
 
   /**
    * The back button reopened an address. Call it once the view shows it:
-   * `home` when it names no view, the backdrop now shown and the layers now
-   * on. Writes at once.
+   * `home` when it names no view, the backdrop now shown, the plain view's
+   * layers and the comparison now shown. Writes at once.
    */
-  reopened(home: boolean, backdrop: string, layers: LayerSet): void {
+  reopened(home: boolean, backdrop: string, layers: LayerSet, compare: Comparison | null = null): void {
     this.home = home;
     this.backdrop = backdrop;
     this.layers = layers;
+    this.compare = compare;
+    this.write();
+  }
+
+  /**
+   * The comparison changed, began or ended (null). Writes at once, and
+   * retitles the page if the view is at rest, since the title names both
+   * sides. Report a divider drag once it ends, not as it goes.
+   */
+  setCompare(compare: Comparison | null): void {
+    this.compare = compare;
+    if (!this.motion.busy) this.retitle();
     this.write();
   }
 
@@ -170,13 +192,14 @@ export class ViewAddress {
   };
 
   private retitle(): void {
-    const observation = observationAt(this.view.forward, this.view.fov, this.layers);
+    const { compare } = this;
+    const observation = observationAt(this.view.forward, this.view.fov, compare ? comparedLayers(compare) : this.layers);
     // Titled by the same rules as link previews (worker/meta.ts).
-    this.writer.settle(viewTitle(this.home, observation?.image.title ?? null));
+    this.writer.settle(viewTitle(this.home, observation?.image.title ?? null, compare));
   }
 
   private write(): void {
-    const query = writeLink(this.home ? null : this.view.state, this.backdrop, this.layers);
+    const query = writeLink(this.home ? null : this.view.state, this.backdrop, this.layers, this.compare);
     if (query === this.written) return;
     this.written = query;
     this.writer.replace(query);

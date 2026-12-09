@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { dateLabel, imageCredits, SOURCE_LINK } from '../shared/brand';
+import { dateLabel, imageCredits, SOURCE_LINK, viewTitle } from '../shared/brand';
 import { CATALOG, CATALOG_LAYERS } from '../shared/catalog';
 import { LAYER_IDS } from '../shared/layers';
 
@@ -27,4 +27,17 @@ test("Roman's source link keeps its wording", () => {
 test('the panel groups only the layers that hold observations, Roman first', () => {
   expect(CATALOG_LAYERS[0]).toBe('roman');
   expect(CATALOG_LAYERS).toEqual(LAYER_IDS.filter((layer) => CATALOG.some((image) => image.layer === layer)));
+});
+
+test('a comparison is titled by both sides, left first, wherever the view is', () => {
+  const compared = { left: 'hubble', right: 'roman', mode: 'divider', split: 50 } as const;
+  expect(viewTitle(false, 'Orion Nebula', compared)).toBe('Hubble and Roman, Orion Nebula · Fieldpost');
+  expect(viewTitle(false, null, compared)).toBe('Hubble and Roman compared · Fieldpost');
+  expect(viewTitle(true, null, compared)).toBe('Hubble and Roman compared · Fieldpost');
+  expect(viewTitle(false, 'Cosmic Cliffs', { ...compared, left: 'webb', mode: 'blink' })).toBe(
+    'Webb and Roman, Cosmic Cliffs · Fieldpost',
+  );
+  // The plain view keeps its titles.
+  expect(viewTitle(false, 'Orion Nebula', null)).toBe('Orion Nebula · Fieldpost');
+  expect(viewTitle(true, null)).toBe('Fieldpost · Roman sky atlas');
 });

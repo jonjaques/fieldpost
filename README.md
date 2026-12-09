@@ -59,13 +59,38 @@ What happens to a tile after a layer asks for it is the same for the images and 
 
 The network, the decoder and the clock sit behind one small interface, so the tests run the whole lifetime with tiles held in memory.
 
-Every observation is a pyramid of its own, and up to five overlap in Orion. So the pyramids share one [TileBudget](src/viewer/tile-lifetime.ts): together they keep 192 decoded tiles, about 270 MB of texture, or twice what the frame draws when that is more, and the least recently used go first whichever pyramid holds them. Before layers each pyramid kept its own 160, and the total grew with every image a visitor looked at closely.
+Every observation is a pyramid of its own, and up to five overlap in Orion. So the pyramids share one [TileBudget](src/viewer/tile-lifetime.ts): together they keep 192 decoded tiles, about 270 MB of texture, or twice what the frame draws when that is more, and the least recently used go first whichever pyramid holds them. Before layers each pyramid kept its own 160, and the total grew with every image a visitor looked at closely. A compact engine ([setCompact](src/viewer/engine.ts)) keeps 96 instead, as a phone does while comparing, since it then holds two layers' tiles for the view.
+
+A browser can take the WebGL context away, as phones do under memory pressure. three.js keeps it restorable, and no frame runs until it is back. A tile's bitmap is closed once it is uploaded, so the GPU's copy was the only one: when the context returns, [SkyEngine.contextRestored](src/viewer/engine.ts) releases every uploaded tile and the view loads what it needs again. Decoded tiles still waiting to upload keep their pixels.
 
 Uploading a decoded tile to the GPU is the one step that can stall a frame. A fast zoom can land twenty tiles at once, so arrivals queue, and [SkyRenderer](src/viewer/renderer.ts) uploads at most four a frame, stopping early once a frame has spent 4 ms on them. A tile is uploaded only when it is about to be drawn, which is also when three.js would upload it on its own. Until then it waits, decoded, or is dropped on eviction. The renderer draws on demand: a frame runs only when the view moves, a tile arrives or a fade is still running.
 
 The mosaics have ragged outlines padded with black. A coverage mask built from the base tile marks the interior as opaque. Near the edge a pixel is opaque only if it has signal, so the padding shows the backdrop instead of hiding it.
 
 A full-resolution view of the galactic center on a 1440 by 900 screen took 80 tile requests and 3.2 MB with NASA's 256 px tiles.
+
+### Drawing a frame
+
+[SkyRenderer](src/viewer/renderer.ts) draws each frame as a list of passes from [renderPlan](src/viewer/render-plan.ts). A pass draws the backdrop and the layers it names through the one camera, with every other layer's group hidden for that pass only. The plain view is one pass of the switched-on layers. A comparison draws one pass per side, each with exactly one layer, so where that layer has no image its side shows the backdrop:
+
+- the divider holds each side to its own columns with the scissor test, split on a whole device pixel so the two meet with no gap or overlap
+- fade draws its left side, backdrop and all, into an offscreen target first, then the right side onto the canvas, and lays the target over it at the split's opacity. Drawn straight over the canvas at half opacity, two overlapping tiles of one layer would cover it three quarters. The target stores sRGB, as the canvas does, so faint nebulosity keeps its gradations, and it is freed once the fade ends
+- blink draws only the side showing
+
+There is no second canvas and no second WebGL context, so the sides share one camera and cannot drift apart. The engine updates every layer once a frame, whatever the passes, so both sides' tiles share the frame's four uploads and one budget. renderPlan is a plain function and the tests run every mode through it. The renderer itself needs WebGL, so it has no test.
+
+### Comparing
+
+"Compare" under the link in the toolbar opens the compare view, and pressing it again goes back to the plain view with the layers that were on before. Each side shows exactly one layer over the backdrop. Roman takes the right side. The left takes the layer of the observation the view is in among the others, by the selection rule, or failing that the topmost of them under the center, or else Hubble ([openingComparison](src/app/compare.ts)). So Roman's Orion field opens against Hubble's mosaic rather than a Webb frame too small to see, and Webb's Cosmic Cliffs opens against Roman. While comparing, the engine has both sides' layers on, so the side out of sight keeps loading and a drag or a cut finds its tiles there. The layer switches wait, disabled, and picking an observation in another layer puts it on the side that is not Roman ([comparisonShowing](src/app/compare.ts)). The title, the readout and the selected observation choose among the two sides' layers.
+
+The view opens on the divider, with fade and blink beside it in a mode switch, and Swap sides under that ([CompareView](src/app/CompareView.tsx), [Toolbar](src/app/Toolbar.tsx)):
+
+- Only the divider's handle drags. It is its own element over the sky and holds the sky's pointer input while it moves ([SkyControls.hold](src/viewer/controls.ts)), so a drag anywhere else pans and a second finger does not pinch. To assistive tech it is a slider that reads both shares, "Hubble 40 percent, Roman 60 percent". The arrows move it to the next 5%, and Home and End to either edge. The address changes once, when a drag ends.
+- Under the handle, each side's label names its layer and the date of its image under the view, "Released 2006" for a release so it is never read as an exposure, or "No image here". A tap on a label gives that side the whole view, the way to compare without dragging. The handle and the labels keep to the stretch between the panel and the toolbar ([compareBand](src/app/compare.ts)), so at either end they stay in reach without covering either.
+- Fade uses the same handle along a track, for how opaque the left side lies over the right.
+- Blink puts play and pause where the handle was, and the labels choose the side. It cuts hard every 800 ms, and only once both sides have the tiles the view needs ([Blink](src/viewer/blink.ts)). Its clock never cuts more than three times in any one second, nor twice within 334 ms, whatever the presses, which keeps it under WCAG 2.3.1's flash threshold. A held key does not repeat, and a link never opens playing.
+
+The panel shows a caption while comparing: the telescopes draw spikes, star sizes and saturation differently by design, and the Hubble and Webb images sit where ESA's coordinates put them, so a small offset at the divider is possible. A phone ([PHONE_QUERY](src/app/compare.ts)) offers the divider and fade, and a blink link opens there on the divider. The rules live in [src/app/compare.ts](src/app/compare.ts) and the tests run them. The components that apply them have no tests.
 
 ### Backdrop
 
@@ -79,11 +104,16 @@ The view lives in the query string and is rewritten, without adding history entr
 ?ra=266.4168&dec=-29.0078&fov=0.0275      Sagittarius A* at one Roman pixel per screen pixel
 &bg=dss2                                   backdrop, when not the default
 &layers=roman,webb                         the layers on, when not all three
+&cmp=hubble,roman                          the two layers compared, left then right
+&mode=fade                                 fade or blink, when not the divider
+&split=40                                  the divider's place or the fade's amount, when not 50
 ```
 
 `ra` and `dec` are ICRS degrees and `fov` is the angle across the shorter side of the window, so a link opened on a screen of another shape keeps its center and that width. Positions carry enough decimals to land within a fraction of a screen pixel at the deepest zoom. A center takes both `ra` and `dec`, and one given without `fov` opens 100° wide. An address with no center, a lone `fov` included, opens on a view fitted to show all six fields, and "Show full sky" returns to it. `layers` lists the layers that are on, bottom to top, and is left out while all three are, so every link from before layers opens as it did. Every layer off is written `layers=none`. Unknown ids are ignored, and a value that names no known layer opens with all of them on, so a link from a later version never opens on an empty sky. A switch writes the address at once, as a backdrop change does.
 
-The selected observation is the topmost image under the center, by the stacking rule, that looks large: its radius spans 30% of the screen's short side. Failing that, it is the lowest image under the center that is more than a speck, with a radius of 8% of the short side. So picking Roman's Orion field selects it, even though Hubble's Orion mosaic is drawn over its middle, and the mosaic takes over once you zoom in on it. The app and the Worker read the address, layers included, through the same module and both ask [shared/footprint.ts](shared/footprint.ts), so the page title and the link preview cannot disagree. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between.
+`cmp`, `mode` and `split` carry a comparison ([shared/compare.ts](shared/compare.ts)) and are left out of a link that does not compare, so every link from before compare opens the plain view. `cmp` names two different layers from the catalog, left then right. Anything else in it, such as a layer the catalog does not have, is refused: the page opens the plain view and says why. `mode` is `fade` or `blink`, and is left out for the divider. An unknown mode reads as the divider. `split` is how much of the view the left side has, as a whole percent: where the divider sits across the screen's width, or how opaque the fade draws the left side. It is left out at 50, and in blink, which does not use it. It is a share of the width rather than a place on the sky, so on a screen of another shape the divider crosses a different star. Nothing in a link says whether blink was playing, so a link never opens playing. `layers` keeps working alongside: it holds the layers the plain view goes back to once the comparison ends.
+
+The selected observation is the topmost image under the center, by the stacking rule, that looks large: its radius spans 30% of the screen's short side. Failing that, it is the lowest image under the center that is more than a speck, with a radius of 8% of the short side. So picking Roman's Orion field selects it, even though Hubble's Orion mosaic is drawn over its middle, and the mosaic takes over once you zoom in on it. The app and the Worker read the address, layers included, through the same module and both ask [shared/footprint.ts](shared/footprint.ts), so the page title and the link preview cannot disagree. That share depends only on the field of view, so restoring the camera restores the selection on any screen. A wide view whose center happens to land on a speck, like the phone home view over Carina, is in no observation. The page title follows the view: "Fieldpost · Roman sky atlas" at home, "Orion Nebula · Fieldpost" inside an image, "A sky view · Fieldpost" in between. A comparison chooses the observation among the two layers it compares and names both sides, left first: "Hubble and Roman, Orion Nebula · Fieldpost", or "Hubble and Roman compared · Fieldpost" outside every observation and at home.
 
 Link previews get the same titles. Crawlers run no script, so the Worker rewrites `index.html` for each shared address with the view's title, its coordinates and field of view, and absolute URLs for `og:url` and the share card ([worker/meta.ts](worker/meta.ts)). Every preview uses one card, [public/brand/share-carina.jpg](public/brand/share-carina.jpg): Roman's wide view of the Carina Nebula complex with the lockup. The app does not render per-view images. The Worker also points `<link rel="canonical">` at the site root for every view, since the camera writes a new query string as it moves.
 
@@ -262,18 +292,19 @@ shared/catalog.ts        every observation: layer, size, astrometry, tile layout
 shared/esa-observations.json  the Hubble and Webb records, written by the imagery scripts
 shared/layers.ts         the three layers, their stacking order and the set a visitor has on
 shared/footprint.ts      where each image sits, which is drawn over which, which one a view is in, and the views that frame them
-shared/link.ts           reading and writing ra/dec/fov/bg/layers in an address
+shared/compare.ts        what a comparison is: its two layers, mode and split
+shared/link.ts           reading and writing ra/dec/fov/bg/layers/cmp/mode/split in an address
 shared/tile-address.ts   reading a tile's path back, for the Worker and the dev server
 shared/brand.ts          approved copy, layer names and credits, and page titles, for the client and the Worker
 shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
-src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, renderer (no React)
-src/app/                 React shell: canvas, panel and layer switches, toolbar, readout, address and title
+src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, render plan, blink's clock, renderer (no React)
+src/app/                 React shell: canvas, panel and layer switches, toolbar, readout, address and title, the compare view and its rules
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews
 public/                  favicons, install icons, lockups, stamp, share card, robots.txt, sitemap
 scripts/                 download, mirror and repackage the data; build the wordmark and share card
-tests/                   bun tests: catalog, sky math, footprints, stacking, links, motion, tile lifetime, tile addresses
+tests/                   bun tests: catalog, sky math, footprints, stacking, links, motion, tile lifetime, tile addresses, comparing, blink
 ```
 
 ## Credits
