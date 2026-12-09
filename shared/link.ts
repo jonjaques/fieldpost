@@ -19,7 +19,7 @@
  * go through this module, so they read and write an address the same way.
  */
 
-import type { ViewState } from '../src/viewer/view';
+import { clampFov, type ViewState } from '../src/viewer/view';
 
 /** The backdrop a link opens on when it names none. Never written into a link. */
 export const DEFAULT_BACKDROP_ID = '2mass';
@@ -33,22 +33,14 @@ export const DEFAULT_BACKDROP_ID = '2mass';
  */
 export const DEFAULT_LINK_FOV = 100;
 
-/**
- * The view a link opens on. The field is always there, DEFAULT_LINK_FOV when
- * the link names none. A missing ra or dec keeps that part of whatever view
- * is current, as SkyView.set does.
- */
-export interface LinkView {
-  ra?: number;
-  dec?: number;
-  fov: number;
-}
-
 export interface Link {
-  /** The view to open, or null for the home view: the address names none of ra, dec and fov. */
-  view: LinkView | null;
-  /** Which parts of the camera the address named. The Worker describes only these. */
-  named: { ra: boolean; dec: boolean; fov: boolean };
+  /**
+   * The view to open, or null for the home view. An address names a view when
+   * it names a center, both ra and dec. The field is DEFAULT_LINK_FOV when
+   * the address names none. dec and fov are already within what a SkyView
+   * shows, so the client and the Worker judge the same view.
+   */
+  view: ViewState | null;
   /**
    * The backdrop's id, DEFAULT_BACKDROP_ID when the address names none. An
    * unknown id is passed through: the client's survey list decides what it
@@ -58,9 +50,12 @@ export interface Link {
 }
 
 /**
- * Read an address's query string. Blank and non-numeric coordinates count as
- * absent, other parameters are ignored, and dec is clamped to ±90°. Any
- * address reads without error.
+ * Read an address's query string. Blank and non-numeric values count as
+ * absent, and other parameters are ignored. A center takes both ra and dec.
+ * One without the other, or a field alone, names no place to open, so that
+ * address is the home view's: nothing the reader lacks is filled in from
+ * whatever view happens to be current. dec is clamped to ±90° and the field
+ * to the widest and narrowest a view goes. Any address reads without error.
  */
 export function readLink(search: string | URLSearchParams): Link {
   const params = new URLSearchParams(search);
@@ -71,18 +66,14 @@ export function readLink(search: string | URLSearchParams): Link {
     return Number.isFinite(value) ? value : undefined;
   };
   const ra = number('ra');
-  const rawDec = number('dec');
+  const dec = number('dec');
   const fov = number('fov');
-  const dec = rawDec === undefined ? undefined : Math.max(-90, Math.min(90, rawDec));
-  const named = { ra: ra !== undefined, dec: dec !== undefined, fov: fov !== undefined };
 
-  let view: LinkView | null = null;
-  if (named.ra || named.dec || named.fov) {
-    view = { fov: fov ?? DEFAULT_LINK_FOV };
-    if (ra !== undefined) view.ra = ra;
-    if (dec !== undefined) view.dec = dec;
+  let view: ViewState | null = null;
+  if (ra !== undefined && dec !== undefined) {
+    view = { ra, dec: Math.max(-90, Math.min(90, dec)), fov: clampFov(fov ?? DEFAULT_LINK_FOV) };
   }
-  return { view, named, backdrop: params.get('bg') || DEFAULT_BACKDROP_ID };
+  return { view, backdrop: params.get('bg') || DEFAULT_BACKDROP_ID };
 }
 
 /**
