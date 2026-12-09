@@ -37,8 +37,23 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | Success announcement | Link copied |
 | Clipboard failure with selectable URL | Copy this URL to share your view. |
 | Home control, when it resets the camera to the overview | Show full sky |
+| Panel group header and layer switch label | Roman · Hubble · Webb |
+| Panel toggle, with a Hubble or Webb observation in view | {Observation name} · {Telescope} |
+| Observation row date, Roman | {Observation dates} |
+| Observation row date, Hubble or Webb | Released {year} |
+| Source link, Roman | Caption and downloads at NASA |
+| Source link, Hubble | Caption and downloads at ESA/Hubble |
+| Source link, Webb | Caption and downloads at ESA/Webb |
+| License line, Hubble or Webb | Licensed under {license, linked} |
+| Note on Fieldpost's changes, Hubble or Webb | Fieldpost re-cut these tiles from ESA’s full-size original and placed them by ESA’s published coordinates. |
+| Sky label, Hubble or Webb | {Observation name} · {Telescope} |
+| Attribution | Roman images: NASA, STScI, Caltech/IPAC. Hubble images: ESA/Hubble (CC BY 4.0). Webb images: ESA/Webb (CC BY 4.0). Backdrop {survey credit}, served by CDS. (Only the layers switched on.) |
+| About, images, once the catalog holds Hubble or Webb images | Roman’s first images, released {release date}, with Hubble and Webb images of the same fields. Each sits at its true position and rotation on the sky. |
+| About, sources, once the catalog holds Hubble or Webb images | Hubble and Webb images by ESA/Hubble and ESA/Webb under CC BY 4.0. Fieldpost cut them into tiles from ESA’s full-size originals and placed them by ESA’s published coordinates. |
+| Independence | Fieldpost is an independent project, not affiliated with NASA, STScI or ESA. |
+| Zoom explanation | 100% is one {Telescope} pixel per screen pixel |
 
-Use the full telescope name on first mention in descriptive prose and “Roman” afterward. Use sentence case for actions. Use “first images” as the collection label when that describes the release. Pull dates, filter IDs, object names and credits from the observation record. Keep release dates distinct from exposure dates.
+Use the full telescope name on first mention in descriptive prose and “Roman” afterward. Use sentence case for actions. Use “first images” as the collection label when that describes the release. Pull dates, filter IDs, object names and credits from the observation record. Keep release dates distinct from exposure dates. Hubble and Webb images from ESA show their credit line verbatim, a link to their license and to their ESA page, and a note of what Fieldpost changed. Nothing may suggest that ESA endorses Fieldpost.
 
 ## Assets
 

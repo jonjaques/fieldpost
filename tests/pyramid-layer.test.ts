@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { Mesh, ShaderMaterial } from 'three';
 import { CATALOG } from '../shared/catalog';
-import { footprintOf, framingView } from '../shared/footprint';
+import { footprintOf, framingView, stackIndex } from '../shared/footprint';
+import { tileDrawOrder } from '../src/viewer/draw-order';
 import { createProjectionUniform } from '../src/viewer/projection';
 import { PyramidLayer } from '../src/viewer/pyramid-layer';
 import { REPEATED_FAILURES } from '../src/viewer/tile-status';
@@ -30,10 +31,10 @@ function setup() {
     tiles,
     update,
     changes: () => changes,
-    /** Drawn meshes of one pyramid level. Meshes are ordered 100 + level. */
+    /** Drawn meshes of one pyramid level, which tileDrawOrder tells apart. */
     drawn: (level: number) =>
       (layer.group.children as Mesh<never, ShaderMaterial>[]).filter(
-        (mesh) => mesh.visible && mesh.renderOrder === 100 + level,
+        (mesh) => mesh.visible && mesh.renderOrder === tileDrawOrder(stackIndex(footprintOf(image)), level),
       ),
     /**
      * Run frames and land every request as it goes out, except those `hold`

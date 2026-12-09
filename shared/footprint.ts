@@ -2,12 +2,14 @@ import { DEG, dot, galacticToVec, normalize, vecToRadec, type Vec3 } from '../sr
 import { TanPlane } from '../src/sky/wcs';
 import { MAX_FOV, SkyView, type ViewState } from '../src/viewer/view';
 import { CATALOG, type CatalogImage } from './catalog';
+import { ALL_LAYERS, layerRank, type LayerSet } from './layers';
 import { DEFAULT_LINK_FOV } from './link';
 
 /**
- * Where each Roman observation sits on the sky, and the questions the client,
- * the Worker and the build ask about it: which observation a view is in, how
- * prominent one looks, and which views frame one or all of them.
+ * Where each observation sits on the sky, and the questions the client, the
+ * Worker and the build ask about it: which observation a view is in, which
+ * one is drawn over which, how prominent one looks, and which views frame one
+ * or all of them.
  *
  * No three.js and no DOM, so all three can import it. SkyView only serves as
  * a probe here, and its one import from three.js is a type.
@@ -21,6 +23,8 @@ export interface Footprint {
   readonly center: Vec3;
   /** Angle from the image center to its farthest corner, radians. */
   readonly radius: number;
+  /** Sky the image's rectangle covers, in steradians. Close enough for ordering by size. */
+  readonly area: number;
 }
 
 /** The part of a view these questions need. A SkyView is one. */
@@ -49,7 +53,7 @@ const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
  * its middle.
  */
 const MIN_SELECTED_SHARE = 0.08;
-/** How much of the viewport a Roman image fills when the view flies to it. */
+/** How much of the viewport an image fills when the view flies to it. */
 const IMAGE_FIT = 0.88;
 /**
  * The opening view never gets narrower than this, however large the screen.
@@ -62,7 +66,10 @@ const SHORTCUT_MARGIN = 1.15;
 function build(image: CatalogImage): Footprint {
   const plane = new TanPlane(image.wcs, image.width, image.height);
   const { center, radius } = plane.bounds();
-  return { image, plane, center, radius };
+  // Every image here spans a few degrees at most, where the tangent plane's
+  // stretch is a fraction of a percent: pixel count times pixel area will do.
+  const area = image.width * image.height * plane.pixelScale ** 2;
+  return { image, plane, center, radius, area };
 }
 
 /** Every observation's footprint, in catalog order. */
@@ -73,6 +80,32 @@ const BY_IMAGE = new Map(FOOTPRINTS.map((footprint) => [footprint.image, footpri
 /** The footprint of an image. Catalog images reuse the one built at load. */
 export function footprintOf(image: CatalogImage): Footprint {
   return BY_IMAGE.get(image) ?? build(image);
+}
+
+/**
+ * The stacking rule, bottom to top: by layer first (Roman, Hubble, Webb), then
+ * the larger footprint under the smaller, then by id so the order never
+ * depends on how the list came. Where two observations overlap, the higher one
+ * is drawn over the other and is the one a view selects. The renderer orders
+ * tiles by it (src/viewer/draw-order.ts) and observationAt reads it.
+ */
+export function stackOrder(footprints: readonly Footprint[]): Footprint[] {
+  return [...footprints].sort(
+    (a, b) =>
+      layerRank(a.image.layer) - layerRank(b.image.layer) ||
+      b.area - a.area ||
+      (a.image.id < b.image.id ? -1 : a.image.id > b.image.id ? 1 : 0),
+  );
+}
+
+/** Every observation's footprint, bottom to top (see stackOrder). */
+export const STACK: readonly Footprint[] = stackOrder(FOOTPRINTS);
+
+const STACK_INDEX = new Map(STACK.map((footprint, index) => [footprint, index]));
+
+/** A footprint's place in STACK, 0 at the bottom. A footprint outside the catalog counts as the bottom. */
+export function stackIndex(footprint: Footprint): number {
+  return STACK_INDEX.get(footprint) ?? 0;
 }
 
 /**
@@ -90,19 +123,29 @@ function largeEnoughToSelect(radius: number, fov: number): boolean {
 }
 
 /**
- * The observation a view is in: the first, in catalog order, whose footprint
- * holds the view's center and that is large enough at this field (degrees)
- * to be more than a speck. With no field, or a field of zero or less, only
- * the footprint counts. Like the center, it follows from the camera alone, so
- * restoring a shared camera restores the selection.
+ * The observation a view is in: the topmost one in a switched-on layer, by
+ * the stacking rule (stackOrder), whose footprint holds the view's center and
+ * that is large enough at this field (degrees) to be more than a speck. A
+ * speck on top does not hide a larger observation under it. With no field, or
+ * a field of zero or less, only the footprint counts.
+ *
+ * Like the center, it follows from the camera and the layers alone, both of
+ * which a link carries, so restoring a shared link restores the selection.
+ * `stack` is the catalog's, unless a test passes its own, bottom to top.
  */
-export function observationAt(center: Vec3, fov?: number): Footprint | null {
+export function observationAt(
+  center: Vec3,
+  fov?: number,
+  layers: LayerSet = ALL_LAYERS,
+  stack: readonly Footprint[] = STACK,
+): Footprint | null {
   const sized = fov !== undefined && fov > 0;
-  return (
-    FOOTPRINTS.find(
-      (footprint) => footprint.plane.contains(center) && (!sized || largeEnoughToSelect(footprint.radius, fov)),
-    ) ?? null
-  );
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const footprint = stack[i]!;
+    if (!layers.has(footprint.image.layer)) continue;
+    if (footprint.plane.contains(center) && (!sized || largeEnoughToSelect(footprint.radius, fov))) return footprint;
+  }
+  return null;
 }
 
 /**
@@ -118,6 +161,50 @@ export function labelFade(footprint: Footprint, view: SkyView): { radius: number
   const start = MIN_SELECTED_SHARE * short;
   const prominence = Math.max(0, Math.min(1, (2 * start - radius) / start));
   return { radius, prominence };
+}
+
+/** For each stack, each footprint's holders: larger footprints that hold its center. They never change. */
+const HOLDERS = new WeakMap<readonly Footprint[], Map<Footprint, Footprint[]>>();
+
+function holdersOf(footprint: Footprint, stack: readonly Footprint[]): Footprint[] {
+  let byFootprint = HOLDERS.get(stack);
+  if (!byFootprint) HOLDERS.set(stack, (byFootprint = new Map()));
+  let holders = byFootprint.get(footprint);
+  if (!holders) {
+    holders = stack.filter(
+      (other) => other !== footprint && other.area > footprint.area && other.plane.contains(footprint.center),
+    );
+    byFootprint.set(footprint, holders);
+  }
+  return holders;
+}
+
+/**
+ * A field's sky label as the visitor sees it, with layers: labelFade, held
+ * back by nesting. A label in a switched-off layer is gone. A label whose
+ * center lies inside a larger, switched-on observation waits for that
+ * observation's own label to fade, and fades in as it fades out.
+ *
+ * With 22 observations, most of them inside Roman's six fields, the home view
+ * would otherwise stack a dozen names on the galactic center and Orion.
+ * Instead it shows Roman's six, and the Hubble and Webb names inside a field
+ * appear as the visitor zooms in far enough for that field to speak for
+ * itself. `stack` is the catalog's unless a test passes its own.
+ */
+export function skyLabel(
+  footprint: Footprint,
+  view: SkyView,
+  layers: LayerSet = ALL_LAYERS,
+  stack: readonly Footprint[] = STACK,
+): { radius: number; prominence: number } {
+  const own = labelFade(footprint, view);
+  if (!layers.has(footprint.image.layer)) return { radius: own.radius, prominence: 0 };
+  let prominence = own.prominence;
+  for (const holder of holdersOf(footprint, stack)) {
+    if (prominence === 0) break;
+    if (layers.has(holder.image.layer)) prominence *= 1 - labelFade(holder, view).prominence;
+  }
+  return { radius: own.radius, prominence };
 }
 
 /**
@@ -164,14 +251,23 @@ export function framingView(footprint: Footprint, viewport: Viewport): ViewState
  * holds all six Roman fields, from the galactic center on the left to Orion
  * on the right, clear of whatever the interface covers.
  *
+ * Only the Roman layer counts, so an observation from another telescope,
+ * wherever it lies, never moves home. `footprints` is the catalog's unless a
+ * test passes its own.
+ *
  * It is centered on the galactic plane when the fields fit that way, so the
  * Milky Way runs straight and level through the middle of the screen. It
  * only drops south of the plane on screens too short to reach the fields
  * far below it. The field stays between MIN_HOME_FOV and MAX_FOV, so on a
  * very large screen the fields sit nearer the middle than the insets require.
  */
-export function homeView(viewport: Viewport, insets: Insets = NO_INSETS): ViewState {
+export function homeView(
+  viewport: Viewport,
+  insets: Insets = NO_INSETS,
+  footprints: readonly Footprint[] = FOOTPRINTS,
+): ViewState {
   const { width, height } = viewport;
+  const fields = footprints.filter((footprint) => footprint.image.layer === 'roman');
   const probe = new SkyView();
   let best = { lon: 290, lat: 0, scale: 0, score: -Infinity };
   for (let lat = 0; lat >= -20; lat -= 2) {
@@ -179,7 +275,7 @@ export function homeView(viewport: Viewport, insets: Insets = NO_INSETS): ViewSt
       probe.setGalactic(lon, lat);
       // The largest scale at which every field still lands inside the clear area.
       let scale = Infinity;
-      for (const { center } of FOOTPRINTS) {
+      for (const { center } of fields) {
         const k = 2 / (1 + dot(center, probe.forward));
         const x = k * dot(center, probe.right);
         const y = k * dot(center, probe.up);

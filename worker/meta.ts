@@ -7,8 +7,8 @@ import { formatAngle, formatDec, formatRa, radecToVec } from '../src/sky/coords'
  * Titles and descriptions for link previews. Social crawlers run no script,
  * so the Worker writes these into index.html before it goes out. The rules
  * match the client's (src/app/view-address.ts): an address with no center is
- * the home view, and a view in a Roman image (observationAt in
- * shared/footprint.ts) is titled after that image. The view described is the
+ * the home view, and a view in an observation (observationAt in
+ * shared/footprint.ts), among the layers the link has on, is titled after it. The view described is the
  * one the client opens, as readLink in shared/link.ts gives it to both: at
  * the default width when the address names no field, and clamped as a view is.
  *
@@ -22,11 +22,11 @@ export interface PageMeta {
 }
 
 export function pageMeta(search: URLSearchParams): PageMeta {
-  const { view } = readLink(search);
+  const { view, layers } = readLink(search);
   if (!view) return { title: viewTitle(true, null), description: ABOUT };
 
   const { ra, dec, fov } = view;
-  const image = observationAt(radecToVec(ra, dec), fov)?.image ?? null;
+  const image = observationAt(radecToVec(ra, dec), fov, layers)?.image ?? null;
   const place = `RA ${formatRa(ra, 0)}, Dec ${formatDec(dec, 0)}, field ${formatAngle(fov)}. `;
   return {
     title: viewTitle(false, image?.title ?? null),

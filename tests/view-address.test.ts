@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { BRAND_NAME } from '../shared/brand';
 import { FOOTPRINTS, homeView } from '../shared/footprint';
+import { ALL_LAYERS, type LayerSet } from '../shared/layers';
 import { DEFAULT_BACKDROP_ID, readLink, writeLink } from '../shared/link';
 import { vecToRadec } from '../src/sky/coords';
 import { SETTLE_MS, ViewAddress, type Timers } from '../src/app/view-address';
@@ -25,7 +26,9 @@ afterEach(() => {
   for (const spy of globals) spy.mockRestore();
 });
 const HOME_TITLE = `${BRAND_NAME} · Roman sky atlas`;
-const ORION = FOOTPRINTS.find((footprint) => footprint.image.title === 'Orion Nebula')!;
+const ORION = FOOTPRINTS.find((footprint) => footprint.image.id === 'orion')!;
+/** Roman alone, for tests that name Roman's Orion whatever the other layers hold there. */
+const ROMAN: LayerSet = new Set(['roman']);
 
 /** Timers that run only when the test moves the clock on. */
 class FakeClock implements Timers {
@@ -73,7 +76,7 @@ function open(search: string) {
   const replaced: string[] = [];
   const titles: string[] = [];
   const address = new ViewAddress(
-    { home: link.view === null, backdrop: link.backdrop },
+    { home: link.view === null, backdrop: link.backdrop, layers: link.layers },
     {
       view,
       motion,
@@ -264,7 +267,7 @@ describe('the back button', () => {
     // As Viewer does: stop, show the address, then report it.
     page.motion.stop();
     page.view.set(homeView(page.view));
-    page.address.reopened(true, 'dss2');
+    page.address.reopened(true, 'dss2', ALL_LAYERS);
     expect(page.replaced.slice(before)).toEqual(['?bg=dss2']);
     page.frame();
     expect(page.address.refitsHome).toBe(true);
@@ -278,7 +281,7 @@ describe('the back button', () => {
     page.motion.press([{ x: 600, y: 400 }]);
     page.motion.stop();
     page.view.set(homeView(page.view));
-    page.address.reopened(true, DEFAULT_BACKDROP_ID);
+    page.address.reopened(true, DEFAULT_BACKDROP_ID, ALL_LAYERS);
     page.frame();
     page.motion.drag([{ x: 640, y: 400 }], page.clock.now);
     page.frame();
@@ -288,10 +291,11 @@ describe('the back button', () => {
 
   test('to a view address shows that view, not home', () => {
     const page = open('');
-    const next = readLink('?ra=83.8&dec=-5.39&fov=0.5&bg=gaia');
+    // Roman alone, so the title is Roman's whatever other layers hold there.
+    const next = readLink('?ra=83.8&dec=-5.39&fov=0.5&bg=gaia&layers=roman');
     page.view.set(next.view!);
-    page.address.reopened(next.view === null, next.backdrop);
-    expect(page.replaced).toEqual([writeLink(page.view.state, 'gaia')]);
+    page.address.reopened(next.view === null, next.backdrop, next.layers);
+    expect(page.replaced).toEqual([writeLink(page.view.state, 'gaia', ROMAN)]);
     page.frame();
     expect(page.address.refitsHome).toBe(false);
     page.settled();
@@ -399,7 +403,7 @@ describe('writing at once', () => {
 
 describe('the title', () => {
   test('names home, the observation the view is in, or neither', () => {
-    const page = open('');
+    const page = open('?layers=roman');
     expect(page.titles.at(-1)).toBe(HOME_TITLE);
     page.motion.flyTo(inOrion(), page.clock.now);
     page.run();
@@ -409,5 +413,55 @@ describe('the title', () => {
     page.run();
     page.settled();
     expect(page.titles.at(-1)).toBe(`A sky view · ${BRAND_NAME}`);
+  });
+});
+
+describe('layer switches', () => {
+  test('write at once, as the backdrop does', () => {
+    const page = open(AWAY);
+    page.address.setLayers(new Set(['webb', 'roman']));
+    expect(page.replaced.at(-1)).toBe(`${AWAY}&layers=roman,webb`);
+    page.address.setLayers(new Set());
+    expect(page.replaced.at(-1)).toBe(`${AWAY}&layers=none`);
+    page.address.setLayers(ALL_LAYERS);
+    expect(page.replaced.at(-1)).toBe(AWAY);
+  });
+
+  test('at home, carry only the layers, and nothing once every one is back on', () => {
+    const page = open('');
+    page.address.setLayers(ROMAN);
+    page.address.setLayers(ALL_LAYERS);
+    expect(page.replaced).toEqual(['?layers=roman', '']);
+    expect(page.address.refitsHome).toBe(true);
+  });
+
+  test('stay in the address as the view moves on', () => {
+    const page = open('?layers=hubble');
+    expect(page.replaced).toEqual(['?layers=hubble']);
+    page.motion.zoomBy(0.5);
+    page.run();
+    expect(page.settled()).toBe(writeLink(page.view.state, DEFAULT_BACKDROP_ID, new Set(['hubble'])));
+  });
+
+  test('retitle the page at once, since the layers decide which observation the view is in', () => {
+    const [ra, dec] = vecToRadec(ORION.center);
+    const page = open(`?ra=${ra}&dec=${dec}&fov=0.5&layers=roman`);
+    expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
+    page.address.setLayers(new Set());
+    expect(page.titles.at(-1)).toBe(`A sky view · ${BRAND_NAME}`);
+    page.address.setLayers(ROMAN);
+    expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
+  });
+
+  test('wait for the title while the view is moving', () => {
+    const page = open(AWAY);
+    const titles = page.titles.length;
+    page.motion.flyTo(inOrion(), page.clock.now);
+    page.frame();
+    page.address.setLayers(ROMAN);
+    expect(page.titles.length).toBe(titles);
+    page.run();
+    page.settled();
+    expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
   });
 });

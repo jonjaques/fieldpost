@@ -1,22 +1,34 @@
 # Fieldpost
 
-A sky atlas that shows the Roman Space Telescope's first images at their true positions over an all-sky backdrop. These are the words the product, the code and the docs share for the sky, the view and the tiles.
+A sky atlas that shows the Roman Space Telescope's first images, and Hubble and Webb images of the same fields, at their true positions over an all-sky backdrop. These are the words the product, the code and the docs share for the sky, the view and the tiles.
 
 ## Language
 
 ### The sky
 
 **Observation**:
-One Roman image in the catalog, with its astrometry and credits.
+One image in the catalog, from one telescope, with its astrometry, dates, credit and license.
 _Avoid_: picture, photo
 
+**Telescope**:
+The instrument an observation comes from: Roman, Hubble or Webb. Each telescope has one layer.
+_Avoid_: mission, source
+
+**Layer**:
+One telescope's observations, switched on or off together. Layers stack Roman, then Hubble, then Webb, so where they overlap a switched-on Hubble or Webb observation covers Roman. A layer is never a single image.
+_Avoid_: overlay, set
+
 **First images**:
-The collection of observations from Roman's first release.
+The collection of observations from Roman's first release: the Roman layer.
 _Avoid_: gallery, set
 
 **Footprint**:
 The patch of sky an observation covers, at its true position and rotation.
 _Avoid_: outline, bounds, extent
+
+**Stacking**:
+The order observations are drawn in where they overlap, bottom to top: by layer, then the larger footprint under the smaller. The selected observation follows it too.
+_Avoid_: z-order, depth
 
 **Backdrop**:
 The all-sky survey drawn behind the observations.
@@ -33,15 +45,15 @@ The angle across the shorter side of the window.
 _Avoid_: zoom level
 
 **Home view**:
-The view fitted to show every observation on the visitor's own screen. A view is at home until the visitor moves it, and again once a flight home lands.
+The view fitted to show every observation in the Roman layer on the visitor's own screen. A view is at home until the visitor moves it, and again once a flight home lands.
 _Avoid_: overview, default view, full sky
 
 **Selected observation**:
-The observation a view is in: the view's center falls inside its footprint, and the footprint is large enough on screen to see.
+The observation a view is in: the topmost one, in a switched-on layer, whose footprint holds the view's center and is large enough on screen to see.
 _Avoid_: current image, focused image
 
 **Native scale**:
-How many screen pixels one Roman pixel covers in a view. At 1 the observation is shown at full resolution.
+How many screen pixels one pixel of the selected observation covers in a view. At 1 the observation is shown at full resolution.
 
 **Motion**:
 Any change of view over time: a drag and its glide, a zoom, a nudge or a flight.
@@ -57,7 +69,7 @@ The moment a flight ends on its target.
 ### Links
 
 **Link**:
-An address that names a view and a backdrop, so that opening it shows the same sky on any screen. A link that names no view opens on the home view.
+An address that names a view, a backdrop and the layers on, so that opening it shows the same sky on any screen. A link that names no view opens on the home view, and one that names no layers opens with every layer on.
 _Avoid_: permalink, deep link, URL state
 
 **Address**:

@@ -1,9 +1,10 @@
 import { Group, PerspectiveCamera, type Texture } from 'three';
-import { CATALOG } from '../../shared/catalog';
-import { homeView, nativeScale, observationAt } from '../../shared/footprint';
+import { homeView, nativeScale, observationAt, STACK } from '../../shared/footprint';
+import { ALL_LAYERS, LAYER_IDS, type LayerId, type LayerSet } from '../../shared/layers';
 import { HipsLayer, type HipsSurvey } from './hips-layer';
 import { createProjectionUniform } from './projection';
 import { PyramidLayer } from './pyramid-layer';
+import { browserTiles, TileBudget, type TileEnvironment } from './tile-lifetime';
 import { addProgress, type TileProgress } from './tile-status';
 import { SkyView } from './view';
 
@@ -12,23 +13,49 @@ export interface FrameSnapshot {
   ra: number;
   dec: number;
   fov: number;
-  /** The Roman image the view is in, if any (see observationAt in shared/footprint.ts). */
+  /** The observation the view is in, if any (see observationAt in shared/footprint.ts). */
   activeImageId: string | null;
-  /** Screen pixels per Roman pixel for the active image. 1 means native resolution. */
+  /** Screen pixels per image pixel for the active image. 1 means native resolution. */
   nativeScale: number | null;
 }
+
+/**
+ * Decoded observation tiles kept across every pyramid together, however few
+ * are drawn. Twice what a frame draws when that is more, so nothing on screen
+ * is ever evicted.
+ *
+ * A 512 px tile with mipmaps holds about 1.4 MB of texture, so the
+ * observations hold about 270 MB at most, phones included, unless one frame
+ * draws more than half that many tiles. Before layers, each of the six
+ * pyramids kept its own 160, which grew past 1 GB once a visitor had looked
+ * closely at all of them, and up to five pyramids now overlap in Orion.
+ */
+const KEEP_LOADED = 192;
 
 /**
  * The scene and its level-of-detail logic, independent of React.
  *
  * SkyRenderer draws `root` through `camera`, and `update` runs before every
  * frame it draws. Nothing here touches the DOM apart from decoding tiles.
+ *
+ * Layers: every observation's pyramid sits in its layer's group, under
+ * `root`, and draws by the stacking rule (src/viewer/draw-order.ts). Which
+ * layers are on is `layers`, changed with `setLayers`. A switched-off layer's
+ * group is hidden, and its pyramids draw nothing and request no tiles.
  */
 export class SkyEngine {
   readonly view = new SkyView();
   readonly camera: PerspectiveCamera;
   readonly root = new Group();
-  readonly images: PyramidLayer[];
+  /** Every observation's pyramid, bottom of the stack first. */
+  readonly images: readonly PyramidLayer[];
+  /**
+   * One three.js group per layer, holding that layer's pyramids. setLayers
+   * shows and hides them. A renderer pass that draws only some layers, as a
+   * side of a comparison would, may hide the others for its own draw, as long
+   * as it puts their visibility back before the next frame.
+   */
+  readonly layerGroups: ReadonlyMap<LayerId, Group>;
 
   /** Called when new content is ready and a frame should be drawn. */
   onInvalidate: () => void = () => {};
@@ -37,8 +64,18 @@ export class SkyEngine {
   private readonly projection = createProjectionUniform();
   private frame = 0;
   private readonly frameListeners = new Set<(view: SkyView) => void>();
+  private visible: LayerSet = ALL_LAYERS;
+  private readonly budget = new TileBudget(KEEP_LOADED);
 
-  constructor(survey: HipsSurvey, tileBaseUrl = '/tiles') {
+  /**
+   * `environment` loads and decodes every tile: the browser's network unless
+   * a test passes its own.
+   */
+  constructor(
+    survey: HipsSurvey,
+    tileBaseUrl = '/tiles',
+    private readonly environment: TileEnvironment = browserTiles,
+  ) {
     this.camera = new PerspectiveCamera(60, 1, 0.01, 10);
     // Only the camera's orientation is used: the tile shaders project the sky
     // themselves, so its projection matrix never needs to follow the viewport.
@@ -48,11 +85,23 @@ export class SkyEngine {
     this.root.matrixAutoUpdate = false;
 
     const invalidate = () => this.onInvalidate();
-    this.hips = new HipsLayer(survey, this.projection, invalidate);
+    this.hips = new HipsLayer(survey, this.projection, invalidate, environment);
     this.root.add(this.hips.group);
 
-    this.images = CATALOG.map((image) => new PyramidLayer(image, tileBaseUrl, this.projection, invalidate));
-    for (const layer of this.images) this.root.add(layer.group);
+    const groups = new Map<LayerId, Group>();
+    for (const id of LAYER_IDS) {
+      const group = new Group();
+      group.name = `layer:${id}`;
+      group.matrixAutoUpdate = false;
+      groups.set(id, group);
+      this.root.add(group);
+    }
+    this.layerGroups = groups;
+    this.images = STACK.map(({ image }) => {
+      const pyramid = new PyramidLayer(image, tileBaseUrl, this.projection, invalidate, environment, this.budget);
+      groups.get(image.layer)!.add(pyramid.group);
+      return pyramid;
+    });
 
     this.view.set(homeView(this.view));
   }
@@ -61,11 +110,31 @@ export class SkyEngine {
     return this.hips.survey;
   }
 
+  /** The layers switched on. All of them until setLayers says otherwise. */
+  get layers(): LayerSet {
+    return this.visible;
+  }
+
+  /**
+   * Switch layers on and off. A layer left out of `layers` stops drawing
+   * and requesting tiles from the next frame, and the selected observation
+   * (snapshot().activeImageId) is chosen among the layers on. Its loaded
+   * tiles become the first the shared budget lets go. The engine keeps its
+   * own copy of the set.
+   */
+  setLayers(layers: Iterable<LayerId>): void {
+    const next: LayerSet = new Set(layers);
+    if (next.size === this.visible.size && [...next].every((id) => this.visible.has(id))) return;
+    this.visible = next;
+    for (const [id, group] of this.layerGroups) group.visible = next.has(id);
+    this.onInvalidate();
+  }
+
   setSurvey(survey: HipsSurvey): void {
     if (survey.id === this.hips.survey.id) return;
     this.root.remove(this.hips.group);
     this.hips.dispose();
-    this.hips = new HipsLayer(survey, this.projection, () => this.onInvalidate());
+    this.hips = new HipsLayer(survey, this.projection, () => this.onInvalidate(), this.environment);
     // Draw order comes from renderOrder, so where the group sits in the graph does not matter.
     this.root.add(this.hips.group);
     this.onInvalidate();
@@ -94,8 +163,9 @@ export class SkyEngine {
     const info = { frame: this.frame, now, dpr, upload };
     let animating = this.hips.update(this.view, info);
     for (const layer of this.images) {
-      if (layer.update(this.view, info)) animating = true;
+      if (layer.update(this.view, info, this.visible.has(layer.image.layer))) animating = true;
     }
+    this.budget.evict(this.frame);
     for (const listener of this.frameListeners) listener(this.view);
     return animating;
   }
@@ -116,7 +186,7 @@ export class SkyEngine {
   /** The readouts for the current frame. */
   snapshot(): FrameSnapshot {
     const { view } = this;
-    const active = observationAt(view.forward, view.fov);
+    const active = observationAt(view.forward, view.fov, this.visible);
     return {
       ra: view.ra,
       dec: view.dec,
