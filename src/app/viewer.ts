@@ -93,6 +93,7 @@ export class Viewer {
     this.renderer = new SkyRenderer(canvas, this.engine.camera, this.engine.root, {
       resize: (width, height) => this.resize(width, height),
       frame: (now, dpr, upload) => this.frame(now, dpr, upload),
+      restored: () => this.engine.contextRestored(),
     });
     this.engine.onInvalidate = this.invalidate;
     useViewerStore.setState({ surveyId: survey.id, layers: this.engine.layers });

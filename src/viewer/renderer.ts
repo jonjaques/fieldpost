@@ -9,6 +9,11 @@ export interface RendererHooks {
    * Returns true when another frame is needed.
    */
   frame(now: number, dpr: number, upload: (texture: Texture) => boolean): boolean;
+  /**
+   * The WebGL context was lost and is back, with none of the textures it
+   * held. Load them again. Frames resume afterwards.
+   */
+  restored(): void;
 }
 
 /**
@@ -26,6 +31,11 @@ const UPLOAD_BUDGET_MS = 4;
  *
  * Frames run only after `invalidate`, and keep running while the frame hook
  * asks for more. A still sky with every tile loaded costs nothing.
+ *
+ * A browser may take the WebGL context away, as phones do under memory
+ * pressure or when the tab sits in the background. three.js keeps the context
+ * restorable and rebuilds its own state when it comes back. Until then no frame
+ * runs, and once it is back the `restored` hook reloads the tiles.
  */
 export class SkyRenderer {
   readonly gl: WebGLRenderer;
@@ -38,6 +48,8 @@ export class SkyRenderer {
   private densityQuery: MediaQueryList | null = null;
   private uploads = 0;
   private uploadStart = 0;
+  private lost = false;
+  private readonly abort = new AbortController();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -54,6 +66,11 @@ export class SkyRenderer {
     this.scene.add(root);
     this.observer = new ResizeObserver(this.measure);
     this.observer.observe(canvas);
+    // three.js listens first: it calls preventDefault on loss, which is what
+    // lets the context come back, and rebuilds its state before this runs.
+    const options = { signal: this.abort.signal };
+    canvas.addEventListener('webglcontextlost', this.onContextLost, options);
+    canvas.addEventListener('webglcontextrestored', this.onContextRestored, options);
     this.measure();
   }
 
@@ -65,14 +82,30 @@ export class SkyRenderer {
   dispose(): void {
     cancelAnimationFrame(this.request);
     this.request = 0;
+    this.abort.abort();
     this.observer.disconnect();
     this.densityQuery?.removeEventListener('change', this.measure);
     this.scene.remove(this.root);
     this.gl.dispose();
   }
 
+  private readonly onContextLost = (): void => {
+    this.lost = true;
+    cancelAnimationFrame(this.request);
+    this.request = 0;
+  };
+
+  private readonly onContextRestored = (): void => {
+    this.lost = false;
+    this.hooks.restored();
+    this.invalidate();
+  };
+
   private readonly render = (): void => {
     this.request = 0;
+    // A frame now would upload textures into a context that is gone, and
+    // close their bitmaps, so they could not be uploaded again on its return.
+    if (this.lost) return;
     this.uploads = 0;
     this.uploadStart = performance.now();
     const again = this.hooks.frame(this.uploadStart, this.dpr, this.upload);

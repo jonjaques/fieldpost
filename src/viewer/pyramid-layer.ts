@@ -169,6 +169,15 @@ export class PyramidLayer {
   }
 
   /**
+   * The WebGL context was lost and restored: load the uploaded tiles again
+   * (TileLifetime.forgetUploads). The coverage mask keeps its bytes, so
+   * three.js uploads it again on its own.
+   */
+  contextRestored(): void {
+    this.tiles.forgetUploads();
+  }
+
+  /**
    * Returns true while tiles are still fading in and another frame is needed.
    *
    * With `shown` false, as when the observation's layer is switched off, the

@@ -316,3 +316,84 @@ test('a shared budget lets the stalest tiles go first, whichever lifetime holds 
   b.dispose();
   expect(budget.loaded).toBe(0);
 });
+
+test('lowering a shared budget’s limit trims to it at the next eviction', async () => {
+  const tiles = new MemoryTiles();
+  const budget = new TileBudget(6);
+  const group = new Group();
+  const lifetime = new TileLifetime<Tile>(
+    {
+      group,
+      concurrency: 8,
+      fadeMs: FADE_MS,
+      retryMs: [100],
+      keepLoaded: 100,
+      keepKnown: 4,
+      budget,
+      onChange: () => {},
+      buildMesh: () => new Mesh(new BufferGeometry(), new ShaderMaterial({ uniforms: { opacity: { value: 0 } } })),
+    },
+    tiles,
+  );
+  let frame = 0;
+  const run = (keys: string[]) => {
+    const info = frameInfo(tiles, ++frame);
+    lifetime.begin(info);
+    for (const key of keys) {
+      const tile = lifetime.get(key) ?? lifetime.add(new Tile(key, `/${key}`, false));
+      tile.lastUsed = info.frame;
+      lifetime.want(tile, 0, true);
+    }
+    lifetime.draw((tile) => tile.lastUsed === info.frame);
+    budget.evict(info.frame);
+  };
+  for (const key of ['a', 'b', 'c', 'd', 'e', 'f']) {
+    run([key]);
+    tiles.succeed(tiles.last(`/${key}`)!);
+    await flush();
+    run([key]);
+  }
+  expect(budget.loaded).toBe(6);
+  budget.keepLoaded = 2;
+  run(['f']);
+  expect(budget.loaded).toBe(2);
+  // The stalest went, and never what the frame draws.
+  expect(lifetime.get('f')?.mesh?.visible).toBe(true);
+  expect(lifetime.get('e')?.texture).not.toBeNull();
+  expect(lifetime.get('a')).toBeUndefined();
+  lifetime.dispose();
+});
+
+test('after a lost context, uploaded tiles are released and asked for again, and waiting ones keep their pixels', async () => {
+  const { tiles, lifetime, group, tile, frame, land, changes } = setup();
+  const pinned = tile('pinned', true);
+  frame(['pinned', 'drawn', 'waiting']);
+  const firstPinned = await land('pinned');
+  const firstDrawn = await land('drawn');
+  const waiting = await land('waiting');
+  // Two upload; the third waits, decoded, because the frame does not draw it.
+  frame(['pinned', 'drawn', 'waiting'], { shows: (tile) => tile.key !== 'waiting' });
+  expect(pinned.mesh).not.toBeNull();
+  expect(group.children).toHaveLength(2);
+  const before = changes();
+
+  lifetime.forgetUploads();
+  expect(changes()).toBe(before + 1);
+  expect(group.children).toHaveLength(0);
+  expect(pinned.mesh).toBeNull();
+  expect(pinned.texture).toBeNull();
+  expect(lifetime.get('drawn')!.texture).toBeNull();
+  expect(firstPinned.closed && firstDrawn.closed).toBe(true);
+  // The waiting tile still holds its decoded bitmap, ready to upload into the new context.
+  expect(lifetime.get('waiting')!.texture).not.toBeNull();
+  expect(waiting.closed).toBe(false);
+
+  const loads = tiles.loads.length;
+  frame(['pinned', 'drawn', 'waiting']);
+  expect(tiles.loads.slice(loads).map((load) => load.url)).toEqual(['/pinned', '/drawn']);
+  await land('pinned');
+  await land('drawn');
+  frame(['pinned', 'drawn', 'waiting']);
+  expect(group.children).toHaveLength(3);
+  lifetime.dispose();
+});

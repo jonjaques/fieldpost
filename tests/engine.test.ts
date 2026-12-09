@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { CATALOG_BY_ID } from '../shared/catalog';
 import { footprintOf, framingView, STACK } from '../shared/footprint';
 import { ALL_LAYERS } from '../shared/layers';
-import { SkyEngine } from '../src/viewer/engine';
+import { COMPACT_KEEP_LOADED, KEEP_LOADED, SkyEngine } from '../src/viewer/engine';
 import { SURVEYS } from '../src/viewer/surveys';
 import { flush, frameInfo, MemoryTiles } from './memory-tiles';
 
@@ -83,4 +83,64 @@ test('setting the layers already on changes nothing and draws no frame', () => {
   engine.setLayers(['roman']);
   expect(invalidated()).toBe(1);
   expect(engine.layers).toEqual(new Set(['roman']));
+});
+
+test('progress counts one layer’s observations alone when asked, and everything otherwise', () => {
+  const { engine, update } = setup();
+  engine.setLayers(['hubble', 'roman']);
+  update();
+  const roman = engine.progress('roman');
+  const hubble = engine.progress('hubble');
+  const webb = engine.progress('webb');
+  expect(roman.pending).toBeGreaterThan(0);
+  expect(hubble.pending).toBeGreaterThan(0);
+  // Webb is off, so it lacks nothing.
+  expect(webb.pending).toBe(0);
+  // Everything adds the backdrop to the layers.
+  expect(engine.progress().pending).toBeGreaterThan(roman.pending + hubble.pending);
+  engine.dispose();
+});
+
+test('a compact engine keeps fewer decoded tiles, and says so', () => {
+  const { engine, invalidated } = setup();
+  expect(engine.keepLoaded).toBe(KEEP_LOADED);
+  engine.setCompact(true);
+  expect(engine.keepLoaded).toBe(COMPACT_KEEP_LOADED);
+  expect(COMPACT_KEEP_LOADED).toBeLessThan(KEEP_LOADED);
+  expect(invalidated()).toBe(1);
+  engine.setCompact(false);
+  expect(engine.keepLoaded).toBe(KEEP_LOADED);
+  engine.dispose();
+});
+
+test('after a lost context, every layer asks again for the tiles it had uploaded', async () => {
+  const { engine, tiles, update } = setup();
+  engine.setLayers(['roman']);
+  for (let i = 0; i < 4; i++) {
+    update();
+    for (const load of tiles.inFlight()) tiles.succeed(load);
+    await flush();
+  }
+  update();
+  const meshes = () => {
+    let count = 0;
+    engine.root.traverse((object) => {
+      if ((object as { isMesh?: boolean }).isMesh) count++;
+    });
+    return count;
+  };
+  expect(meshes()).toBeGreaterThan(0);
+  const uploaded = new Set(tiles.loads.map((load) => load.url));
+
+  engine.contextRestored();
+  expect(meshes()).toBe(0);
+  const before = tiles.loads.length;
+  update();
+  const again = tiles.loads.slice(before).map((load) => load.url);
+  // The backdrop and Roman's Orion both start over, from the tiles they had.
+  expect(again.some((url) => url.startsWith('/tiles/orion/'))).toBe(true);
+  expect(again.some((url) => !url.startsWith('/tiles/'))).toBe(true);
+  expect(again.every((url) => uploaded.has(url))).toBe(true);
+  await flush();
+  engine.dispose();
 });

@@ -157,7 +157,11 @@ interface BudgetMember {
 export class TileBudget {
   private readonly members = new Set<BudgetMember>();
 
-  constructor(private readonly keepLoaded: number) {}
+  /**
+   * Fewest decoded tiles kept across every member, however few are drawn.
+   * May be changed at any time. The next `evict` trims to it.
+   */
+  constructor(public keepLoaded: number) {}
 
   /** For TileLifetime. Returns the function that leaves again. */
   join(member: BudgetMember): () => void {
@@ -262,6 +266,18 @@ export class TileLifetime<T extends Tile> {
       tile.attempts = 0;
       tile.retryAt = 0;
     }
+    this.options.onChange();
+  }
+
+  /**
+   * The GPU has lost every texture, as it does when the WebGL context is
+   * lost and restored. Release every uploaded tile, pinned ones included, so
+   * the next frames ask for them again. Each one's bitmap was closed on upload,
+   * so three.js has nothing left to upload it again from. A decoded tile still
+   * waiting to upload keeps its pixels and uploads into the new context.
+   */
+  forgetUploads(): void {
+    for (const tile of this.tiles.values()) if (tile.mesh) this.release(tile);
     this.options.onChange();
   }
 

@@ -59,7 +59,9 @@ What happens to a tile after a layer asks for it is the same for the images and 
 
 The network, the decoder and the clock sit behind one small interface, so the tests run the whole lifetime with tiles held in memory.
 
-Every observation is a pyramid of its own, and up to five overlap in Orion. So the pyramids share one [TileBudget](src/viewer/tile-lifetime.ts): together they keep 192 decoded tiles, about 270 MB of texture, or twice what the frame draws when that is more, and the least recently used go first whichever pyramid holds them. Before layers each pyramid kept its own 160, and the total grew with every image a visitor looked at closely.
+Every observation is a pyramid of its own, and up to five overlap in Orion. So the pyramids share one [TileBudget](src/viewer/tile-lifetime.ts): together they keep 192 decoded tiles, about 270 MB of texture, or twice what the frame draws when that is more, and the least recently used go first whichever pyramid holds them. Before layers each pyramid kept its own 160, and the total grew with every image a visitor looked at closely. A compact engine ([setCompact](src/viewer/engine.ts)) keeps 96 instead.
+
+A browser can take the WebGL context away, as phones do under memory pressure. three.js keeps it restorable, and no frame runs until it is back. A tile's bitmap is closed once it is uploaded, so the GPU's copy was the only one: when the context returns, [SkyEngine.contextRestored](src/viewer/engine.ts) releases every uploaded tile and the view loads what it needs again. Decoded tiles still waiting to upload keep their pixels.
 
 Uploading a decoded tile to the GPU is the one step that can stall a frame. A fast zoom can land twenty tiles at once, so arrivals queue, and [SkyRenderer](src/viewer/renderer.ts) uploads at most four a frame, stopping early once a frame has spent 4 ms on them. A tile is uploaded only when it is about to be drawn, which is also when three.js would upload it on its own. Until then it waits, decoded, or is dropped on eviction. The renderer draws on demand: a frame runs only when the view moves, a tile arrives or a fade is still running.
 

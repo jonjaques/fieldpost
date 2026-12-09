@@ -30,7 +30,17 @@ export interface FrameSnapshot {
  * pyramids kept its own 160, which grew past 1 GB once a visitor had looked
  * closely at all of them, and up to five pyramids now overlap in Orion.
  */
-const KEEP_LOADED = 192;
+export const KEEP_LOADED = 192;
+
+/**
+ * KEEP_LOADED for a compact engine: a phone while comparing. A comparison
+ * keeps two layers loaded over the same sky on the device with the least
+ * memory to give. Measured on a 390 by 844 screen at twice the pixel density,
+ * a comparison zoomed into Orion or Carina draws 26 to 54 tiles of its two
+ * layers, so the limit stays near twice what is drawn and the tiles kept for
+ * panning back come to about half what KEEP_LOADED would keep.
+ */
+export const COMPACT_KEEP_LOADED = 96;
 
 /**
  * The scene and its level-of-detail logic, independent of React.
@@ -170,11 +180,43 @@ export class SkyEngine {
     return animating;
   }
 
-  /** Tiles the view still lacks across every layer, as of the last update. */
-  progress(): TileProgress {
-    const total = addProgress({ pending: 0, failing: 0 }, this.hips.progress);
-    for (const layer of this.images) addProgress(total, layer.progress);
+  /**
+   * Tiles the view still lacks, as of the last update: across the backdrop
+   * and every layer, or only in the observations of `layer`, as blink asks
+   * before each cut.
+   */
+  progress(layer?: LayerId): TileProgress {
+    const total: TileProgress = { pending: 0, failing: 0 };
+    if (!layer) addProgress(total, this.hips.progress);
+    for (const pyramid of this.images) {
+      if (!layer || pyramid.image.layer === layer) addProgress(total, pyramid.progress);
+    }
     return total;
+  }
+
+  /**
+   * Hold fewer decoded tiles (COMPACT_KEEP_LOADED rather than KEEP_LOADED),
+   * as a phone should while comparing. Tiles past the new limit go at the
+   * end of the next update, stalest first, and nothing on screen goes.
+   */
+  setCompact(compact: boolean): void {
+    this.budget.keepLoaded = compact ? COMPACT_KEEP_LOADED : KEEP_LOADED;
+    this.onInvalidate();
+  }
+
+  /** Decoded observation tiles kept however few are drawn: KEEP_LOADED, or COMPACT_KEEP_LOADED. */
+  get keepLoaded(): number {
+    return this.budget.keepLoaded;
+  }
+
+  /**
+   * The WebGL context was lost and has been restored, and the GPU holds none
+   * of the tiles it had. Every layer loads what the view needs again.
+   */
+  contextRestored(): void {
+    this.hips.contextRestored();
+    for (const layer of this.images) layer.contextRestored();
+    this.onInvalidate();
   }
 
   /** Retry every failed tile now instead of waiting out the backoff. */
