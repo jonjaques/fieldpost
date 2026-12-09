@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { CATALOG } from '../shared/catalog';
-import { FOOTPRINTS, footprintOf, homeView, labelFade, observationAt, skyLabel, stackOrder, STACK } from '../shared/footprint';
+import {
+  FOOTPRINTS,
+  footprintOf,
+  framingView,
+  homeView,
+  labelFade,
+  observationAt,
+  skyLabel,
+  stackIndex,
+  stackOrder,
+  STACK,
+} from '../shared/footprint';
 import { ALL_LAYERS, type LayerId } from '../shared/layers';
 import { radecToVec, vecToRadec } from '../src/sky/coords';
 import { FIRST_IMAGE_ORDER, LEVELS_PER_OBSERVATION, tileDrawOrder } from '../src/viewer/draw-order';
@@ -101,11 +112,34 @@ describe('the selected observation', () => {
     }
   });
 
-  test('a speck on top does not hide a larger observation under it', () => {
-    // At 1.2° the wide Hubble mosaic is large enough to select and the Webb frame is not.
-    expect(observationAt(center, 1.2, ALL_LAYERS, stack)).toBe(hubbleWide);
-    // At 4° only Roman's field is.
+  test('a smaller image drawn over a larger one takes the selection only once it looks large', () => {
+    // At 4° only Roman's field is more than a speck.
     expect(observationAt(center, 4, ALL_LAYERS, stack)).toBe(orion);
+    // At 1.2° the wide Hubble mosaic is more than a speck, but small beside Roman's field under it.
+    expect(observationAt(center, 1.2, ALL_LAYERS, stack)).toBe(orion);
+    // At 0.5° it fills most of the screen, and the Webb frame drawn over it does not yet.
+    expect(observationAt(center, 0.5, ALL_LAYERS, stack)).toBe(hubbleWide);
+    // With nothing larger under it, an image that is more than a speck holds the selection.
+    expect(observationAt(center, 1.2, on('hubble', 'webb'), stack)).toBe(hubbleWide);
+  });
+
+  test("picking a catalog observation selects it, unless a larger one is drawn over it", () => {
+    // The panel flies to framingView. Roman's Orion field has Hubble's mosaic over its middle,
+    // and that mosaic has a smaller Hubble frame over its own: neither may steal the pick.
+    // Webb's Cosmic Cliffs is drawn over Hubble's NGC 3324 and is larger, so it does show there.
+    const viewports = [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+      { width: 2560, height: 1080 },
+    ];
+    for (const footprint of STACK) {
+      for (const viewport of viewports) {
+        const view = framingView(footprint, viewport);
+        const found = observationAt(radecToVec(view.ra, view.dec), view.fov);
+        const largerOnTop = found !== null && stackIndex(found) > stackIndex(footprint) && found.radius >= footprint.radius;
+        expect(found === footprint || largerOnTop).toBe(true);
+      }
+    }
   });
 
   test('a footprint that does not hold the center is passed over', () => {

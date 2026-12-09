@@ -53,6 +53,16 @@ const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
  * its middle.
  */
 const MIN_SELECTED_SHARE = 0.08;
+/**
+ * How large an observation drawn over another must look before it takes the
+ * selection from the one under it: its radius has to span this share of the
+ * short side. A view that frames an observation (framingView) shows it at 44%
+ * or more on any screen, while the images nested inside the ones in the
+ * catalog stay at 23% or less. So picking an observation in the panel selects
+ * it, rather than whichever smaller image sits over its middle. Zoom in on that
+ * smaller image and it takes over once it fills most of the screen.
+ */
+const MIN_STACKED_SHARE = 0.3;
 /** How much of the viewport an image fills when the view flies to it. */
 const IMAGE_FIT = 0.88;
 /**
@@ -109,25 +119,28 @@ export function stackIndex(footprint: Footprint): number {
 }
 
 /**
- * True when an image of this angular radius (radians), under the center of a
- * view of this field (degrees), is large enough to be the selected one.
+ * The share of the viewport's short side that an image of this angular radius
+ * (radians) spans, in a view of this field (degrees).
  *
  * The sky is drawn stereographically: an angle θ from the center lands
  * 2·tan(θ/2) out on the projection plane, and the short side spans
  * 4·tan(fov/4). So the share depends on the field alone, never on the
  * viewport's size, and a shared link means the same on any screen.
  */
-function largeEnoughToSelect(radius: number, fov: number): boolean {
+function shareOfShortSide(radius: number, fov: number): number {
   const halfShort = 2 * Math.tan((Math.min(fov, 359) * Math.PI) / 720);
-  return Math.tan(radius / 2) / halfShort >= MIN_SELECTED_SHARE;
+  return Math.tan(radius / 2) / halfShort;
 }
 
 /**
- * The observation a view is in: the topmost one in a switched-on layer, by
- * the stacking rule (stackOrder), whose footprint holds the view's center and
- * that is large enough at this field (degrees) to be more than a speck. A
- * speck on top does not hide a larger observation under it. With no field, or
- * a field of zero or less, only the footprint counts.
+ * The observation a view is in, among those in switched-on layers whose
+ * footprint holds the view's center: the topmost, by the stacking rule
+ * (stackOrder), that looks large at this field (degrees), with its radius
+ * spanning MIN_STACKED_SHARE of the short side. Failing that, the lowest that
+ * is more than a speck (MIN_SELECTED_SHARE). So a smaller image drawn over
+ * the middle of a larger one does not take the selection until the visitor
+ * zooms in on it, and a speck never does. With no field, or a field of zero or
+ * less, only the footprint counts and the topmost wins.
  *
  * Like the center, it follows from the camera and the layers alone, both of
  * which a link carries, so restoring a shared link restores the selection.
@@ -140,12 +153,16 @@ export function observationAt(
   stack: readonly Footprint[] = STACK,
 ): Footprint | null {
   const sized = fov !== undefined && fov > 0;
+  let lowest: Footprint | null = null;
   for (let i = stack.length - 1; i >= 0; i--) {
     const footprint = stack[i]!;
-    if (!layers.has(footprint.image.layer)) continue;
-    if (footprint.plane.contains(center) && (!sized || largeEnoughToSelect(footprint.radius, fov))) return footprint;
+    if (!layers.has(footprint.image.layer) || !footprint.plane.contains(center)) continue;
+    if (!sized) return footprint;
+    const share = shareOfShortSide(footprint.radius, fov);
+    if (share >= MIN_STACKED_SHARE) return footprint;
+    if (share >= MIN_SELECTED_SHARE) lowest = footprint;
   }
-  return null;
+  return lowest;
 }
 
 /**

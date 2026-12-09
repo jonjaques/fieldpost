@@ -11,10 +11,9 @@
  * to the galaxy. The field of view spans the viewport's shorter side, so a
  * link opened on a screen of another shape keeps its center and that width.
  *
- * The selected observation is not written: it is the topmost image in a
- * switched-on layer that the center falls in (observationAt in
- * shared/footprint.ts), so restoring the camera and the layers restores the
- * selection with them.
+ * The selected observation is not written: it follows from the center, the
+ * field and the switched-on layers (observationAt in shared/footprint.ts), so
+ * restoring the camera and the layers restores the selection with them.
  *
  * A query string rather than a hash, so the Worker can read it to title link
  * previews (worker/meta.ts). The client, the Worker and the app shortcuts all

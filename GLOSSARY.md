@@ -61,7 +61,7 @@ The view fitted to show every observation in the Roman layer on the visitor's ow
 _Avoid_: overview, default view, full sky
 
 **Selected observation**:
-The observation a view is in: the topmost one, in a switched-on layer, whose footprint holds the view's center and is large enough on screen to see.
+The observation a view is in, among those in switched-on layers whose footprint holds the view's center: the topmost one that looks large on screen, or failing that the lowest one large enough to see. A smaller image drawn over a larger one takes over only once the visitor zooms in on it.
 _Avoid_: current image, focused image
 
 **Native scale**:
