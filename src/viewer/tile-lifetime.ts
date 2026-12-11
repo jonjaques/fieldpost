@@ -104,10 +104,16 @@ export interface TileLifetimeOptions<T extends Tile> {
   fadeMs: number;
   /** The wait after each failure in a row. Past the end of the list the last entry repeats. */
   retryMs: readonly number[];
-  /** Fewest tiles kept loaded, however few are drawn. Twice the drawn count when that is more. */
+  /**
+   * Fewest tiles kept loaded, however few are drawn. Twice the drawn count
+   * when that is more. With a `budget`, the budget's limit holds instead, and
+   * this only sizes the map (see keepKnown).
+   */
   keepLoaded: number;
   /** How many times the loaded limit the map may grow to, counting tiles that never arrived. */
   keepKnown: number;
+  /** A limit on loaded tiles shared with other lifetimes, in place of this one's own. */
+  budget?: TileBudget;
   /** A geometry every mesh shares, which release must not dispose. */
   sharedGeometry?: BufferGeometry;
   /** Something changed between frames and a frame should be drawn. */
@@ -121,6 +127,71 @@ export interface TileLifetimeOptions<T extends Tile> {
 interface Request {
   key: string;
   controller: AbortController;
+}
+
+/** What a TileBudget needs from each lifetime that shares it. */
+interface BudgetMember {
+  /** Tiles holding decoded pixels, uploaded or not. */
+  loaded(): number;
+  /** Tiles the last frame drew. */
+  drawn(): number;
+  /** Loaded tiles the frame did not use and that are not pinned: what may go. */
+  stale(frame: number): Tile[];
+  /** Free a tile's texture and forget it. */
+  release(tile: Tile): void;
+}
+
+/**
+ * A limit on decoded tiles shared by several lifetimes, so that the textures
+ * held across all of them stay bounded however many there are.
+ *
+ * Without one, each lifetime keeps its own keepLoaded tiles. That is fine for
+ * one layer, but every observation is a layer of its own, so the total grew
+ * with each image visited and with each image overlapping another. A budget
+ * holds the sum at keepLoaded, or at twice what the frame drew when that is
+ * more, and lets the least recently used tiles go first wherever they are.
+ *
+ * Lifetimes join by naming it in their options. Call `evict` once a frame,
+ * after every member has drawn.
+ */
+export class TileBudget {
+  private readonly members = new Set<BudgetMember>();
+
+  /**
+   * Fewest decoded tiles kept across every member, however few are drawn.
+   * May be changed at any time. The next `evict` trims to it.
+   */
+  constructor(public keepLoaded: number) {}
+
+  /** For TileLifetime. Returns the function that leaves again. */
+  join(member: BudgetMember): () => void {
+    this.members.add(member);
+    return () => this.members.delete(member);
+  }
+
+  /** Decoded tiles held across every member right now. */
+  get loaded(): number {
+    let loaded = 0;
+    for (const member of this.members) loaded += member.loaded();
+    return loaded;
+  }
+
+  /** Release the stalest tiles, across every member, until the sum is within the limit. */
+  evict(frame: number): void {
+    let drawn = 0;
+    for (const member of this.members) drawn += member.drawn();
+    const limit = Math.max(this.keepLoaded, drawn * 2);
+    let loaded = this.loaded;
+    if (loaded <= limit) return;
+    const stale: { tile: Tile; member: BudgetMember }[] = [];
+    for (const member of this.members) for (const tile of member.stale(frame)) stale.push({ tile, member });
+    stale.sort((a, b) => a.tile.lastUsed - b.tile.lastUsed);
+    for (const { tile, member } of stale) {
+      if (loaded <= limit) break;
+      member.release(tile);
+      loaded--;
+    }
+  }
 }
 
 /**
@@ -148,11 +219,21 @@ export class TileLifetime<T extends Tile> {
   private info: FrameInfo | null = null;
   private round = 0;
   private disposed = false;
+  /** Tiles the last frame drew. */
+  private drawn = 0;
+  private readonly leaveBudget: (() => void) | undefined;
 
   constructor(
     private readonly options: TileLifetimeOptions<T>,
     private readonly environment: TileEnvironment,
-  ) {}
+  ) {
+    this.leaveBudget = options.budget?.join({
+      loaded: () => this.loadedCount(),
+      drawn: () => this.drawn,
+      stale: (frame) => [...this.tiles.values()].filter((tile) => this.isStale(tile, frame) && tile.texture !== null),
+      release: (tile) => this.forget(tile as T),
+    });
+  }
 
   /** Tiles the view still lacks, as of the last frame. */
   get progress(): Readonly<TileProgress> {
@@ -185,6 +266,18 @@ export class TileLifetime<T extends Tile> {
       tile.attempts = 0;
       tile.retryAt = 0;
     }
+    this.options.onChange();
+  }
+
+  /**
+   * The GPU has lost every texture, as it does when the WebGL context is
+   * lost and restored. Release every uploaded tile, pinned ones included, so
+   * the next frames ask for them again. Each one's bitmap was closed on upload,
+   * so three.js has nothing left to upload it again from. A decoded tile still
+   * waiting to upload keeps its pixels and uploads into the new context.
+   */
+  forgetUploads(): void {
+    for (const tile of this.tiles.values()) if (tile.mesh) this.release(tile);
     this.options.onChange();
   }
 
@@ -232,18 +325,24 @@ export class TileLifetime<T extends Tile> {
       const show = shows(tile);
       mesh.visible = show;
       if (!show) continue;
+      // A tile drawn this frame is in use even if the layer did not ask for
+      // it, like a finer tile still covering the view after a zoom out, so
+      // eviction must not take it.
+      tile.lastUsed = info.frame;
       drawn++;
       const opacity = Math.min(1, (info.now - tile.readyAt) / fadeMs);
       mesh.material.uniforms.opacity!.value = opacity;
       if (opacity < 1) animating = true;
     }
 
+    this.drawn = drawn;
     this.evict(info.frame, Math.max(this.options.keepLoaded, drawn * 2));
     return animating;
   }
 
   dispose(): void {
     this.disposed = true;
+    this.leaveBudget?.();
     for (const request of this.active.values()) request.controller.abort();
     this.active.clear();
     this.queued.clear();
@@ -369,22 +468,42 @@ export class TileLifetime<T extends Tile> {
     return false;
   }
 
-  private evict(frame: number, limit: number): void {
-    const known = limit * this.options.keepKnown;
-    // A tile waiting to upload holds its decoded pixels, so it counts as loaded.
+  /** A tile waiting to upload holds its decoded pixels, so it counts as loaded. */
+  private loadedCount(): number {
     let loaded = 0;
     for (const tile of this.tiles.values()) if (tile.texture) loaded++;
+    return loaded;
+  }
+
+  /** Not used by this frame and not pinned, so it may be evicted. */
+  private isStale(tile: T, frame: number): boolean {
+    return tile.lastUsed < frame && !tile.pinned;
+  }
+
+  /**
+   * Trim the stalest tiles past the limit. With a budget, loaded tiles are the
+   * budget's to trim, so only the map's size is held here.
+   */
+  private evict(frame: number, limit: number): void {
+    const known = limit * this.options.keepKnown;
+    const budgeted = this.options.budget !== undefined;
+    let loaded = budgeted ? 0 : this.loadedCount();
     if (loaded <= limit && this.tiles.size <= known) return;
 
     const stale = [...this.tiles.values()]
-      .filter((tile) => tile.lastUsed < frame && !tile.pinned)
+      .filter((tile) => this.isStale(tile, frame))
       .sort((a, b) => a.lastUsed - b.lastUsed);
     for (const tile of stale) {
       if (loaded <= limit && this.tiles.size <= known) break;
-      if (tile.texture) loaded--;
-      this.release(tile);
-      this.tiles.delete(tile.key);
+      if (tile.texture && !budgeted) loaded--;
+      this.forget(tile);
     }
+  }
+
+  /** Release a tile and drop it from the map. */
+  private forget(tile: T): void {
+    this.release(tile);
+    this.tiles.delete(tile.key);
   }
 
   private release(tile: T): void {

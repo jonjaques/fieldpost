@@ -1,15 +1,30 @@
 import { createContext, useContext } from 'react';
 import type { Texture } from 'three';
 import { create } from 'zustand';
+import { COMPARE_REFUSED } from '../../shared/brand';
 import { CATALOG_BY_ID } from '../../shared/catalog';
-import { footprintOf, framingView, homeView, type Insets } from '../../shared/footprint';
+import { clampSplit, comparedLayers, type Comparison, type CompareMode, type Side } from '../../shared/compare';
+import { footprintOf, framingView, homeView, orderShowing, type Insets } from '../../shared/footprint';
+import { ALL_LAYERS, DEFAULT_ORDER, sameOrder, withLayer, type LayerId, type LayerOrder, type LayerSet } from '../../shared/layers';
 import { readLink } from '../../shared/link';
+import { Blink, type BlinkPress } from '../viewer/blink';
 import { SkyControls } from '../viewer/controls';
 import { SkyEngine, type FrameSnapshot } from '../viewer/engine';
 import { SkyMotion } from '../viewer/motion';
+import { renderPlan } from '../viewer/render-plan';
 import { SkyRenderer } from '../viewer/renderer';
 import { DEFAULT_SURVEY_ID, surveyById } from '../viewer/surveys';
 import { SkyStatusTracker, type SkyStatus } from '../viewer/tile-status';
+import {
+  comparisonShowing,
+  forScreen,
+  modesFor,
+  openingComparison,
+  PHONE_QUERY,
+  swapSides,
+  wholeViewFor,
+  withSideLayer,
+} from './compare';
 import { ViewAddress } from './view-address';
 
 /** Whether the sky has everything it needs. `offline` is a failure while the browser reports no network. */
@@ -19,22 +34,51 @@ interface ViewerStore {
   /** Throttled copy of the view for the readouts. Null until the first frame. */
   frame: FrameSnapshot | null;
   surveyId: string;
+  /** The layers the engine draws: the ones switched on, or both sides while comparing. */
+  layers: LayerSet;
+  /** The layers the switches show. While comparing they wait, unchanged, for the plain view's return. */
+  switchedOn: LayerSet;
+  /** The layer order, bottom to top. Unlike the switches it applies while comparing too (see Viewer.setOrder). */
+  order: LayerOrder;
+  /** The comparison shown, or null for the plain view. */
+  compare: Comparison | null;
+  /** Blink's state, for its buttons. Only meaningful while the comparison is in blink. */
+  blink: BlinkState;
+  /** Whether the screen is a phone, by PHONE_QUERY. Phones compare without blink. */
+  phone: boolean;
+  /** A note for the status stack, such as a link's comparison that could not be shown. Null for none. */
+  notice: string | null;
   /** Debounced: changes a few times per load at most, never every frame. */
   skyStatus: SkyLoadState;
   /** The link just copied, for the "Link copied" plate. Clears after COPIED_MS. */
   copiedUrl: string | null;
 }
 
+/** What blink's buttons show: whether it plays, and which side is on screen. */
+export interface BlinkState {
+  playing: boolean;
+  showing: Side;
+}
+
 export const useViewerStore = create<ViewerStore>(() => ({
   frame: null,
   surveyId: DEFAULT_SURVEY_ID,
+  layers: ALL_LAYERS,
+  switchedOn: ALL_LAYERS,
+  order: DEFAULT_ORDER,
+  compare: null,
+  blink: { playing: false, showing: 'left' },
+  phone: false,
   skyStatus: 'settled',
   copiedUrl: null,
+  notice: null,
 }));
 
 const READOUT_INTERVAL_MS = 80;
 /** How long "Link copied" stays up. */
 const COPIED_MS = 2000;
+/** How long a notice stays up, long enough to read twice over. */
+const NOTICE_MS = 15_000;
 
 /**
  * Owns the engine, its canvas and its input handling, and bridges them to
@@ -53,6 +97,16 @@ export class Viewer {
   private statusTimer: ReturnType<typeof setTimeout> | undefined;
   private statusDueAt: number | null = null;
   private copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The comparison shown, or null for the plain view. During a drag its split is fractional. */
+  private compare: Comparison | null;
+  /** The layers switched on in the plain view, kept while comparing. */
+  private switchedOn: LayerSet;
+  /** Blink's clock. A new one each time comparing starts, so it opens paused on the left. */
+  private blink = new Blink();
+  /** Wakes the frame loop when blink's next cut falls due. */
+  private blinkTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly phone = window.matchMedia(PHONE_QUERY);
 
   /**
    * `element` takes the pointer and keyboard input for the sky. `canvas` sits
@@ -65,11 +119,21 @@ export class Viewer {
     const link = readLink(window.location.search);
     const survey = surveyById(link.backdrop);
     this.engine = new SkyEngine(survey);
+    this.switchedOn = new Set(link.layers);
+    this.engine.setOrder(link.order);
+    this.compare = link.compare && forScreen(link.compare, this.phone.matches);
+    this.applyComparison();
     // A link that names a view goes there. A bare address opens on the home view.
     if (link.view) this.engine.view.set(link.view);
     this.motion = new SkyMotion(this.engine.view, () => this.invalidate());
     this.address = new ViewAddress(
-      { home: link.view === null, backdrop: survey.id },
+      {
+        home: link.view === null,
+        backdrop: survey.id,
+        layers: this.switchedOn,
+        order: this.engine.order,
+        compare: this.compare,
+      },
       {
         view: this.engine.view,
         motion: this.motion,
@@ -85,12 +149,17 @@ export class Viewer {
     );
     this.controls = new SkyControls(this.motion, element);
     // Last: the renderer measures the canvas at once and reports its size through resize().
-    this.renderer = new SkyRenderer(canvas, this.engine.camera, this.engine.root, {
+    this.renderer = new SkyRenderer(canvas, this.engine.camera, this.engine.root, this.engine.layerGroups, {
       resize: (width, height) => this.resize(width, height),
       frame: (now, dpr, upload) => this.frame(now, dpr, upload),
+      restored: () => this.engine.contextRestored(),
+      plan: (width) => renderPlan(this.compare && this.blink.drawn(this.compare), this.blink.showing, this.engine.layers, width),
     });
     this.engine.onInvalidate = this.invalidate;
-    useViewerStore.setState({ surveyId: survey.id });
+    useViewerStore.setState({ surveyId: survey.id, phone: this.phone.matches });
+    this.publishComparison();
+    if (link.compareRefused) this.showNotice(COMPARE_REFUSED);
+    this.phone.addEventListener('change', this.onPhoneChange);
     window.addEventListener('popstate', this.onPopState);
     window.addEventListener('online', this.onOnline);
     window.addEventListener('offline', this.updateStatus);
@@ -131,6 +200,18 @@ export class Viewer {
     // True while tiles fade in or wait for upload. Loading progress reaches
     // the UI through the store instead (see updateStatus), debounced off this loop.
     const loading = this.engine.update(now, dpr, upload);
+    // After the update, so the tile counts are this frame's. The plan is
+    // asked for next, so a cut is drawn in the frame that makes it. Blink
+    // cuts to a side only once its tiles are uploaded and faded in, not just
+    // arrived. A fresh clock, not the frame's: the update takes time, and a
+    // cut that fell due during it must be made now or have a timer set for it.
+    const ready = !loading && this.sidesReady();
+    if (this.compare?.mode === 'blink' && this.blink.tick(performance.now(), ready)) {
+      // A cut may drop the layer a held side kept drawing.
+      this.applyComparison();
+      this.publishComparison();
+    }
+    this.wakeForBlink(ready);
     this.afterFrame();
     return moving || loading;
   }
@@ -157,9 +238,217 @@ export class Viewer {
     return survey.id;
   }
 
+  /**
+   * Switch one layer on or off. The address follows at once. While comparing
+   * the switch is kept for the plain view's return, and the sides stay as
+   * they are.
+   */
+  setLayer(layer: LayerId, on: boolean): void {
+    this.switchedOn = withLayer(this.switchedOn, layer, on);
+    this.applyComparison();
+    this.publishComparison();
+    this.address.setLayers(this.switchedOn);
+  }
+
+  /**
+   * Stack the layers in another order, bottom to top. The engine and the
+   * address follow at once. Unlike a switch, an order set while comparing
+   * is not kept aside: each side draws one layer, so it changes no drawing,
+   * but it decides which side's observation the view selects and the page
+   * is titled after, as it does for a link that compares (pageMeta in
+   * worker/meta.ts).
+   */
+  setOrder(order: LayerOrder): void {
+    if (sameOrder(order, this.engine.order)) return;
+    this.engine.setOrder(order);
+    this.publishComparison(true);
+    this.address.setOrder(this.engine.order);
+  }
+
+  /**
+   * Show `layer` on one side of the comparison (withSideLayer). A layer on
+   * the other side trades places, and blink keeps showing the layer it was.
+   * In blink a new layer on the side showing is a cut, and waits for the cap
+   * (Blink.compared).
+   */
+  setSideLayer(side: Side, layer: LayerId): void {
+    if (this.compare) this.setComparison(withSideLayer(this.compare, side, layer));
+  }
+
+  /**
+   * Fly to frame an observation. If its layer is switched off it is switched
+   * on first, since flying to an image that is not drawn would show nothing.
+   * While comparing, its layer takes a side instead (comparisonShowing). If a
+   * larger image from a layer above would hide it and take the selection,
+   * its layer moves to the top (orderShowing), for the same reason.
+   */
   flyToImage(id: string): void {
     const image = CATALOG_BY_ID.get(id);
-    if (image) this.motion.flyTo(framingView(footprintOf(image), this.engine.view), performance.now());
+    if (!image) return;
+    if (this.compare) this.setComparison(comparisonShowing(this.compare, image.layer));
+    else if (!this.switchedOn.has(image.layer)) this.setLayer(image.layer, true);
+    const footprint = footprintOf(image);
+    this.setOrder(orderShowing(footprint, this.engine.view, this.engine.layers, this.engine.order));
+    this.motion.flyTo(framingView(footprint, this.engine.view), performance.now());
+  }
+
+  /**
+   * Start comparing, with the opening comparison for the view
+   * (openingComparison): Roman on the right, on the divider at the middle.
+   */
+  startComparing(): void {
+    if (this.compare) return;
+    this.clearNotice();
+    const { view } = this.engine;
+    this.setComparison(openingComparison(view.forward, view.fov, this.engine.stack));
+  }
+
+  /** Go back to the plain view, with the layers that were switched on before. */
+  stopComparing(): void {
+    if (this.compare) this.setComparison(null);
+  }
+
+  /**
+   * Move the divider, or the fade, to `split` percent of the view for the
+   * left side. During a drag the split follows the pointer to a fraction of a
+   * percent and the address waits. `final` rounds it to a whole percent and
+   * writes the address, once the drag ends or for a key.
+   */
+  setSplit(split: number, final: boolean): void {
+    const compare = this.compare;
+    if (!compare || compare.mode === 'blink') return;
+    const next = final ? Math.round(clampSplit(split)) : clampSplit(split);
+    if (next === compare.split && !final) return;
+    this.setComparison({ ...compare, split: next }, final);
+  }
+
+  /** Change how the sides are compared. A mode the screen does not offer (modesFor) is ignored. */
+  setMode(mode: CompareMode): void {
+    const compare = this.compare;
+    if (!compare || compare.mode === mode || !modesFor(this.phone.matches).includes(mode)) return;
+    this.setComparison({ ...compare, mode });
+  }
+
+  /** Trade the sides. The divider stays where it is, and blink keeps showing the same layer. */
+  swapSides(): void {
+    if (this.compare) this.setComparison(swapSides(this.compare));
+  }
+
+  /**
+   * A tap on a side's label: on the divider or the fade, that side takes the
+   * whole view (wholeViewFor). In blink, that side shows, and blink pauses.
+   */
+  showSide(side: Side): void {
+    const compare = this.compare;
+    if (!compare) return;
+    if (compare.mode === 'blink') this.blinkPress({ kind: 'show', side });
+    else this.setComparison(wholeViewFor(compare, side));
+  }
+
+  /** A press on blink's play button or a side, from a click or a key. `repeat` is a held key's repeat, which does nothing. */
+  blinkPress(press: BlinkPress, repeat = false): void {
+    if (this.compare?.mode !== 'blink') return;
+    if (!this.blink.press(press, performance.now(), repeat)) return;
+    this.applyComparison();
+    this.publishComparison();
+    this.wakeForBlink();
+    this.invalidate();
+  }
+
+  /**
+   * Show a comparison, or the plain view for null, and write it to the
+   * address unless `write` is false.
+   */
+  private setComparison(next: Comparison | null, write = true): void {
+    const was = this.compare;
+    if (next === was) return;
+    if (next && !was) this.blink = new Blink();
+    // Blink follows a swap, and holds the screen while a new layer on the side showing waits for the cap.
+    if (was?.mode === 'blink' && next?.mode === 'blink') this.blink.compared(was, next, performance.now());
+    this.compare = next;
+    this.applyComparison();
+    this.publishComparison();
+    this.wakeForBlink();
+    if (write) this.address.setCompare(next);
+    this.invalidate();
+  }
+
+  /**
+   * Give the engine the layers the view draws, both sides while comparing,
+   * so tiles load for the side out of sight too and a cut or a drag finds
+   * them there, and in blink the layer a side still holds (Blink.held). A
+   * phone that compares keeps fewer tiles, since it holds two layers' worth.
+   */
+  private applyComparison(): void {
+    const { compare } = this;
+    if (compare?.mode !== 'blink') this.blink.stop();
+    const held = this.blink.held;
+    const sides = compare && comparedLayers(compare);
+    this.engine.setLayers(sides ? (held ? [...sides, held] : sides) : this.switchedOn);
+    this.engine.setCompact(compare !== null && this.phone.matches);
+  }
+
+  /**
+   * Tell the store about the comparison, the layers and their order.
+   * `reselect` is true when the observation in view may have changed for
+   * some other reason than the layers drawn, as a new order can change it.
+   */
+  private publishComparison(reselect = false): void {
+    const state = useViewerStore.getState();
+    const blink = { playing: this.blink.playing, showing: this.blink.showing };
+    // Until the first frame there is no snapshot to bring up to date.
+    const layersChanged = (reselect || state.layers !== this.engine.layers) && state.frame !== null;
+    useViewerStore.setState({
+      compare: this.compare,
+      layers: this.engine.layers,
+      switchedOn: this.switchedOn,
+      order: this.engine.order,
+      blink: state.blink.playing === blink.playing && state.blink.showing === blink.showing ? state.blink : blink,
+      // The observation in view is chosen among the layers drawn.
+      ...(layersChanged ? { frame: this.engine.snapshot() } : {}),
+    });
+  }
+
+  /** True once both sides have every tile the view needs, but for ones waiting to retry after failing. */
+  private sidesReady(): boolean {
+    const compare = this.compare;
+    if (!compare) return true;
+    return [compare.left, compare.right].every((layer) => {
+      const { pending, failing } = this.engine.progress(layer);
+      return pending === failing;
+    });
+  }
+
+  /**
+   * Draw a frame when blink's next cut falls due, at once if it already has.
+   * A cut that waits on tiles has no time to wake for: their arrival draws
+   * the frame. `ready` is whether both sides have the tiles the view needs.
+   */
+  private wakeForBlink(ready = this.sidesReady()): void {
+    clearTimeout(this.blinkTimer);
+    const due = this.compare?.mode === 'blink' ? this.blink.dueAt(ready) : null;
+    if (due === null) return;
+    // Rounded up, since setTimeout drops the fraction, and a frame woken just
+    // short of the cut would make no cut.
+    this.blinkTimer = setTimeout(this.invalidate, Math.max(0, Math.ceil(due - performance.now())));
+  }
+
+  /** Phones compare without blink, so turning a tablet into a phone-sized window leaves blink for the divider. */
+  private readonly onPhoneChange = (): void => {
+    useViewerStore.setState({ phone: this.phone.matches });
+    if (this.compare) this.setComparison(forScreen(this.compare, this.phone.matches));
+    this.applyComparison();
+  };
+
+  private showNotice(notice: string): void {
+    clearTimeout(this.noticeTimer);
+    useViewerStore.setState({ notice });
+    this.noticeTimer = setTimeout(() => this.clearNotice(), NOTICE_MS);
+  }
+
+  private clearNotice(): void {
+    clearTimeout(this.noticeTimer);
+    if (useViewerStore.getState().notice !== null) useViewerStore.setState({ notice: null });
   }
 
   /**
@@ -232,6 +521,9 @@ export class Viewer {
     this.address.dispose();
     clearTimeout(this.copiedTimer);
     clearTimeout(this.statusTimer);
+    clearTimeout(this.noticeTimer);
+    clearTimeout(this.blinkTimer);
+    this.phone.removeEventListener('change', this.onPhoneChange);
     window.removeEventListener('popstate', this.onPopState);
     window.removeEventListener('online', this.onOnline);
     window.removeEventListener('offline', this.updateStatus);
@@ -273,8 +565,26 @@ export class Viewer {
     const next = readLink(window.location.search);
     this.motion.stop();
     this.engine.view.set(next.view ?? this.homeView());
+    this.switchedOn = new Set(next.layers);
+    this.engine.setOrder(next.order);
+    const compare = next.compare && forScreen(next.compare, this.phone.matches);
+    // A link never opens playing, so neither does going back to one.
+    this.blink = new Blink();
+    this.compare = compare;
+    this.applyComparison();
+    this.publishComparison(true);
+    this.wakeForBlink();
+    // A notice about the address left behind says nothing true of this one.
+    this.clearNotice();
+    if (next.compareRefused) this.showNotice(COMPARE_REFUSED);
     // The same reading as the constructor's: no coordinates means the home view.
-    this.address.reopened(next.view === null, this.showSurvey(next.backdrop));
+    this.address.reopened({
+      home: next.view === null,
+      backdrop: this.showSurvey(next.backdrop),
+      layers: this.switchedOn,
+      order: this.engine.order,
+      compare: this.compare,
+    });
     this.invalidate();
   };
 }

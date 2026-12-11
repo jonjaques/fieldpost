@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ABOUT } from '../shared/brand';
+import { ABOUT, viewTitle } from '../shared/brand';
 import { CATALOG_BY_ID } from '../shared/catalog';
 import { observationAt } from '../shared/footprint';
 import { readLink } from '../shared/link';
@@ -281,11 +281,14 @@ describe('SkyView', () => {
 });
 
 describe('link previews', () => {
-  /** The address of a view centered on an image's middle pixel. */
+  /**
+   * The address of a view centered on an image's middle pixel, with Roman
+   * alone on, so a Hubble or Webb image over a Roman one cannot take the title.
+   */
   function centeredOn(id: string, fov: number): URLSearchParams {
     const p = plane(id);
     const [ra, dec] = vecToRadec(p.pixelToWorld(p.width / 2, p.height / 2));
-    return new URLSearchParams({ ra: String(ra), dec: String(dec), fov: String(fov) });
+    return new URLSearchParams({ ra: String(ra), dec: String(dec), fov: String(fov), layers: 'roman' });
   }
 
   test('a bare address is the home view', () => {
@@ -317,16 +320,22 @@ describe('link previews', () => {
     const orion = CATALOG_BY_ID.get('orion')!;
     const [ra, dec] = vecToRadec(plane('orion').pixelToWorld(orion.width / 2, orion.height / 2));
     expect(pageMeta(new URLSearchParams(`ra=${ra}&dec=${dec}`)).title).toBe('A sky view · Fieldpost');
-    expect(pageMeta(new URLSearchParams(`ra=${ra}&dec=${dec}&fov=2`)).title).toBe('Orion Nebula · Fieldpost');
+    expect(pageMeta(new URLSearchParams(`ra=${ra}&dec=${dec}&fov=2&layers=roman`)).title).toBe('Orion Nebula · Fieldpost');
   });
 });
 
 describe('the selected observation', () => {
   test('restoring a shared camera restores its selection, in the client and the link preview', () => {
-    const view = new SkyView();
-    view.resize(1440, 900);
-    view.set(readLink('?ra=83.82&dec=-5.39&fov=0.5').view!);
-    expect(observationAt(view.forward, view.fov)?.image.id).toBe('orion');
-    expect(pageMeta(new URLSearchParams('ra=83.82&dec=-5.39&fov=0.5')).title).toBe('Orion Nebula · Fieldpost');
+    for (const search of ['ra=83.82&dec=-5.39&fov=0.5', 'ra=83.82&dec=-5.39&fov=0.5&layers=roman']) {
+      const link = readLink(search);
+      const view = new SkyView();
+      view.resize(1440, 900);
+      view.set(link.view!);
+      const selected = observationAt(view.forward, view.fov, link.layers);
+      expect(selected).not.toBeNull();
+      expect(pageMeta(new URLSearchParams(search)).title).toBe(viewTitle(false, selected!.image));
+    }
+    // With Roman alone, it is Roman's Orion.
+    expect(pageMeta(new URLSearchParams('ra=83.82&dec=-5.39&fov=0.5&layers=roman')).title).toBe('Orion Nebula · Fieldpost');
   });
 });

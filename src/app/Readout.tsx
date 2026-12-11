@@ -1,6 +1,8 @@
 import { Popover } from '@base-ui/react/popover';
 import { useRef, type RefObject } from 'react';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
+import { LAYER_NAME } from '../../shared/brand';
+import { CATALOG_BY_ID } from '../../shared/catalog';
 import { formatAngle, formatDec, formatRa } from '../sky/coords';
 import { useViewerStore } from './viewer';
 
@@ -25,7 +27,7 @@ export function Readout() {
       {frame.nativeScale !== null && (
         <>
           <dt className="text-muted-foreground">
-            <ZoomKey plate={plate} />
+            <ZoomKey plate={plate} telescope={LAYER_NAME[CATALOG_BY_ID.get(frame.activeImageId ?? '')?.layer ?? 'roman']} />
           </dt>
           <dd>{formatZoom(frame.nativeScale)}</dd>
         </>
@@ -45,7 +47,7 @@ export function Readout() {
  * the value it explains. That takes Base UI's own parts: the shared
  * PopoverContent has no way to pass an anchor. It wears the tooltip's plate.
  */
-function ZoomKey({ plate }: { plate: RefObject<HTMLDListElement | null> }) {
+function ZoomKey({ plate, telescope }: { plate: RefObject<HTMLDListElement | null>; telescope: string }) {
   return (
     <Popover.Root>
       <Popover.Trigger
@@ -60,7 +62,7 @@ function ZoomKey({ plate }: { plate: RefObject<HTMLDListElement | null> }) {
       <Popover.Portal>
         <Popover.Positioner anchor={plate} side="top" align="start" sideOffset={8} className="isolate z-50">
           <Popover.Popup className="max-w-[calc(100vw-2rem)] origin-(--transform-origin) rounded-md bg-background px-3 py-1.5 text-xs text-foreground shadow-md shadow-black/40 outline-hidden data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0">
-            100% is one Roman pixel per screen pixel
+            100% is one {telescope} pixel per screen pixel
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -68,7 +70,7 @@ function ZoomKey({ plate }: { plate: RefObject<HTMLDListElement | null> }) {
   );
 }
 
-/** Zoom relative to Roman's own pixels: 100% is one image pixel per screen pixel. */
+/** Zoom relative to the selected image's own pixels: 100% is one image pixel per screen pixel. */
 function formatZoom(scale: number): string {
   const percent = scale * 100;
   if (percent >= 10) return `${percent.toFixed(0)}%`;

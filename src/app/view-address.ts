@@ -1,6 +1,8 @@
 import { viewTitle } from '../../shared/brand';
-import { observationAt } from '../../shared/footprint';
-import { writeLink } from '../../shared/link';
+import { comparedLayers, type Comparison } from '../../shared/compare';
+import { observationAt, stackFor } from '../../shared/footprint';
+import type { LayerOrder, LayerSet } from '../../shared/layers';
+import { writeLink, type LinkState } from '../../shared/link';
 import type { SkyView } from '../viewer/view';
 
 /** How long the view must stay still before the address and the title follow it. */
@@ -44,6 +46,17 @@ export interface ViewAddressOptions {
 }
 
 /**
+ * What the address names besides the camera: `home` when it names no view,
+ * since the home view is refitted to every screen, then the backdrop shown,
+ * the plain view's layers and their order, and the comparison shown, if any.
+ * While comparing, the layers and the order are the plain view's, which the
+ * address keeps for when the comparison ends.
+ */
+export interface AddressState extends Omit<LinkState, 'view'> {
+  home: boolean;
+}
+
+/**
  * What the address bar and the page title say about the view, and when.
  *
  * The view opens at home when its link names no view, and stays there while
@@ -52,16 +65,17 @@ export interface ViewAddressOptions {
  * flight home included until it lands. Landing home brings it back.
  *
  * The address is written once the view has stayed still for SETTLE_MS and
- * motion has stopped, and at once when the backdrop changes, the back button
- * reopens an address or someone asks for the link. At home it names no
+ * motion has stopped, and at once when the backdrop, the layers, their order
+ * or the comparison change, the back button reopens an address or someone asks for
+ * the link. A divider drag reports its comparison only once the drag ends, so
+ * the address never chases it. At home it names no
  * coordinates: the home view is refitted to every screen, so a link to it
  * should open fitted to the recipient's. An address the same as the last one
  * written is not written again. The first comparison is with an empty
  * query, so a page opened at home on the default backdrop writes nothing.
  */
 export class ViewAddress {
-  private home: boolean;
-  private backdrop: string;
+  private state: AddressState;
   /** The view as of the last frame, to tell a moving sky from tiles fading in. */
   private seen = { lon: NaN, lat: NaN, fov: NaN };
   private written = '';
@@ -72,13 +86,13 @@ export class ViewAddress {
   private readonly timers: Timers;
 
   /**
-   * `opened` is the link the page opened on: `home` when it names no view
-   * (readLink(...).view === null), and the id of the backdrop shown. Nothing
-   * is written until the first frame settles.
+   * `opened` is what the link the page opened on names, as the page shows it:
+   * `home` when it names no view (readLink(...).view === null), and the
+   * backdrop by the id shown. Nothing is written until the first frame
+   * settles.
    */
-  constructor(opened: { home: boolean; backdrop: string }, options: ViewAddressOptions) {
-    this.home = opened.home;
-    this.backdrop = opened.backdrop;
+  constructor(opened: AddressState, options: ViewAddressOptions) {
+    this.state = { ...opened };
     this.view = options.view;
     this.motion = options.motion;
     this.writer = options.writer;
@@ -90,7 +104,7 @@ export class ViewAddress {
    * still at home and nothing is moving it. A refit leaves it at home.
    */
   get refitsHome(): boolean {
-    return this.home && !this.motion.busy;
+    return this.state.home && !this.motion.busy;
   }
 
   /**
@@ -103,29 +117,53 @@ export class ViewAddress {
     // stopped. Only a change of view restarts the wait.
     const { lon, lat, fov } = this.view;
     if (lon === this.seen.lon && lat === this.seen.lat && fov === this.seen.fov) return;
-    if (this.motion.busy) this.home = false;
+    if (this.motion.busy) this.state.home = false;
     this.seen = { lon, lat, fov };
     this.waitToSettle();
   }
 
   /** Pass as the flight home's `onArrive`. A flight cut short never calls it, so it stays away. */
   readonly arrivedHome = (): void => {
-    this.home = true;
+    this.state.home = true;
   };
 
-  /**
-   * The back button reopened an address. Call it once the view shows it:
-   * `home` when it names no view, and the backdrop now shown. Writes at once.
-   */
-  reopened(home: boolean, backdrop: string): void {
-    this.home = home;
-    this.backdrop = backdrop;
+  /** The back button reopened an address. Call it once the view shows it, with what it shows. Writes at once. */
+  reopened(state: AddressState): void {
+    this.state = { ...state };
     this.write();
+    // The camera may not have moved, as when only the layers or the
+    // comparison differ, and then no settle would retitle the page.
+    if (!this.motion.busy) this.retitle();
+  }
+
+  /**
+   * The comparison changed, began or ended (null). Writes at once, and
+   * retitles the page if the view is at rest, since the title names both
+   * sides. Report a divider drag once it ends, not as it goes.
+   */
+  setCompare(compare: Comparison | null): void {
+    this.change({ compare });
+  }
+
+  /**
+   * The visitor switched layers. Writes at once, and retitles the page if the
+   * view is at rest, since the layers decide which observation it is in.
+   */
+  setLayers(layers: LayerSet): void {
+    this.change({ layers });
+  }
+
+  /**
+   * The visitor reordered the layers. Writes at once, and retitles the page
+   * if the view is at rest, since the order decides which observation it is in.
+   */
+  setOrder(order: LayerOrder): void {
+    this.change({ order });
   }
 
   /** The visitor picked another backdrop. Writes at once. */
   setBackdrop(backdrop: string): void {
-    this.backdrop = backdrop;
+    this.state = { ...this.state, backdrop };
     this.write();
   }
 
@@ -150,14 +188,28 @@ export class ViewAddress {
       this.waitToSettle();
       return;
     }
-    const observation = observationAt(this.view.forward, this.view.fov);
-    // Titled by the same rules as link previews (worker/meta.ts).
-    this.writer.settle(viewTitle(this.home, observation?.image.title ?? null));
+    this.retitle();
     this.write();
   };
 
+  /** A change that can change the title: the page is retitled now if the view is at rest, and the address written. */
+  private change(part: Partial<AddressState>): void {
+    this.state = { ...this.state, ...part };
+    if (!this.motion.busy) this.retitle();
+    this.write();
+  }
+
+  private retitle(): void {
+    const { home, compare, layers, order } = this.state;
+    const among = compare ? comparedLayers(compare) : layers;
+    const observation = observationAt(this.view.forward, this.view.fov, among, stackFor(order));
+    // Titled by the same rules as link previews (worker/meta.ts).
+    this.writer.settle(viewTitle(home, observation?.image ?? null, compare));
+  }
+
   private write(): void {
-    const query = writeLink(this.home ? null : this.view.state, this.backdrop);
+    const { home, ...rest } = this.state;
+    const query = writeLink({ ...rest, view: home ? null : this.view.state });
     if (query === this.written) return;
     this.written = query;
     this.writer.replace(query);

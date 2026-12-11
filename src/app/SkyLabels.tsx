@@ -1,13 +1,16 @@
 import { useEffect, useRef } from 'react';
+import { telescopeAfterTitle } from '../../shared/brand';
 import { CATALOG } from '../../shared/catalog';
-import { FOOTPRINTS, labelFade } from '../../shared/footprint';
+import { FOOTPRINTS, skyLabel } from '../../shared/footprint';
 import { useViewer } from './viewer';
 
 /**
- * Markers that show where each Roman field sits on the sky. At the scale of a
+ * Markers that show where each field sits on the sky. At the scale of a
  * constellation the mosaics are specks one to three degrees across, so without
  * these there would be nothing to aim for. They fade out once a field is large
- * enough on screen to speak for itself.
+ * enough on screen to speak for itself. Only switched-on layers are labeled,
+ * and a field inside a larger one is labeled once the larger one's label has
+ * faded (see skyLabel), so at home only Roman's fields are named.
  *
  * Positions are written straight to the DOM on every frame. Going through
  * React state would re-render the list sixty times a second.
@@ -33,7 +36,7 @@ export function SkyLabels() {
         const node = nodes.current.get(footprint.image.id);
         if (!node) continue;
         const at = view.worldToScreen(footprint.center);
-        const { radius, prominence } = labelFade(footprint, view);
+        const { radius, prominence } = skyLabel(footprint, view, viewer.engine.layers);
         const onScreen =
           at && at[0] > -40 && at[1] > -40 && at[0] < view.width + 40 && at[1] < view.height + 40;
         if (!at || !onScreen || prominence === 0) {
@@ -75,6 +78,10 @@ export function SkyLabels() {
           */}
           <span className="pointer-events-auto absolute top-[calc(var(--ring)/2+6px)] left-0 -translate-x-1/2 cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[background-color] group-hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3">
             {image.title}
+            {/* Titles repeat across telescopes, as Orion does, so other layers say whose image it is. */}
+            {telescopeAfterTitle(image.layer) && (
+              <span className="font-normal text-muted-foreground"> · {telescopeAfterTitle(image.layer)}</span>
+            )}
           </span>
         </button>
       ))}

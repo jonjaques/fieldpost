@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { BufferGeometry, Group, Mesh, ShaderMaterial } from 'three';
-import { Tile, TileLifetime } from '../src/viewer/tile-lifetime';
+import { Tile, TileBudget, TileLifetime } from '../src/viewer/tile-lifetime';
 import { REPEATED_FAILURES } from '../src/viewer/tile-status';
 import { flush, frameInfo, MemoryTiles } from './memory-tiles';
 
@@ -205,6 +205,20 @@ test('eviction frees the stalest tiles first and never a pinned one', async () =
   expect([base.closed, a.closed, b.closed, c.closed]).toEqual([false, true, true, false]);
 });
 
+test('eviction never takes a tile drawn this frame, even one the layer did not ask for', async () => {
+  // A finer tile still covering the view after a zoom out is drawn but no longer wanted.
+  const layer = setup({ keepLoaded: 2 });
+  layer.frame(['fine']);
+  await layer.land('fine');
+  layer.frame(['fine']);
+  const onlyFine = { shows: (tile: Tile) => tile.key === 'fine' };
+  // Three wanted tiles arrive but do not show yet, which puts four past the limit of two.
+  layer.frame(['a', 'b', 'c'], onlyFine);
+  for (const key of ['a', 'b', 'c']) await layer.land(key);
+  layer.frame(['a', 'b', 'c'], onlyFine);
+  expect(layer.lifetime.get('fine')?.mesh?.visible).toBe(true);
+});
+
 test('eviction also bounds tiles that never arrived', () => {
   const { frame, lifetime } = setup({ keepLoaded: 1, keepKnown: 4 });
   for (let i = 0; i < 10; i++) frame([`t${i}`]);
@@ -242,4 +256,158 @@ test('every bitmap is closed, whichever way its tile leaves', async () => {
   await flush();
   expect(late.closed).toBe(true);
   expect(tiles.bitmaps.every((bitmap) => bitmap.closed)).toBe(true);
+});
+
+test('a shared budget lets the stalest tiles go first, whichever lifetime holds them', async () => {
+  const tiles = new MemoryTiles();
+  const budget = new TileBudget(4);
+  const lifetime = () =>
+    new TileLifetime<Tile>(
+      {
+        group: new Group(),
+        concurrency: 8,
+        fadeMs: FADE_MS,
+        retryMs: [100],
+        // Each would keep 100 on its own. The budget's limit holds instead.
+        keepLoaded: 100,
+        keepKnown: 4,
+        budget,
+        onChange: () => {},
+        buildMesh: () => new Mesh(new BufferGeometry(), new ShaderMaterial({ uniforms: { opacity: { value: 0 } } })),
+      },
+      tiles,
+    );
+  const a = lifetime();
+  const b = lifetime();
+  let frame = 0;
+  /** One frame across both lifetimes, as the engine runs it: each wants and draws its keys, then the budget evicts. */
+  const run = (wantA: string[], wantB: string[]) => {
+    const info = frameInfo(tiles, ++frame);
+    for (const [lifetime, keys] of [[a, wantA], [b, wantB]] as const) {
+      lifetime.begin(info);
+      for (const key of keys) {
+        const tile = lifetime.get(key) ?? lifetime.add(new Tile(key, `/${key}`, false));
+        tile.lastUsed = info.frame;
+        lifetime.want(tile, 0, true);
+      }
+      lifetime.draw((tile) => tile.lastUsed === info.frame);
+    }
+    budget.evict(info.frame);
+  };
+  const landAll = async () => {
+    for (const load of tiles.inFlight()) tiles.succeed(load);
+    await flush();
+  };
+
+  run(['a1', 'a2'], []);
+  await landAll();
+  run(['a1', 'a2'], []);
+  run(['a3'], []);
+  await landAll();
+  run(['a3'], []);
+  expect(budget.loaded).toBe(3);
+
+  // b draws two, which with a's three is past the limit of four.
+  run([], ['b1', 'b2']);
+  await landAll();
+  run([], ['b1', 'b2']);
+  expect(budget.loaded).toBe(4);
+  // a1 and a2 were used longest ago, so one of them went, not a3 and never what b draws.
+  expect([a.get('a1'), a.get('a2')].filter(Boolean)).toHaveLength(1);
+  expect(a.get('a3')?.texture).not.toBeNull();
+  expect(b.get('b1')?.mesh?.visible).toBe(true);
+  expect(b.get('b2')?.mesh?.visible).toBe(true);
+
+  // What a frame draws is never evicted: past the limit, the budget grows to twice it.
+  run([], ['b1', 'b2', 'b3', 'b4', 'b5']);
+  await landAll();
+  run([], ['b1', 'b2', 'b3', 'b4', 'b5']);
+  for (const key of ['b1', 'b2', 'b3', 'b4', 'b5']) expect(b.get(key)?.mesh?.visible).toBe(true);
+  expect(budget.loaded).toBeLessThanOrEqual(10);
+
+  // A disposed lifetime leaves the budget.
+  a.dispose();
+  b.dispose();
+  expect(budget.loaded).toBe(0);
+});
+
+test('lowering a shared budget’s limit trims to it at the next eviction', async () => {
+  const tiles = new MemoryTiles();
+  const budget = new TileBudget(6);
+  const group = new Group();
+  const lifetime = new TileLifetime<Tile>(
+    {
+      group,
+      concurrency: 8,
+      fadeMs: FADE_MS,
+      retryMs: [100],
+      keepLoaded: 100,
+      keepKnown: 4,
+      budget,
+      onChange: () => {},
+      buildMesh: () => new Mesh(new BufferGeometry(), new ShaderMaterial({ uniforms: { opacity: { value: 0 } } })),
+    },
+    tiles,
+  );
+  let frame = 0;
+  const run = (keys: string[]) => {
+    const info = frameInfo(tiles, ++frame);
+    lifetime.begin(info);
+    for (const key of keys) {
+      const tile = lifetime.get(key) ?? lifetime.add(new Tile(key, `/${key}`, false));
+      tile.lastUsed = info.frame;
+      lifetime.want(tile, 0, true);
+    }
+    lifetime.draw((tile) => tile.lastUsed === info.frame);
+    budget.evict(info.frame);
+  };
+  for (const key of ['a', 'b', 'c', 'd', 'e', 'f']) {
+    run([key]);
+    tiles.succeed(tiles.last(`/${key}`)!);
+    await flush();
+    run([key]);
+  }
+  expect(budget.loaded).toBe(6);
+  budget.keepLoaded = 2;
+  run(['f']);
+  expect(budget.loaded).toBe(2);
+  // The stalest went, and never what the frame draws.
+  expect(lifetime.get('f')?.mesh?.visible).toBe(true);
+  expect(lifetime.get('e')?.texture).not.toBeNull();
+  expect(lifetime.get('a')).toBeUndefined();
+  lifetime.dispose();
+});
+
+test('after a lost context, uploaded tiles are released and asked for again, and waiting ones keep their pixels', async () => {
+  const { tiles, lifetime, group, tile, frame, land, changes } = setup();
+  const pinned = tile('pinned', true);
+  frame(['pinned', 'drawn', 'waiting']);
+  const firstPinned = await land('pinned');
+  const firstDrawn = await land('drawn');
+  const waiting = await land('waiting');
+  // Two upload; the third waits, decoded, because the frame does not draw it.
+  frame(['pinned', 'drawn', 'waiting'], { shows: (tile) => tile.key !== 'waiting' });
+  expect(pinned.mesh).not.toBeNull();
+  expect(group.children).toHaveLength(2);
+  const before = changes();
+
+  lifetime.forgetUploads();
+  expect(changes()).toBe(before + 1);
+  expect(group.children).toHaveLength(0);
+  expect(pinned.mesh).toBeNull();
+  expect(pinned.texture).toBeNull();
+  expect(lifetime.get('drawn')!.texture).toBeNull();
+  expect(firstPinned.closed && firstDrawn.closed).toBe(true);
+  // The waiting tile still holds its decoded bitmap, ready to upload into the new context.
+  expect(lifetime.get('waiting')!.texture).not.toBeNull();
+  expect(waiting.closed).toBe(false);
+
+  const loads = tiles.loads.length;
+  frame(['pinned', 'drawn', 'waiting']);
+  expect(tiles.loads.slice(loads).map((load) => load.url)).toEqual(['/pinned', '/drawn']);
+  await land('pinned');
+  await land('drawn');
+  frame(['pinned', 'drawn', 'waiting']);
+  expect(group.children).toHaveLength(3);
+  lifetime.dispose();
 });

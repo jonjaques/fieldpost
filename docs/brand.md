@@ -31,14 +31,50 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | Optional line for promotional surfaces | Send a piece of the sky. |
 | About or search description | Explore images from the Nancy Grace Roman Space Telescope in the context of the full sky. Zoom in and share a link to the exact view. |
 | Default browser and social title | Fieldpost · Roman sky atlas |
-| Observation title | {Observation name} · Fieldpost |
+| Observation title, Roman | {Observation name} · Fieldpost |
+| Observation title, Hubble or Webb | {Observation name} · {Telescope} · Fieldpost |
 | Untargeted shared view title | A sky view · Fieldpost |
+| Compare title, inside an observation | {Left telescope} and {Right telescope}, {Observation name} · Fieldpost |
+| Compare title, anywhere else | {Left telescope} and {Right telescope} compared · Fieldpost |
+| Compare control, and its tooltip | Compare · Compare two telescopes’ images of this view |
+| Compare mode switch, and its name for assistive tech | Divider · Fade · Blink (phones: Divider · Fade), named Compare mode |
+| Swap control | Swap sides (phones, under its icon: Swap) |
+| Blink control | Play blink · Pause blink |
+| Divider or fade, as assistive tech reads it | {Left telescope} {share} percent, {Right telescope} {share} percent |
+| Side label | {Telescope} · {date of its image under the view, as its observation row gives it} |
+| Side label, with no image of its layer under the view | {Telescope} · No image here |
+| Side label hint, divider and fade | Show this side across the whole view |
+| Compare caption | Each telescope draws diffraction spikes, star sizes and saturation its own way, by design. Hubble and Webb images sit where ESA’s published coordinates put them, so a small offset at the divider is possible. |
+| A link whose comparison can’t be shown | Fieldpost can’t show the comparison this link asks for, so the view opens without comparing. |
 | Link control | Copy link to view |
 | Success announcement | Link copied |
+| Arrival in an observation, for assistive tech | {Observation name} (Roman) · {Observation name}, {Telescope} (Hubble or Webb) |
 | Clipboard failure with selectable URL | Copy this URL to share your view. |
 | Home control, when it resets the camera to the overview | Show full sky |
+| Panel group header and layer switch label | Roman · Hubble · Webb |
+| Layer list heading | Layers |
+| Layer list hint, plain view | The top layer draws over the ones below it. Drag to reorder. |
+| Layer move button, its name for assistive tech | Move {Telescope} |
+| Layer drag instructions, for assistive tech | Press space or enter to pick up the layer, the up and down arrows to move it, and space or enter again to drop it, or escape to put it back. |
+| Layer drag announcements, by place from the top (on top, second from the top, at the bottom) | Picked up {Telescope}, {place}. · {Telescope} is now {place}. · Dropped {Telescope}, {place}. · {Telescope} put back, {place}. |
+| Layer list hint while comparing | Pick the telescope on each side. |
+| Side pickers, and their names for assistive tech | Left · Right, named Left side · Right side |
+| Panel toggle, with a Hubble or Webb observation in view | {Observation name} · {Telescope} |
+| Observation row date, Roman | {Observation dates} |
+| Observation row date, Hubble or Webb | Released {year} |
+| Source link, Roman | Caption and downloads at NASA |
+| Source link, Hubble | Caption and downloads at ESA/Hubble |
+| Source link, Webb | Caption and downloads at ESA/Webb |
+| License line, Hubble or Webb | Licensed under {license, linked} |
+| Note on Fieldpost's changes, Hubble or Webb | Fieldpost re-cut these tiles from ESA’s full-size original and placed them by ESA’s published coordinates. |
+| Sky label, Hubble or Webb | {Observation name} · {Telescope} |
+| Attribution | Roman images: NASA, STScI, Caltech/IPAC. Hubble images: ESA/Hubble (CC BY 4.0). Webb images: ESA/Webb (CC BY 4.0). Backdrop {survey credit}, served by CDS. (Only the layers drawn: those switched on, or both sides while comparing.) |
+| About, images, once the catalog holds Hubble or Webb images | Roman’s first images, released {release date}, with Hubble and Webb images of the same fields. Each sits at its true position and rotation on the sky. |
+| About, sources, once the catalog holds Hubble or Webb images | Hubble and Webb images by ESA/Hubble and ESA/Webb under CC BY 4.0. Fieldpost cut them into tiles from ESA’s full-size originals and placed them by ESA’s published coordinates. |
+| Independence | Fieldpost is an independent project, not affiliated with NASA, STScI or ESA. |
+| Zoom explanation | 100% is one {Telescope} pixel per screen pixel |
 
-Use the full telescope name on first mention in descriptive prose and “Roman” afterward. Use sentence case for actions. Use “first images” as the collection label when that describes the release. Pull dates, filter IDs, object names and credits from the observation record. Keep release dates distinct from exposure dates.
+Use the full telescope name on first mention in descriptive prose and “Roman” afterward. Use sentence case for actions. Use “first images” as the collection label when that describes the release. Pull dates, filter IDs, object names and credits from the observation record. Keep release dates distinct from exposure dates. Hubble and Webb images from ESA show their credit line verbatim, a link to their license and to their ESA page, and a note of what Fieldpost changed. Nothing may suggest that ESA endorses Fieldpost.
 
 ## Assets
 

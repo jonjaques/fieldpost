@@ -118,6 +118,11 @@ export class HipsLayer {
     this.tiles.retryNow();
   }
 
+  /** The WebGL context was lost and restored: load the uploaded tiles again (TileLifetime.forgetUploads). */
+  contextRestored(): void {
+    this.tiles.forgetUploads();
+  }
+
   update(view: SkyView, info: FrameInfo): boolean {
     // The order whose tile pixels match the screen where the tile sits. The
     // projection magnifies toward the edges of a wide view, so tiles out there

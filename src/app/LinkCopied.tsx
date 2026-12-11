@@ -1,15 +1,29 @@
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
 import { shortShareUrl } from './share-url';
 import { useViewerStore } from './viewer';
 
 /**
+ * Where "Link copied" goes: the status stack on phones, and on a wide screen
+ * too short to stack the toolbar (the `short` variant in index.css, which
+ * shares this height). Beside the link control is over the image panel on a
+ * phone, and over the zoom controls once they move beside the toolbar.
+ */
+const LINK_COPIED_IN_STACK = '(max-width: 639px), (max-height: 33.75rem)';
+
+/** Which placement of LinkCopied this screen mounts. Mount only that one. */
+export function useLinkCopiedPlacement(): 'beside' | 'stack' {
+  return useMediaQuery(LINK_COPIED_IN_STACK) ? 'stack' : 'beside';
+}
+
+/**
  * The "Link copied" status, with a short form of the link so the sender can
  * see which view went out. It wears the tip plate, like SkyStatus.
  *
- * Wide screens show it beside the link control. On phones that spot is over
- * the image panel, so it joins the status stack above the readout instead,
- * the one corner the open panel never reaches. Only one placement is mounted
- * at a time, so there is a single live region.
+ * Wide screens show it beside the link control. Elsewhere it joins the status
+ * stack above the readout instead (useLinkCopiedPlacement), the one corner the
+ * open panel never reaches. Only one placement is mounted at a time, so there
+ * is a single live region.
  */
 export function LinkCopied({ placement }: { placement: 'beside' | 'stack' }) {
   const copied = useViewerStore((state) => state.copiedUrl);

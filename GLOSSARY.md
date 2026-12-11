@@ -1,26 +1,58 @@
 # Fieldpost
 
-A sky atlas that shows the Roman Space Telescope's first images at their true positions over an all-sky backdrop. These are the words the product, the code and the docs share for the sky, the view and the tiles.
+A sky atlas that shows the Roman Space Telescope's first images, and Hubble and Webb images of the same fields, at their true positions over an all-sky backdrop. These are the words the product, the code and the docs share for the sky, the view and the tiles.
 
 ## Language
 
 ### The sky
 
 **Observation**:
-One Roman image in the catalog, with its astrometry and credits.
+One image in the catalog, from one telescope, with its astrometry, dates, credit and license.
 _Avoid_: picture, photo
 
+**Telescope**:
+The instrument an observation comes from: Roman, Hubble or Webb. Each telescope has one layer.
+_Avoid_: mission, source
+
+**Layer**:
+One telescope's observations, switched on or off together. Layers stack in the layer order, so where they overlap a switched-on layer covers the ones under it. A layer is never a single image.
+_Avoid_: overlay, set
+
 **First images**:
-The collection of observations from Roman's first release.
+The collection of observations from Roman's first release: the Roman layer.
 _Avoid_: gallery, set
 
 **Footprint**:
 The patch of sky an observation covers, at its true position and rotation.
 _Avoid_: outline, bounds, extent
 
+**Layer order**:
+The order the layers stack in, bottom to top. It starts as Roman, then Hubble, then Webb, so a Hubble or Webb image covers Roman, and a visitor can drag the layers into another. The panel lists it top first. A link carries it when it is not the default.
+_Avoid_: z-index, layer priority
+
+**Move button**:
+The button at the start of a layer's row in the panel, and the only part of the row that drags: it drags the layer to another place in the layer order, or moves it from the keyboard.
+_Avoid_: handle, grip, drag handle
+
+**Stacking**:
+The order observations are drawn in where they overlap, bottom to top: by the layer order, then the larger footprint under the smaller. The selected observation follows it too.
+_Avoid_: z-order, depth
+
 **Backdrop**:
 The all-sky survey drawn behind the observations.
 _Avoid_: background, base map
+
+**Master**:
+The full-resolution original an observation's pyramid is cut from: NASA's TIFF for a Roman image, ESA's for a Hubble or Webb one.
+_Avoid_: source image, original
+
+**AVM**:
+Astronomy Visualization Metadata, the tags a published image carries that place it on the sky: a reference position, a reference pixel, a scale and a rotation.
+_Avoid_: WCS header, FITS header
+
+**Offset**:
+How far the stars in a Hubble or Webb image sit from the same stars in the Roman image under it, when each is placed by its own published coordinates.
+_Avoid_: error, misalignment
 
 ### The view
 
@@ -33,15 +65,15 @@ The angle across the shorter side of the window.
 _Avoid_: zoom level
 
 **Home view**:
-The view fitted to show every observation on the visitor's own screen. A view is at home until the visitor moves it, and again once a flight home lands.
+The view fitted to show every observation in the Roman layer on the visitor's own screen. A view is at home until the visitor moves it, and again once a flight home lands.
 _Avoid_: overview, default view, full sky
 
 **Selected observation**:
-The observation a view is in: the view's center falls inside its footprint, and the footprint is large enough on screen to see.
+The observation a view is in, among those in switched-on layers whose footprint holds the view's center: the topmost one that looks large on screen, or failing that the lowest one large enough to see. A smaller image drawn over a larger one takes over only once the visitor zooms in on it.
 _Avoid_: current image, focused image
 
 **Native scale**:
-How many screen pixels one Roman pixel covers in a view. At 1 the observation is shown at full resolution.
+How many screen pixels one pixel of the selected observation covers in a view. At 1 the observation is shown at full resolution.
 
 **Motion**:
 Any change of view over time: a drag and its glide, a zoom, a nudge or a flight.
@@ -54,10 +86,51 @@ _Avoid_: transition, jump
 **Arrival**:
 The moment a flight ends on its target.
 
+### Comparing
+
+**Compare view**:
+Two layers over the same sky, one on each side, under one camera, so panning and zooming move both. It shows them with the divider, as a fade or as a blink. The view without a comparison is the plain view.
+_Avoid_: split view, before and after, comparison mode
+
+**Side**:
+The left or right half of a comparison, showing exactly one layer over the backdrop. A visitor picks each side's layer, and the two never match. Where its layer has no image, a side shows the backdrop.
+_Avoid_: pane, half, panel
+
+**Split**:
+How much of the view the left side has, from 0 to 100: the divider's place as a share of the screen's width, or how opaque the fade draws the left side. A link carries it as a whole percent.
+_Avoid_: position, ratio, opacity
+
+**Divider**:
+The line between the two sides, with the one handle that moves it.
+_Avoid_: slider, wipe, curtain
+
+**Fade**:
+A comparison that draws the left side over the right at the split's opacity, across the whole view.
+_Avoid_: blend, crossfade, onion skin
+
+**Blink**:
+A comparison that shows one side at a time across the whole view and cuts between them, at most three times a second.
+_Avoid_: flicker, toggle, flip
+
+**Handle**:
+The round control that moves the divider, or the fade along its track, and the only part of the compare view that drags. In blink its place holds play and pause.
+_Avoid_: thumb, grip, knob
+
+**Side label**:
+The tag under the handle that names a side's layer and the date of its image under the view. A tap on it gives that side the whole view, or in blink shows that side.
+_Avoid_: caption, badge, legend
+
+**Cut**:
+Blink's change from one side to the other, instant and never faded.
+_Avoid_: flash, swap, transition
+
+**Band**:
+The stretch of the screen the handle and the side labels keep to, between the panel and the toolbar where those reach down to the handle's height.
+
 ### Links
 
 **Link**:
-An address that names a view and a backdrop, so that opening it shows the same sky on any screen. A link that names no view opens on the home view.
+An address that names a view, a backdrop, the layers on and any comparison, so that opening it shows the same sky on any screen. A link that names no view opens on the home view, one that names no layers opens with every layer on, and one that names no comparison opens the plain view.
 _Avoid_: permalink, deep link, URL state
 
 **Address**:
@@ -87,8 +160,20 @@ _Avoid_: tile URL, tile key
 Everything that happens to a tile after the view first needs it: request, decoding, upload, fade-in, retry after failure, and eviction.
 _Avoid_: tile cache, tile loading
 
+**Pass**:
+One draw of the scene within a frame: the backdrop and the layers it names, over the whole canvas or some of its columns. The plain view draws one pass, a comparison one per side.
+_Avoid_: render, layer pass
+
 **Upload budget**:
 The limit on how many tiles may be sent to the GPU in one frame.
+
+**Tile budget**:
+The limit on how many decoded tiles all the pyramids keep together, or twice what the frame draws when that is more. Past it the least recently used tile goes first, whichever pyramid holds it.
+_Avoid_: tile cache, cache size
+
+**Fade buffer**:
+The offscreen image, the size of the canvas, that the fade draws its left side into before laying it over the right side at the split's opacity, so overlapping tiles within a side cannot add up.
+_Avoid_: overlay
 
 **Coverage mask**:
 The map of which part of an observation's rectangle holds sky and which is blank padding.

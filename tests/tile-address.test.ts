@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import repackaged from '../shared/repackaged.json';
 import { CATALOG, CATALOG_BY_ID, levelGrid, singleTileLevel, type CatalogImage } from '../shared/catalog';
 import { readTilePath, tileContentType, tilePath } from '../shared/tile-address';
+import { esaImage } from './esa-fixtures';
 
 const byId = (id: string): CatalogImage => CATALOG_BY_ID.get(id)!;
 const galactic = byId('galactic-center');
@@ -75,6 +76,34 @@ describe('tileContentType', () => {
     for (const image of CATALOG) expect(tileContentType(image.pyramid.format)).toBe(expected[image.pyramid.format]);
     for (const [format, type] of Object.entries(expected)) {
       expect(tileContentType(format as keyof typeof expected)).toBe(type);
+    }
+  });
+});
+
+describe('observations from other layers', () => {
+  // The real ESA records may not be in the catalog yet, so this builds one the same way.
+  const hubble = esaImage('hubble', 'heic0601a', [83.82, -5.39], [18000, 18000], 0.05);
+  const catalog = new Map([...CATALOG_BY_ID, [hubble.id, hubble]]);
+
+  test('a tile of a layer-prefixed id is accepted at every level', () => {
+    for (let level = 0; level <= hubble.pyramid.maxLevel; level++) {
+      const { cols, rows } = levelGrid(hubble, level);
+      const path = pathOf(hubble, level, cols - 1, rows - 1);
+      expect(readTilePath(path, catalog)?.key).toBe(`hubble-heic0601a/${level}/${cols - 1}_${rows - 1}.webp`);
+    }
+  });
+
+  test('a bogus one is refused', () => {
+    for (const path of [
+      '/tiles/hubble-heic0601b/9/0_0.webp',
+      '/tiles/webb-heic0601a/9/0_0.webp',
+      '/tiles/heic0601a/9/0_0.webp',
+      '/tiles/hubble-heic0601a/9/0_0.jpg',
+      `/tiles/hubble-heic0601a/${hubble.pyramid.maxLevel + 1}/0_0.webp`,
+      '/tiles/hubble-heic0601a/9/1_0.webp',
+      '/tiles/Hubble-heic0601a/9/0_0.webp',
+    ]) {
+      expect([path, readTilePath(path, catalog)]).toEqual([path, undefined]);
     }
   });
 });
