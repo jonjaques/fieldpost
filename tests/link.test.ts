@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { viewTitle } from '../shared/brand';
 import { CATALOG_LAYERS } from '../shared/catalog';
 import { comparedLayers, COMPARE_MODES, type Comparison } from '../shared/compare';
-import { FOOTPRINTS, homeView, observationAt, stackIndex } from '../shared/footprint';
-import { ALL_LAYERS, LAYER_IDS, type LayerId, type LayerSet } from '../shared/layers';
+import { FOOTPRINTS, homeView, observationAt, stackFor, stackIndex } from '../shared/footprint';
+import { ALL_LAYERS, DEFAULT_ORDER, LAYER_IDS, type LayerId, type LayerOrder, type LayerSet } from '../shared/layers';
 import { DEFAULT_BACKDROP_ID, DEFAULT_LINK_FOV, readLink, writeLink, type Link } from '../shared/link';
 import { catalogShortcuts } from '../shared/web-app-manifest';
 import { formatAngle, radecToVec, vecToRadec } from '../src/sky/coords';
@@ -12,15 +12,16 @@ import { MAX_FOV, MIN_FOV, SkyView, type ViewState } from '../src/viewer/view';
 import { pageMeta } from '../worker/meta';
 
 const ALL = ALL_LAYERS;
+const on = (...layers: LayerId[]): LayerSet => new Set(layers);
 
 /** What a link from before compare opens: the plain view, with nothing refused. */
-function plain(link: Omit<Link, 'compare' | 'compareRefused'>): Link {
-  return { ...link, compare: null, compareRefused: false };
+function plain(link: Omit<Link, 'order' | 'compare' | 'compareRefused'> & { order?: LayerOrder }): Link {
+  return { order: DEFAULT_ORDER, ...link, compare: null, compareRefused: false };
 }
 
 describe('reading a link', () => {
   // Every shape of address, and what it opens. None of them compares.
-  const shapes: [string, Omit<Link, 'compare' | 'compareRefused'>][] = [
+  const shapes: [string, Parameters<typeof plain>[0]][] = [
     ['?ra=83.8186&dec=-5.3897&fov=0.25', { view: { ra: 83.8186, dec: -5.3897, fov: 0.25 }, backdrop: '2mass', layers: ALL }],
     ['?ra=83.8186&dec=-5.3897&fov=0.25&bg=dss2', { view: { ra: 83.8186, dec: -5.3897, fov: 0.25 }, backdrop: 'dss2', layers: ALL }],
     // A center with no field opens from afar.
@@ -71,22 +72,22 @@ describe('reading a link', () => {
 
 describe('writing a link', () => {
   test('the home address carries at most the backdrop', () => {
-    expect(writeLink(null, DEFAULT_BACKDROP_ID)).toBe('');
-    expect(writeLink(null, 'dss2')).toBe('?bg=dss2');
-    expect(readLink(writeLink(null, 'dss2'))).toEqual(plain({ view: null, backdrop: 'dss2', layers: ALL }));
+    expect(writeLink()).toBe('');
+    expect(writeLink({ backdrop: 'dss2' })).toBe('?bg=dss2');
+    expect(readLink(writeLink({ backdrop: 'dss2' }))).toEqual(plain({ view: null, backdrop: 'dss2', layers: ALL }));
   });
 
   test('the default backdrop is left out', () => {
-    expect(writeLink({ ra: 83.8186, dec: -5.3897, fov: 0.25 }, DEFAULT_BACKDROP_ID)).toBe('?ra=83.8186&dec=-5.3897&fov=0.25');
-    expect(writeLink({ ra: 83.8186, dec: -5.3897, fov: 0.25 }, 'dss2')).toBe('?ra=83.8186&dec=-5.3897&fov=0.25&bg=dss2');
+    expect(writeLink({ view: { ra: 83.8186, dec: -5.3897, fov: 0.25 } })).toBe('?ra=83.8186&dec=-5.3897&fov=0.25');
+    expect(writeLink({ view: { ra: 83.8186, dec: -5.3897, fov: 0.25 }, backdrop: 'dss2' })).toBe('?ra=83.8186&dec=-5.3897&fov=0.25&bg=dss2');
   });
 
   test('positions carry more decimals as the field narrows, without trailing zeros', () => {
-    expect(writeLink({ ra: 266.41683, dec: -29.00781, fov: 120 }, '2mass')).toBe('?ra=266.417&dec=-29.008&fov=120');
-    expect(writeLink({ ra: 266.4168333, dec: -29.0078111, fov: 0.0275 }, '2mass')).toBe(
+    expect(writeLink({ view: { ra: 266.41683, dec: -29.00781, fov: 120 }, backdrop: '2mass' })).toBe('?ra=266.417&dec=-29.008&fov=120');
+    expect(writeLink({ view: { ra: 266.4168333, dec: -29.0078111, fov: 0.0275 }, backdrop: '2mass' })).toBe(
       '?ra=266.416833&dec=-29.007811&fov=0.0275',
     );
-    expect(writeLink({ ra: 10, dec: 0, fov: 1 }, '2mass')).toBe('?ra=10&dec=0&fov=1');
+    expect(writeLink({ view: { ra: 10, dec: 0, fov: 1 }, backdrop: '2mass' })).toBe('?ra=10&dec=0&fov=1');
   });
 
   test('a written view reads back within half a screen pixel, down to the narrowest field', () => {
@@ -111,7 +112,7 @@ describe('writing a link', () => {
 
         const reopened = new SkyView();
         reopened.resize(width, height);
-        reopened.set(readLink(writeLink(written, DEFAULT_BACKDROP_ID)).view!);
+        reopened.set(readLink(writeLink({ view: written })).view!);
 
         // The sky under the center and under every corner lands where it was.
         for (const [x, y] of [[width / 2, height / 2], [0, 0], [width, 0], [0, height], [width, height]] as const) {
@@ -176,7 +177,7 @@ describe('the client and the Worker read an address the same way', () => {
     view.resize(1440, 900);
     view.set(link.view ?? homeView(view));
     const shown = link.compare ? comparedLayers(link.compare) : link.layers;
-    const observation = observationAt(view.forward, view.fov, shown)?.image.title ?? null;
+    const observation = observationAt(view.forward, view.fov, shown, stackFor(link.order))?.image.title ?? null;
     return viewTitle(link.view === null, observation, link.compare);
   }
 
@@ -192,6 +193,10 @@ describe('the client and the Worker read an address the same way', () => {
       '&cmp=webb,hubble&mode=blink',
       '&cmp=webb,roman&layers=hubble',
       '&cmp=hubble,chandra&layers=roman',
+      '&order=hubble,webb,roman',
+      '&order=roman,webb,hubble',
+      '&order=webb,roman&layers=roman,webb',
+      '&order=hubble,webb,roman&cmp=webb,roman',
     ];
     for (const { center } of FOOTPRINTS) {
       const [ra, dec] = vecToRadec(center);
@@ -235,7 +240,6 @@ describe('the client and the Worker read an address the same way', () => {
 });
 
 describe('layers in a link', () => {
-  const on = (...layers: LayerId[]): LayerSet => new Set(layers);
 
   const reads: [string, LayerSet][] = [
     // Every link from before layers names none, and opens with all of them on.
@@ -266,16 +270,16 @@ describe('layers in a link', () => {
 
   test('are left out when every one is on, so old links write as they always did', () => {
     const view = { ra: 83.8186, dec: -5.3897, fov: 0.25 };
-    expect(writeLink(view, DEFAULT_BACKDROP_ID)).toBe('?ra=83.8186&dec=-5.3897&fov=0.25');
-    expect(writeLink(view, DEFAULT_BACKDROP_ID, on('webb', 'hubble', 'roman'))).toBe('?ra=83.8186&dec=-5.3897&fov=0.25');
-    expect(writeLink(null, 'dss2', ALL)).toBe('?bg=dss2');
+    expect(writeLink({ view })).toBe('?ra=83.8186&dec=-5.3897&fov=0.25');
+    expect(writeLink({ view, layers: on('webb', 'hubble', 'roman') })).toBe('?ra=83.8186&dec=-5.3897&fov=0.25');
+    expect(writeLink({ backdrop: 'dss2' })).toBe('?bg=dss2');
   });
 
   test('are written bottom to top with plain commas, or as none', () => {
     const view = { ra: 83.8186, dec: -5.3897, fov: 0.25 };
-    expect(writeLink(view, 'dss2', on('webb', 'roman'))).toBe('?ra=83.8186&dec=-5.3897&fov=0.25&bg=dss2&layers=roman,webb');
-    expect(writeLink(null, DEFAULT_BACKDROP_ID, on('roman'))).toBe('?layers=roman');
-    expect(writeLink(null, DEFAULT_BACKDROP_ID, on())).toBe('?layers=none');
+    expect(writeLink({ view, backdrop: 'dss2', layers: on('webb', 'roman') })).toBe('?ra=83.8186&dec=-5.3897&fov=0.25&bg=dss2&layers=roman,webb');
+    expect(writeLink({ layers: on('roman') })).toBe('?layers=roman');
+    expect(writeLink({ layers: on() })).toBe('?layers=none');
   });
 
   test('every combination reads back as written, with the view and backdrop intact', () => {
@@ -283,7 +287,7 @@ describe('layers in a link', () => {
     for (let mask = 0; mask < 2 ** LAYER_IDS.length; mask++) {
       const layers = on(...LAYER_IDS.filter((_, i) => mask & (1 << i)));
       for (const shown of [view, null]) {
-        const read = readLink(writeLink(shown, 'gaia', layers));
+        const read = readLink(writeLink({ view: shown, backdrop: 'gaia', layers }));
         expect(read.layers).toEqual(layers);
         expect(read.backdrop).toBe('gaia');
         expect(read.view).toEqual(shown);
@@ -302,6 +306,81 @@ describe('layers in a link', () => {
       expect(pageMeta(new URLSearchParams(`${place}&layers=${layers}`)).description).not.toContain(orion.image.blurb);
     }
     expect(pageMeta(new URLSearchParams(`${place}&layers=none`)).title).toBe('A sky view · Fieldpost');
+  });
+});
+
+describe('the layer order in a link', () => {
+  const view = { ra: 83.8186, dec: -5.3897, fov: 0.25 };
+  const place = '?ra=83.8186&dec=-5.3897&fov=0.25';
+  const reads: [string, LayerOrder][] = [
+    // Every link from before the order could change names none, and opens in the default order.
+    ['', DEFAULT_ORDER],
+    ['?layers=webb,roman', DEFAULT_ORDER],
+    ['?order=hubble,webb,roman', ['hubble', 'webb', 'roman']],
+    ['?order=roman,hubble,webb', DEFAULT_ORDER],
+    // Layers it leaves out go under the ones it names.
+    ['?order=webb,roman', ['hubble', 'webb', 'roman']],
+    // Unknown ids and repeats are ignored, and case and spaces do not matter.
+    ['?order=%20Webb%20,ROMAN,chandra,HUBBLE', ['webb', 'roman', 'hubble']],
+    ['?order=roman,roman,hubble', ['webb', 'roman', 'hubble']],
+    ['?order=', DEFAULT_ORDER],
+    ['?order=chandra', DEFAULT_ORDER],
+  ];
+  for (const [search, order] of reads) {
+    test(`reads ${search || '(empty)'}`, () => {
+      expect(readLink(search).order).toEqual(order);
+    });
+  }
+
+  test('is left out in the default order, so every other link writes as it did', () => {
+    expect(writeLink({ view, order: DEFAULT_ORDER })).toBe(place);
+    expect(writeLink({ view, order: ['roman', 'hubble', 'webb'] })).toBe(place);
+  });
+
+  test('is written bottom to top, every layer named, after the layers on', () => {
+    expect(writeLink({ view, order: ['hubble', 'webb', 'roman'] })).toBe(`${place}&order=hubble,webb,roman`);
+    expect(writeLink({ layers: on('roman', 'webb'), order: ['webb', 'roman', 'hubble'] })).toBe(
+      '?layers=roman,webb&order=webb,roman,hubble',
+    );
+  });
+
+  test('keeps the place of a switched-off layer, so it returns there when switched back on', () => {
+    const read = readLink(writeLink({ layers: on('roman'), order: ['roman', 'webb', 'hubble'] }));
+    expect(read.layers).toEqual(on('roman'));
+    expect(read.order).toEqual(['roman', 'webb', 'hubble']);
+  });
+
+  test('every order reads back as written, with the layers, the comparison and the view intact', () => {
+    const orders: LayerOrder[] = [
+      ['roman', 'hubble', 'webb'],
+      ['roman', 'webb', 'hubble'],
+      ['hubble', 'roman', 'webb'],
+      ['hubble', 'webb', 'roman'],
+      ['webb', 'roman', 'hubble'],
+      ['webb', 'hubble', 'roman'],
+    ];
+    const compared: Comparison = { left: 'webb', right: 'roman', mode: 'fade', split: 30 };
+    for (const order of orders) {
+      for (const compare of [null, compared]) {
+        const read = readLink(writeLink({ view, backdrop: 'dss2', layers: on('hubble', 'roman'), order, compare }));
+        expect(read.order).toEqual(order);
+        expect(read.layers).toEqual(on('hubble', 'roman'));
+        expect(read.compare).toEqual(compare);
+        expect(read.view).toEqual(view);
+      }
+    }
+  });
+
+  test('the link preview names the observation the order puts on top, as the client does', () => {
+    const orion = FOOTPRINTS.find((footprint) => footprint.image.id === 'orion')!;
+    const [ra, dec] = vecToRadec(orion.center);
+    // Wide enough that only Roman's Orion field looks large, yet an ESA image lies under the center.
+    const search = `ra=${ra}&dec=${dec}`;
+    const topmost = (order: string) => pageMeta(new URLSearchParams(`${search}&fov=0.2&order=${order}`)).title;
+    expect(topmost('hubble,webb,roman')).toBe('Orion Nebula · Fieldpost');
+    const under = observationAt(orion.center, 0.2, ALL, stackFor(DEFAULT_ORDER))!;
+    expect(under.image.id).not.toBe('orion');
+    expect(topmost('roman,hubble,webb')).toBe(`${under.image.title} · Fieldpost`);
   });
 });
 
@@ -381,31 +460,33 @@ describe('comparisons in a link', () => {
   });
 
   test('the divider, the split at 50 and blink’s unused split are left out', () => {
-    expect(writeLink(view, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman'))).toBe(`${place}&cmp=hubble,roman`);
-    expect(writeLink(view, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman', 'fade'))).toBe(
+    expect(writeLink({ view, compare: compare('hubble', 'roman') })).toBe(`${place}&cmp=hubble,roman`);
+    expect(writeLink({ view, compare: compare('hubble', 'roman', 'fade') })).toBe(
       `${place}&cmp=hubble,roman&mode=fade`,
     );
-    expect(writeLink(view, DEFAULT_BACKDROP_ID, ALL, compare('roman', 'webb', 'divider', 40))).toBe(
+    expect(writeLink({ view, compare: compare('roman', 'webb', 'divider', 40) })).toBe(
       `${place}&cmp=roman,webb&split=40`,
     );
-    expect(writeLink(view, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman', 'blink', 40))).toBe(
+    expect(writeLink({ view, compare: compare('hubble', 'roman', 'blink', 40) })).toBe(
       `${place}&cmp=hubble,roman&mode=blink`,
     );
-    expect(writeLink(null, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman'))).toBe('?cmp=hubble,roman');
+    expect(writeLink({ compare: compare('hubble', 'roman') })).toBe('?cmp=hubble,roman');
   });
 
   test('a split from a drag is written as the whole percent it rounds to', () => {
-    expect(writeLink(null, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman', 'divider', 37.4))).toBe(
+    expect(writeLink({ compare: compare('hubble', 'roman', 'divider', 37.4) })).toBe(
       '?cmp=hubble,roman&split=37',
     );
-    expect(writeLink(null, DEFAULT_BACKDROP_ID, ALL, compare('hubble', 'roman', 'fade', 49.6))).toBe(
+    expect(writeLink({ compare: compare('hubble', 'roman', 'fade', 49.6) })).toBe(
       '?cmp=hubble,roman&mode=fade',
     );
   });
 
   test('without a comparison, a link writes exactly as it did before compare', () => {
-    expect(writeLink(view, 'dss2', new Set(['roman']), null)).toBe(writeLink(view, 'dss2', new Set(['roman'])));
-    expect(writeLink(view, 'dss2', new Set(['roman']))).toBe(`${place}&bg=dss2&layers=roman`);
+    expect(writeLink({ view, backdrop: 'dss2', layers: new Set(['roman']), compare: null })).toBe(
+      writeLink({ view, backdrop: 'dss2', layers: new Set(['roman']) }),
+    );
+    expect(writeLink({ view, backdrop: 'dss2', layers: new Set(['roman']) })).toBe(`${place}&bg=dss2&layers=roman`);
   });
 
   test('every comparison reads back as written, with the view, backdrop and layers intact', () => {
@@ -416,7 +497,7 @@ describe('comparisons in a link', () => {
           for (const split of [0, 5, 37, 50, 63, 100]) {
             for (const shown of [view, null]) {
               const written = compare(left, right, mode, split);
-              const read = readLink(writeLink(shown, 'gaia', new Set(['hubble']), written));
+              const read = readLink(writeLink({ view: shown, backdrop: 'gaia', layers: new Set(['hubble']), compare: written }));
               // Blink does not use the split, so it does not keep it.
               expect(read.compare).toEqual(mode === 'blink' ? { ...written, split: 50 } : written);
               expect(read.view).toEqual(shown);

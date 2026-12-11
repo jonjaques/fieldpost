@@ -5,7 +5,7 @@ import { COMPARE_REFUSED } from '../../shared/brand';
 import { CATALOG_BY_ID } from '../../shared/catalog';
 import { clampSplit, comparedLayers, type Comparison, type CompareMode, type Side } from '../../shared/compare';
 import { footprintOf, framingView, homeView, type Insets } from '../../shared/footprint';
-import { ALL_LAYERS, withLayer, type LayerId, type LayerSet } from '../../shared/layers';
+import { ALL_LAYERS, DEFAULT_ORDER, sameOrder, withLayer, type LayerId, type LayerOrder, type LayerSet } from '../../shared/layers';
 import { readLink } from '../../shared/link';
 import { Blink, type BlinkPress } from '../viewer/blink';
 import { SkyControls } from '../viewer/controls';
@@ -37,6 +37,8 @@ interface ViewerStore {
   layers: LayerSet;
   /** The layers the switches show. While comparing they wait, unchanged, for the plain view's return. */
   switchedOn: LayerSet;
+  /** The layer order, bottom to top. While comparing it waits, as the switches do. */
+  order: LayerOrder;
   /** The comparison shown, or null for the plain view. */
   compare: Comparison | null;
   /** Blink's state, for its buttons. Only meaningful while the comparison is in blink. */
@@ -61,6 +63,7 @@ export const useViewerStore = create<ViewerStore>(() => ({
   surveyId: DEFAULT_SURVEY_ID,
   layers: ALL_LAYERS,
   switchedOn: ALL_LAYERS,
+  order: DEFAULT_ORDER,
   compare: null,
   blink: { playing: false, showing: 'left' },
   phone: false,
@@ -115,13 +118,20 @@ export class Viewer {
     const survey = surveyById(link.backdrop);
     this.engine = new SkyEngine(survey);
     this.switchedOn = new Set(link.layers);
+    this.engine.setOrder(link.order);
     this.compare = link.compare && forScreen(link.compare, this.phone.matches);
     this.applyComparison();
     // A link that names a view goes there. A bare address opens on the home view.
     if (link.view) this.engine.view.set(link.view);
     this.motion = new SkyMotion(this.engine.view, () => this.invalidate());
     this.address = new ViewAddress(
-      { home: link.view === null, backdrop: survey.id, layers: this.switchedOn, compare: this.compare },
+      {
+        home: link.view === null,
+        backdrop: survey.id,
+        layers: this.switchedOn,
+        order: this.engine.order,
+        compare: this.compare,
+      },
       {
         view: this.engine.view,
         motion: this.motion,
@@ -235,6 +245,18 @@ export class Viewer {
   }
 
   /**
+   * Stack the layers in another order, bottom to top. The address follows at
+   * once. While comparing each side shows one layer, so the order waits for
+   * the plain view, as the switches do.
+   */
+  setOrder(order: LayerOrder): void {
+    if (sameOrder(order, this.engine.order)) return;
+    this.engine.setOrder(order);
+    this.publishComparison(true);
+    this.address.setOrder(this.engine.order);
+  }
+
+  /**
    * Fly to frame an observation. If its layer is switched off it is switched
    * on first, since flying to an image that is not drawn would show nothing.
    * While comparing, its layer takes a side instead (comparisonShowing).
@@ -254,7 +276,8 @@ export class Viewer {
   startComparing(): void {
     if (this.compare) return;
     this.clearNotice();
-    this.setComparison(openingComparison(this.engine.view.forward, this.engine.view.fov));
+    const { view } = this.engine;
+    this.setComparison(openingComparison(view.forward, view.fov, this.engine.stack));
   }
 
   /** Go back to the plain view, with the layers that were switched on before. */
@@ -338,16 +361,21 @@ export class Viewer {
     this.engine.setCompact(compare !== null && this.phone.matches);
   }
 
-  /** Tell the store about the comparison and the layers. */
-  private publishComparison(): void {
+  /**
+   * Tell the store about the comparison, the layers and their order.
+   * `reselect` is true when the observation in view may have changed for
+   * some other reason than the layers drawn, as a new order can change it.
+   */
+  private publishComparison(reselect = false): void {
     const state = useViewerStore.getState();
     const blink = { playing: this.blink.playing, showing: this.blink.showing };
     // Until the first frame there is no snapshot to bring up to date.
-    const layersChanged = state.layers !== this.engine.layers && state.frame !== null;
+    const layersChanged = (reselect || state.layers !== this.engine.layers) && state.frame !== null;
     useViewerStore.setState({
       compare: this.compare,
       layers: this.engine.layers,
       switchedOn: this.switchedOn,
+      order: this.engine.order,
       blink: state.blink.playing === blink.playing && state.blink.showing === blink.showing ? state.blink : blink,
       // The observation in view is chosen among the layers drawn.
       ...(layersChanged ? { frame: this.engine.snapshot() } : {}),
@@ -511,16 +539,23 @@ export class Viewer {
     this.motion.stop();
     this.engine.view.set(next.view ?? this.homeView());
     this.switchedOn = new Set(next.layers);
+    this.engine.setOrder(next.order);
     const compare = next.compare && forScreen(next.compare, this.phone.matches);
     // A link never opens playing, so neither does going back to one.
     this.blink = new Blink();
     this.compare = compare;
     this.applyComparison();
-    this.publishComparison();
+    this.publishComparison(true);
     this.wakeForBlink();
     if (next.compareRefused) this.showNotice(COMPARE_REFUSED);
     // The same reading as the constructor's: no coordinates means the home view.
-    this.address.reopened(next.view === null, this.showSurvey(next.backdrop), this.switchedOn, this.compare);
+    this.address.reopened({
+      home: next.view === null,
+      backdrop: this.showSurvey(next.backdrop),
+      layers: this.switchedOn,
+      order: this.engine.order,
+      compare: this.compare,
+    });
     this.invalidate();
   };
 }

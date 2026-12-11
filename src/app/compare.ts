@@ -1,6 +1,6 @@
 import type { CatalogImage } from '../../shared/catalog';
 import { COMPARE_MODES, DEFAULT_SPLIT, sideLayer, type Comparison, type CompareMode, type Side } from '../../shared/compare';
-import { observationAt } from '../../shared/footprint';
+import { observationAt, STACK, type Footprint } from '../../shared/footprint';
 import { LAYER_IDS, type LayerId } from '../../shared/layers';
 import type { Vec3 } from '../sky/coords';
 
@@ -33,10 +33,11 @@ export const SPLIT_STEP = 5;
  * Hubble.
  *
  * @param fov The view's field, in degrees.
+ * @param stack The stack in the visitor's layer order (stackFor), which decides which is topmost.
  */
-export function openingComparison(center: Vec3, fov: number): Comparison {
+export function openingComparison(center: Vec3, fov: number, stack: readonly Footprint[] = STACK): Comparison {
   const others = new Set(LAYER_IDS.filter((layer) => layer !== 'roman'));
-  const under = observationAt(center, fov, others) ?? observationAt(center, undefined, others);
+  const under = observationAt(center, fov, others, stack) ?? observationAt(center, undefined, others, stack);
   return { left: under?.image.layer ?? 'hubble', right: 'roman', mode: 'divider', split: DEFAULT_SPLIT };
 }
 

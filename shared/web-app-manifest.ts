@@ -1,5 +1,5 @@
 import { FOOTPRINTS, shortcutView } from './footprint';
-import { DEFAULT_BACKDROP_ID, writeLink } from './link';
+import { writeLink } from './link';
 
 export interface ManifestShortcut {
   name: string;
@@ -21,7 +21,7 @@ export function catalogShortcuts(): ManifestShortcut[] {
     return {
       name: image.title,
       description: image.blurb,
-      url: `/${writeLink(shortcutView(footprint), DEFAULT_BACKDROP_ID)}`,
+      url: `/${writeLink({ view: shortcutView(footprint) })}`,
       icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
     };
   });

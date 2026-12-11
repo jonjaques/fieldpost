@@ -8,11 +8,12 @@ import {
   labelFade,
   observationAt,
   skyLabel,
+  stackFor,
   stackIndex,
   stackOrder,
   STACK,
 } from '../shared/footprint';
-import { ALL_LAYERS, type LayerId } from '../shared/layers';
+import { ALL_LAYERS, DEFAULT_ORDER, type LayerId, type LayerOrder } from '../shared/layers';
 import { radecToVec, vecToRadec } from '../src/sky/coords';
 import { FIRST_IMAGE_ORDER, LEVELS_PER_OBSERVATION, tileDrawOrder } from '../src/viewer/draw-order';
 import { SURVEYS } from '../src/viewer/surveys';
@@ -52,6 +53,34 @@ describe('the stacking rule', () => {
     expect(stackOrder([...stack].reverse())).toEqual(stack);
   });
 
+  test('follows the layer order the visitor picks, with size still deciding within a layer', () => {
+    const romanOnTop: LayerOrder = ['hubble', 'webb', 'roman'];
+    const ids = stackOrder(stack, romanOnTop).map((footprint) => footprint.image.id);
+    expect(ids.slice(0, 4)).toEqual(['hubble-wide', 'hubble-small', 'webb-frame', 'webb-aside']);
+    expect(ids.slice(4)).toEqual(['galactic-center', 'orion', 'lmc', 'carina', 'abell-3128', 'fornax-a']);
+    // Hubble over Webb, the other way round from the default.
+    const hubbleOnTop = stackOrder(stack, ['roman', 'webb', 'hubble']).map((footprint) => footprint.image.id);
+    expect(hubbleOnTop.slice(6)).toEqual(['webb-frame', 'webb-aside', 'hubble-wide', 'hubble-small']);
+  });
+
+  test("the catalog's stack for an order is the same array each time, and STACK for the default", () => {
+    expect(stackFor(DEFAULT_ORDER)).toBe(STACK);
+    expect(stackFor(['webb', 'roman', 'hubble'])).toBe(stackFor(['webb', 'roman', 'hubble']));
+    expect(stackFor(['webb', 'roman', 'hubble'])).toEqual(stackOrder(FOOTPRINTS, ['webb', 'roman', 'hubble']));
+  });
+
+  test("a footprint's place follows the order it is asked about", () => {
+    const order: LayerOrder = ['hubble', 'webb', 'roman'];
+    for (const footprint of FOOTPRINTS) {
+      expect(stackFor(order)[stackIndex(footprint, order)]).toBe(footprint);
+      expect(STACK[stackIndex(footprint)]).toBe(footprint);
+    }
+    // Roman's fields move from the bottom of the stack to the top.
+    const orionNow = stackIndex(orion, order);
+    expect(orionNow).toBeGreaterThan(stackIndex(orion));
+    expect(stackFor(order).slice(orionNow + 1).every((footprint) => footprint.image.layer === 'roman')).toBe(true);
+  });
+
   test("the catalog's stack holds every observation once, Roman at the bottom", () => {
     expect(new Set(STACK)).toEqual(new Set(FOOTPRINTS));
     expect(STACK.length).toBe(CATALOG.length);
@@ -89,6 +118,15 @@ describe('the selected observation', () => {
   test('is the topmost one under the center', () => {
     expect(observationAt(center, 0.05, ALL_LAYERS, stack)).toBe(webb);
     expect(observationAt(center, undefined, ALL_LAYERS, stack)).toBe(webb);
+  });
+
+  test('follows the layer order: a layer moved to the top takes the selection where it is large', () => {
+    const romanOnTop = stackOrder(stack, ['hubble', 'webb', 'roman']);
+    // Roman on top: its Orion field covers the images inside it.
+    expect(observationAt(center, 0.05, ALL_LAYERS, romanOnTop)).toBe(orion);
+    expect(observationAt(center, undefined, ALL_LAYERS, romanOnTop)).toBe(orion);
+    // Hubble over Webb: Hubble's small frame is the topmost under the center.
+    expect(observationAt(center, undefined, ALL_LAYERS, stackOrder(stack, ['roman', 'webb', 'hubble']))).toBe(hubbleSmall);
   });
 
   test('is never in a switched-off layer', () => {

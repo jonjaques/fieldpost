@@ -2,7 +2,7 @@ import { DEG, dot, galacticToVec, normalize, vecToRadec, type Vec3 } from '../sr
 import { TanPlane } from '../src/sky/wcs';
 import { MAX_FOV, SkyView, type ViewState } from '../src/viewer/view';
 import { CATALOG, type CatalogImage } from './catalog';
-import { ALL_LAYERS, layerRank, type LayerSet } from './layers';
+import { ALL_LAYERS, DEFAULT_ORDER, layerRank, sameOrder, type LayerOrder, type LayerSet } from './layers';
 import { DEFAULT_LINK_FOV } from './link';
 
 /**
@@ -93,29 +93,54 @@ export function footprintOf(image: CatalogImage): Footprint {
 }
 
 /**
- * The stacking rule, bottom to top: by layer first (Roman, Hubble, Webb), then
- * the larger footprint under the smaller, then by id so the order never
- * depends on how the list came. Where two observations overlap, the higher one
- * is drawn over the other and is the one a view selects. The renderer orders
- * tiles by it (src/viewer/draw-order.ts) and observationAt reads it.
+ * The stacking rule, bottom to top: by layer first, in the layer order (Roman,
+ * Hubble, Webb unless the visitor reorders them), then the larger footprint
+ * under the smaller, then by id so the order never depends on how the list
+ * came. Where two observations overlap, the higher one is drawn over the
+ * other and is the one a view selects. The renderer orders tiles by it
+ * (src/viewer/draw-order.ts) and observationAt reads it.
  */
-export function stackOrder(footprints: readonly Footprint[]): Footprint[] {
+export function stackOrder(footprints: readonly Footprint[], order: LayerOrder = DEFAULT_ORDER): Footprint[] {
   return [...footprints].sort(
     (a, b) =>
-      layerRank(a.image.layer) - layerRank(b.image.layer) ||
+      layerRank(a.image.layer, order) - layerRank(b.image.layer, order) ||
       b.area - a.area ||
       (a.image.id < b.image.id ? -1 : a.image.id > b.image.id ? 1 : 0),
   );
 }
 
-/** Every observation's footprint, bottom to top (see stackOrder). */
+/** Every observation's footprint, bottom to top, in the default layer order (see stackOrder). */
 export const STACK: readonly Footprint[] = stackOrder(FOOTPRINTS);
 
-const STACK_INDEX = new Map(STACK.map((footprint, index) => [footprint, index]));
+/** The catalog's stacks, by layer order, with each footprint's place in it. There are six orders at most. */
+const STACKS = new Map<string, { stack: readonly Footprint[]; index: Map<Footprint, number> }>();
 
-/** A footprint's place in STACK, 0 at the bottom. A footprint outside the catalog counts as the bottom. */
-export function stackIndex(footprint: Footprint): number {
-  return STACK_INDEX.get(footprint) ?? 0;
+function stacked(order: LayerOrder) {
+  const key = order.join(',');
+  let entry = STACKS.get(key);
+  if (!entry) {
+    const stack = sameOrder(order, DEFAULT_ORDER) ? STACK : stackOrder(FOOTPRINTS, order);
+    entry = { stack, index: new Map(stack.map((footprint, index) => [footprint, index])) };
+    STACKS.set(key, entry);
+  }
+  return entry;
+}
+
+/**
+ * Every observation's footprint, bottom to top, in this layer order: STACK
+ * for the default one. The same array every time for the same order, so
+ * pass it to observationAt as often as a frame needs.
+ */
+export function stackFor(order: LayerOrder): readonly Footprint[] {
+  return stacked(order).stack;
+}
+
+/**
+ * A footprint's place in the stack for this layer order, 0 at the bottom. A
+ * footprint outside the catalog counts as the bottom.
+ */
+export function stackIndex(footprint: Footprint, order: LayerOrder = DEFAULT_ORDER): number {
+  return stacked(order).index.get(footprint) ?? 0;
 }
 
 /**
@@ -142,9 +167,10 @@ function shareOfShortSide(radius: number, fov: number): number {
  * zooms in on it, and a speck never does. With no field, or a field of zero or
  * less, only the footprint counts and the topmost wins.
  *
- * Like the center, it follows from the camera and the layers alone, both of
- * which a link carries, so restoring a shared link restores the selection.
- * `stack` is the catalog's, unless a test passes its own, bottom to top.
+ * Like the center, it follows from the camera, the layers and their order
+ * alone, all of which a link carries, so restoring a shared link restores the
+ * selection. `stack` is bottom to top: the catalog's in the visitor's layer
+ * order (stackFor), STACK by default, or a test's own.
  */
 export function observationAt(
   center: Vec3,

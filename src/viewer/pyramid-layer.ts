@@ -109,7 +109,7 @@ export class PyramidLayer {
   private readonly mask: IUniform<Texture>;
   private readonly baseLevel: number;
   /** The observation's place in the stack, which orders its tiles against other observations. */
-  private readonly stackIndex: number;
+  private stackIndex: number;
   private maskSize: { width: number; height: number } | null = null;
 
   constructor(
@@ -185,6 +185,19 @@ export class PyramidLayer {
    * tile counts as missing, and its loaded tiles go stale for eviction. Its
    * base tile, once loaded, is kept, so switching back on shows it at once.
    */
+  /**
+   * Move the observation to another place in the stack, as a new layer order
+   * puts it (stackIndex in shared/footprint.ts). Tiles already drawn take
+   * their new draw order at once, so nothing reloads.
+   */
+  setStackIndex(index: number): void {
+    if (index === this.stackIndex) return;
+    this.stackIndex = index;
+    for (const tile of this.tiles.values()) {
+      if (tile.mesh) tile.mesh.renderOrder = tileDrawOrder(index, tile.level);
+    }
+  }
+
   update(view: SkyView, info: FrameInfo, shown = true): boolean {
     const { image } = this;
     const { maxLevel } = image.pyramid;

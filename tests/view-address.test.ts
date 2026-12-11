@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { BRAND_NAME } from '../shared/brand';
 import type { Comparison } from '../shared/compare';
 import { FOOTPRINTS, homeView } from '../shared/footprint';
-import { ALL_LAYERS, type LayerSet } from '../shared/layers';
+import { ALL_LAYERS, DEFAULT_ORDER, type LayerOrder, type LayerSet } from '../shared/layers';
 import { DEFAULT_BACKDROP_ID, readLink, writeLink } from '../shared/link';
 import { vecToRadec } from '../src/sky/coords';
 import { SETTLE_MS, ViewAddress, type Timers } from '../src/app/view-address';
@@ -77,7 +77,7 @@ function open(search: string) {
   const replaced: string[] = [];
   const titles: string[] = [];
   const address = new ViewAddress(
-    { home: link.view === null, backdrop: link.backdrop, layers: link.layers, compare: link.compare },
+    { home: link.view === null, backdrop: link.backdrop, layers: link.layers, order: link.order, compare: link.compare },
     {
       view,
       motion,
@@ -191,7 +191,7 @@ describe('the home view', () => {
       expect(page.address.refitsHome).toBe(false);
       // Nor does a later refit bring it back.
       expect(page.refit()).toBe(false);
-      expect(page.settled()).toBe(writeLink(page.view.state, DEFAULT_BACKDROP_ID));
+      expect(page.settled()).toBe(writeLink({ view: page.view.state }));
       expect(page.replaced.at(-1)).toContain('ra=');
     });
   }
@@ -268,7 +268,7 @@ describe('the back button', () => {
     // As Viewer does: stop, show the address, then report it.
     page.motion.stop();
     page.view.set(homeView(page.view));
-    page.address.reopened(true, 'dss2', ALL_LAYERS);
+    page.address.reopened({ home: true, backdrop: 'dss2', layers: ALL_LAYERS, order: DEFAULT_ORDER, compare: null });
     expect(page.replaced.slice(before)).toEqual(['?bg=dss2']);
     page.frame();
     expect(page.address.refitsHome).toBe(true);
@@ -282,7 +282,7 @@ describe('the back button', () => {
     page.motion.press([{ x: 600, y: 400 }]);
     page.motion.stop();
     page.view.set(homeView(page.view));
-    page.address.reopened(true, DEFAULT_BACKDROP_ID, ALL_LAYERS);
+    page.address.reopened({ home: true, backdrop: DEFAULT_BACKDROP_ID, layers: ALL_LAYERS, order: DEFAULT_ORDER, compare: null });
     page.frame();
     page.motion.drag([{ x: 640, y: 400 }], page.clock.now);
     page.frame();
@@ -294,7 +294,7 @@ describe('the back button', () => {
     const [ra, dec] = vecToRadec(ORION.center);
     const page = open(`?ra=${ra}&dec=${dec}&fov=0.5&layers=roman`);
     expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
-    page.address.reopened(false, DEFAULT_BACKDROP_ID, new Set());
+    page.address.reopened({ home: false, backdrop: DEFAULT_BACKDROP_ID, layers: new Set(), order: DEFAULT_ORDER, compare: null });
     expect(page.titles.at(-1)).toBe(`A sky view · ${BRAND_NAME}`);
   });
 
@@ -303,8 +303,8 @@ describe('the back button', () => {
     // Roman alone, so the title is Roman's whatever other layers hold there.
     const next = readLink('?ra=83.8&dec=-5.39&fov=0.5&bg=gaia&layers=roman');
     page.view.set(next.view!);
-    page.address.reopened(next.view === null, next.backdrop, next.layers);
-    expect(page.replaced).toEqual([writeLink(page.view.state, 'gaia', ROMAN)]);
+    page.address.reopened({ home: next.view === null, backdrop: next.backdrop, layers: next.layers, order: next.order, compare: next.compare });
+    expect(page.replaced).toEqual([writeLink({ view: page.view.state, backdrop: 'gaia', layers: ROMAN })]);
     page.frame();
     expect(page.address.refitsHome).toBe(false);
     page.settled();
@@ -326,7 +326,7 @@ describe('the settle wait', () => {
     page.clock.advance(SETTLE_MS - 1);
     expect(page.replaced.length).toBe(before);
     page.clock.advance(1);
-    expect(page.replaced.slice(before)).toEqual([writeLink(page.view.state, DEFAULT_BACKDROP_ID)]);
+    expect(page.replaced.slice(before)).toEqual([writeLink({ view: page.view.state })]);
   });
 
   test('re-arms while motion is busy', () => {
@@ -385,7 +385,7 @@ describe('writing at once', () => {
     page.view.set({ ra: 151 });
     page.address.frame();
     page.address.setBackdrop('dss2');
-    expect(page.replaced.at(-1)).toBe(writeLink(page.view.state, 'dss2'));
+    expect(page.replaced.at(-1)).toBe(writeLink({ view: page.view.state, backdrop: 'dss2' }));
   });
 
   test('at home, a backdrop change carries only the backdrop, and the default none', () => {
@@ -400,7 +400,7 @@ describe('writing at once', () => {
     page.view.set({ ra: 151 });
     page.address.frame();
     page.address.writeNow();
-    expect(page.replaced.at(-1)).toBe(writeLink(page.view.state, DEFAULT_BACKDROP_ID));
+    expect(page.replaced.at(-1)).toBe(writeLink({ view: page.view.state }));
   });
 
   test('a share request at home writes no coordinates', () => {
@@ -449,7 +449,7 @@ describe('layer switches', () => {
     expect(page.replaced).toEqual(['?layers=hubble']);
     page.motion.zoomBy(0.5);
     page.run();
-    expect(page.settled()).toBe(writeLink(page.view.state, DEFAULT_BACKDROP_ID, new Set(['hubble'])));
+    expect(page.settled()).toBe(writeLink({ view: page.view.state, layers: new Set(['hubble']) }));
   });
 
   test('retitle the page at once, since the layers decide which observation the view is in', () => {
@@ -472,6 +472,58 @@ describe('layer switches', () => {
     page.run();
     page.settled();
     expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
+  });
+});
+
+describe('the layer order', () => {
+  const ROMAN_ON_TOP: LayerOrder = ['hubble', 'webb', 'roman'];
+  /** Orion's center at a field where Roman's Orion field and an ESA image under it both count. */
+  const atOrion = () => {
+    const [ra, dec] = vecToRadec(ORION.center);
+    return `?ra=${ra}&dec=${dec}&fov=0.2`;
+  };
+
+  test('writes at once, and nothing once it is back to the default', () => {
+    const page = open(AWAY);
+    page.address.setOrder(ROMAN_ON_TOP);
+    expect(page.replaced.at(-1)).toBe(`${AWAY}&order=hubble,webb,roman`);
+    page.address.setOrder(DEFAULT_ORDER);
+    expect(page.replaced.at(-1)).toBe(AWAY);
+  });
+
+  test('at home, carries only the order and leaves the page at home', () => {
+    const page = open('');
+    page.address.setOrder(ROMAN_ON_TOP);
+    expect(page.replaced).toEqual(['?order=hubble,webb,roman']);
+    expect(page.address.refitsHome).toBe(true);
+  });
+
+  test('stays in the address as the view moves on, with the layers and the comparison', () => {
+    const page = open('?layers=roman,webb&order=webb,roman,hubble');
+    expect(page.replaced).toEqual(['?layers=roman,webb&order=webb,roman,hubble']);
+    page.motion.zoomBy(0.5);
+    page.run();
+    expect(page.settled()).toBe(
+      writeLink({ view: page.view.state, layers: new Set(['roman', 'webb']), order: ['webb', 'roman', 'hubble'] }),
+    );
+  });
+
+  test('retitles the page at once, since the order decides which observation is on top', () => {
+    const page = open(atOrion());
+    const under = page.titles.at(-1);
+    expect(under).not.toBe(`Orion Nebula · ${BRAND_NAME}`);
+    page.address.setOrder(ROMAN_ON_TOP);
+    expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
+    page.address.setOrder(DEFAULT_ORDER);
+    expect(page.titles.at(-1)).toBe(under);
+  });
+
+  test('a link opens titled by its order, and the back button reopens another', () => {
+    const page = open(`${atOrion()}&order=hubble,webb,roman`);
+    expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
+    page.address.reopened({ home: false, backdrop: DEFAULT_BACKDROP_ID, layers: ALL_LAYERS, order: DEFAULT_ORDER, compare: null });
+    expect(page.titles.at(-1)).not.toBe(`Orion Nebula · ${BRAND_NAME}`);
+    expect(page.replaced.at(-1)).not.toContain('order=');
   });
 });
 
@@ -499,7 +551,7 @@ describe('comparisons', () => {
     page.address.setCompare(HUBBLE_ROMAN);
     page.motion.zoomBy(0.5);
     page.run();
-    expect(page.settled()).toBe(writeLink(page.view.state, DEFAULT_BACKDROP_ID, ALL_LAYERS, HUBBLE_ROMAN));
+    expect(page.settled()).toBe(writeLink({ view: page.view.state, compare: HUBBLE_ROMAN }));
   });
 
   test('retitle the page at once at rest, choosing among the two layers compared', () => {
@@ -527,9 +579,9 @@ describe('comparisons', () => {
 
   test('the back button reopens a comparison, or the plain view', () => {
     const page = open(AWAY);
-    page.address.reopened(false, DEFAULT_BACKDROP_ID, ROMAN, HUBBLE_ROMAN);
+    page.address.reopened({ home: false, backdrop: DEFAULT_BACKDROP_ID, layers: ROMAN, order: DEFAULT_ORDER, compare: HUBBLE_ROMAN });
     expect(page.replaced.at(-1)).toBe(`${AWAY}&layers=roman&cmp=hubble,roman`);
-    page.address.reopened(false, DEFAULT_BACKDROP_ID, ROMAN);
+    page.address.reopened({ home: false, backdrop: DEFAULT_BACKDROP_ID, layers: ROMAN, order: DEFAULT_ORDER, compare: null });
     expect(page.replaced.at(-1)).toBe(`${AWAY}&layers=roman`);
   });
 

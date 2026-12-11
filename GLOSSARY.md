@@ -15,7 +15,7 @@ The instrument an observation comes from: Roman, Hubble or Webb. Each telescope 
 _Avoid_: mission, source
 
 **Layer**:
-One telescope's observations, switched on or off together. Layers stack Roman, then Hubble, then Webb, so where they overlap a switched-on Hubble or Webb observation covers Roman. A layer is never a single image.
+One telescope's observations, switched on or off together. Layers stack in the layer order, so where they overlap a switched-on layer covers the ones under it. A layer is never a single image.
 _Avoid_: overlay, set
 
 **First images**:
@@ -26,8 +26,12 @@ _Avoid_: gallery, set
 The patch of sky an observation covers, at its true position and rotation.
 _Avoid_: outline, bounds, extent
 
+**Layer order**:
+The order the layers stack in, bottom to top. It starts as Roman, then Hubble, then Webb, so a Hubble or Webb image covers Roman. A link can name another. A link carries it when it is not the default.
+_Avoid_: z-index, layer priority
+
 **Stacking**:
-The order observations are drawn in where they overlap, bottom to top: by layer, then the larger footprint under the smaller. The selected observation follows it too.
+The order observations are drawn in where they overlap, bottom to top: by the layer order, then the larger footprint under the smaller. The selected observation follows it too.
 _Avoid_: z-order, depth
 
 **Backdrop**:

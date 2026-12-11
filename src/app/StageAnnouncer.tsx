@@ -25,7 +25,7 @@ export function StageAnnouncer({ viewer }: { viewer: Viewer | null }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = viewer.motion.listenForArrival(() => {
       const { view } = viewer.engine;
-      const observation = observationAt(view.forward, view.fov, viewer.engine.layers);
+      const observation = observationAt(view.forward, view.fov, viewer.engine.layers, viewer.engine.stack);
       const node = status.current;
       // The trip home lands between fields, and has nothing to name.
       if (!observation || !node) return;

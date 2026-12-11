@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
+import type { Mesh } from 'three';
 import { CATALOG_BY_ID } from '../shared/catalog';
-import { footprintOf, framingView, STACK } from '../shared/footprint';
-import { ALL_LAYERS } from '../shared/layers';
+import { footprintOf, framingView, STACK, stackFor, stackIndex } from '../shared/footprint';
+import { ALL_LAYERS, type LayerOrder } from '../shared/layers';
+import { FIRST_IMAGE_ORDER, LEVELS_PER_OBSERVATION } from '../src/viewer/draw-order';
 import { COMPACT_KEEP_LOADED, KEEP_LOADED, SkyEngine } from '../src/viewer/engine';
 import { SURVEYS } from '../src/viewer/surveys';
 import { flush, frameInfo, MemoryTiles } from './memory-tiles';
@@ -83,6 +85,45 @@ test('setting the layers already on changes nothing and draws no frame', () => {
   engine.setLayers(['roman']);
   expect(invalidated()).toBe(1);
   expect(engine.layers).toEqual(new Set(['roman']));
+});
+
+test('another layer order redraws the tiles already drawn at their new place, and selects by it', async () => {
+  const { engine, tiles, update, invalidated } = setup();
+  for (let i = 0; i < 4; i++) {
+    update();
+    for (const load of tiles.inFlight()) tiles.succeed(load);
+    await flush();
+  }
+  update();
+  /** Each pyramid's drawn tiles, with the place in the stack their renderOrder gives. */
+  const places = () =>
+    engine.images.flatMap((pyramid) =>
+      (pyramid.group.children as Mesh[])
+        .filter((mesh) => mesh.isMesh)
+        .map((mesh) => ({
+          footprint: footprintOf(pyramid.image),
+          place: Math.floor((mesh.renderOrder - FIRST_IMAGE_ORDER) / LEVELS_PER_OBSERVATION),
+        })),
+    );
+  const orion = footprintOf(CATALOG_BY_ID.get('orion')!);
+  expect(places().some(({ footprint }) => footprint === orion)).toBe(true);
+  for (const { footprint, place } of places()) expect(place).toBe(stackIndex(footprint));
+
+  const romanOnTop: LayerOrder = ['hubble', 'webb', 'roman'];
+  const frames = invalidated();
+  engine.setOrder(romanOnTop);
+  expect(invalidated()).toBe(frames + 1);
+  expect(engine.order).toEqual(romanOnTop);
+  expect(engine.stack).toBe(stackFor(romanOnTop));
+  for (const { footprint, place } of places()) expect(place).toBe(stackIndex(footprint, romanOnTop));
+  // Roman's Orion field is the topmost observation the view is in.
+  expect(engine.snapshot().activeImageId).toBe('orion');
+
+  // The same order again draws nothing.
+  engine.setOrder(['hubble', 'webb', 'roman']);
+  expect(invalidated()).toBe(frames + 1);
+  await flush();
+  engine.dispose();
 });
 
 test('progress counts one layer’s observations alone when asked, and everything otherwise', () => {

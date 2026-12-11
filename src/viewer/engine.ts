@@ -1,6 +1,14 @@
 import { Group, PerspectiveCamera, type Texture } from 'three';
-import { homeView, nativeScale, observationAt, STACK } from '../../shared/footprint';
-import { ALL_LAYERS, LAYER_IDS, type LayerId, type LayerSet } from '../../shared/layers';
+import { footprintOf, homeView, nativeScale, observationAt, STACK, stackFor, stackIndex, type Footprint } from '../../shared/footprint';
+import {
+  ALL_LAYERS,
+  DEFAULT_ORDER,
+  LAYER_IDS,
+  sameOrder,
+  type LayerId,
+  type LayerOrder,
+  type LayerSet,
+} from '../../shared/layers';
 import { HipsLayer, type HipsSurvey } from './hips-layer';
 import { createProjectionUniform } from './projection';
 import { PyramidLayer } from './pyramid-layer';
@@ -49,15 +57,19 @@ export const COMPACT_KEEP_LOADED = 96;
  * frame it draws. Nothing here touches the DOM apart from decoding tiles.
  *
  * Layers: every observation's pyramid sits in its layer's group, under
- * `root`, and draws by the stacking rule (src/viewer/draw-order.ts). Which
- * layers are on is `layers`, changed with `setLayers`. A switched-off layer's
- * group is hidden, and its pyramids draw nothing and request no tiles.
+ * `root`, and draws by the stacking rule (src/viewer/draw-order.ts) in the
+ * layer order, `order`, changed with `setOrder`. Which layers are on is
+ * `layers`, changed with `setLayers`. A switched-off layer's group is hidden,
+ * and its pyramids draw nothing and request no tiles.
  */
 export class SkyEngine {
   readonly view = new SkyView();
   readonly camera: PerspectiveCamera;
   readonly root = new Group();
-  /** Every observation's pyramid, bottom of the stack first. */
+  /**
+   * Every observation's pyramid, bottom of the default stack (STACK) first.
+   * Each draws at its place in the current layer order, whatever its place here.
+   */
   readonly images: readonly PyramidLayer[];
   /**
    * One three.js group per layer, holding that layer's pyramids. setLayers
@@ -75,6 +87,7 @@ export class SkyEngine {
   private frame = 0;
   private readonly frameListeners = new Set<(view: SkyView) => void>();
   private visible: LayerSet = ALL_LAYERS;
+  private stacking: LayerOrder = DEFAULT_ORDER;
   private readonly budget = new TileBudget(KEEP_LOADED);
 
   /**
@@ -137,6 +150,28 @@ export class SkyEngine {
     if (next.size === this.visible.size && [...next].every((id) => this.visible.has(id))) return;
     this.visible = next;
     for (const [id, group] of this.layerGroups) group.visible = next.has(id);
+    this.onInvalidate();
+  }
+
+  /** The layer order, bottom to top. The default until setOrder says otherwise. */
+  get order(): LayerOrder {
+    return this.stacking;
+  }
+
+  /** Every observation's footprint, bottom to top, in the layer order: what observationAt should search. */
+  get stack(): readonly Footprint[] {
+    return stackFor(this.stacking);
+  }
+
+  /**
+   * Stack the layers in another order. From the next frame a higher layer
+   * draws over a lower one where they overlap, and the selected observation
+   * (snapshot().activeImageId) is chosen by the new stack. No tile reloads.
+   */
+  setOrder(order: LayerOrder): void {
+    if (sameOrder(order, this.stacking)) return;
+    this.stacking = [...order];
+    for (const pyramid of this.images) pyramid.setStackIndex(stackIndex(footprintOf(pyramid.image), this.stacking));
     this.onInvalidate();
   }
 
@@ -228,7 +263,7 @@ export class SkyEngine {
   /** The readouts for the current frame. */
   snapshot(): FrameSnapshot {
     const { view } = this;
-    const active = observationAt(view.forward, view.fov, this.visible);
+    const active = observationAt(view.forward, view.fov, this.visible, this.stack);
     return {
       ra: view.ra,
       dec: view.dec,

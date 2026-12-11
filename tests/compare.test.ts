@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { dateLabel, sideDate, splitValue } from '../shared/brand';
 import type { Comparison } from '../shared/compare';
-import { FOOTPRINTS, framingView, type Footprint } from '../shared/footprint';
+import { FOOTPRINTS, framingView, stackFor, type Footprint } from '../shared/footprint';
 import {
   comparisonShowing,
   forScreen,
@@ -42,6 +42,11 @@ describe('opening the compare view', () => {
     expect(openingComparison(field('orion').center, 60).left).toBe('webb');
     // Nothing but Roman lies under Abell 3128's center.
     expect(openingComparison(field('abell-3128').center, framed(field('abell-3128')))).toEqual(HUBBLE_ROMAN);
+  });
+
+  test('takes the topmost in the visitor’s layer order', () => {
+    // With Hubble moved over Webb, Hubble's Orion mosaic is the topmost image under its center from afar.
+    expect(openingComparison(field('orion').center, 60, stackFor(['roman', 'webb', 'hubble'])).left).toBe('hubble');
   });
 });
 

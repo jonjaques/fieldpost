@@ -5,6 +5,7 @@
  *   ?ra=83.8186&dec=-5.3897&fov=0.25            a place and a zoom
  *   &bg=dss2                                     backdrop, when not the default
  *   &layers=roman,webb                           the layers on, when not all of them
+ *   &order=hubble,webb,roman                     the layer order, bottom to top, when not the default
  *   &cmp=hubble,roman                            the two layers compared, left then right
  *   &mode=fade                                   how they are compared, when not with the divider
  *   &split=40                                    the divider's place or the fade's amount, when not 50
@@ -15,9 +16,13 @@
  * link opened on a screen of another shape keeps its center and that width.
  *
  * The selected observation is not written: it follows from the center, the
- * field and the switched-on layers, or the two compared (observationAt in
- * shared/footprint.ts), so restoring the camera and the layers restores the
- * selection with them.
+ * field, the layer order and the switched-on layers, or the two compared
+ * (observationAt in shared/footprint.ts), so restoring the camera and the
+ * layers restores the selection with them.
+ *
+ * The order is a parameter of its own rather than the order `layers` lists
+ * them in, so it keeps the place of a layer that is switched off, and every
+ * `layers` written before layers could be reordered still reads as it did.
  *
  * A query string rather than a hash, so the Worker can read it to title link
  * previews (worker/meta.ts). The client, the Worker and the app shortcuts all
@@ -27,7 +32,18 @@
 import { clampFov, type ViewState } from '../src/viewer/view';
 import { CATALOG_LAYERS } from './catalog';
 import { clampSplit, DEFAULT_SPLIT, isCompareMode, type Comparison } from './compare';
-import { ALL_LAYERS, allLayersOn, isLayerId, LAYER_IDS, type LayerId, type LayerSet } from './layers';
+import {
+  ALL_LAYERS,
+  allLayersOn,
+  DEFAULT_ORDER,
+  isLayerId,
+  LAYER_IDS,
+  layerOrder,
+  sameOrder,
+  type LayerId,
+  type LayerOrder,
+  type LayerSet,
+} from './layers';
 
 /** The backdrop a link opens on when it names none. Never written into a link. */
 export const DEFAULT_BACKDROP_ID = '2mass';
@@ -41,7 +57,8 @@ export const DEFAULT_BACKDROP_ID = '2mass';
  */
 export const DEFAULT_LINK_FOV = 100;
 
-export interface Link {
+/** What a link says about a view. writeLink writes one and readLink reads it back. */
+export interface LinkState {
   /**
    * The view to open, or null for the home view. An address names a view when
    * it names a center, both ra and dec. The field is DEFAULT_LINK_FOV when
@@ -61,8 +78,18 @@ export interface Link {
    * view goes back to once the comparison ends.
    */
   layers: LayerSet;
+  /**
+   * The layer order, bottom to top, with every layer in it. DEFAULT_ORDER
+   * when the address names none, as every link did before the order could
+   * change. While comparing, it is the plain view's, as `layers` is.
+   */
+  order: LayerOrder;
   /** The comparison to open, or null for the plain view. Every link from before compare names none. */
   compare: Comparison | null;
+}
+
+/** A link as read from an address. */
+export interface Link extends LinkState {
   /**
    * True when the address asks for a comparison that cannot be shown: one
    * that names a layer the catalog does not have, or does not name two
@@ -104,6 +131,7 @@ export function readLink(search: string | URLSearchParams): Link {
     view,
     backdrop: params.get('bg') || DEFAULT_BACKDROP_ID,
     layers: readLayers(params.get('layers')),
+    order: readOrder(params.get('order')),
     compare,
     compareRefused: refused,
   };
@@ -162,27 +190,43 @@ function readLayers(raw: string | null): LayerSet {
 }
 
 /**
+ * The layer order an `order` value names, bottom to top, comma-separated and
+ * read without regard to case or spaces (layerOrder). Unknown ids are
+ * ignored, and layers it leaves out go under the ones it names. A missing or
+ * blank value is the default order.
+ */
+function readOrder(raw: string | null): LayerOrder {
+  if (raw === null) return DEFAULT_ORDER;
+  return layerOrder(raw.split(',').map((word) => word.trim().toLowerCase()));
+}
+
+/**
  * The query string for a view, with its leading `?`, or an empty string when
- * there is nothing to say. Pass null for the home view: it is refitted to
- * every viewport, so it has no coordinates of its own and its address names
- * at most a backdrop and layers. The default backdrop is left out, and so are
- * the layers when every one is on.
+ * there is nothing to say. Anything left out of `state` takes the value a
+ * link that names nothing opens with. A null `view` is the home view: it is
+ * refitted to every viewport, so it has no coordinates of its own and its
+ * address names at most a backdrop, layers and a comparison. The default
+ * backdrop is left out, and so are the layers when every one is on, and the
+ * order when it is the default.
  *
  * Positions carry enough decimals, by the field, to reopen the view within a
  * fraction of a screen pixel. The field keeps four significant digits. Layers
- * are written bottom to top, joined by plain commas, or as "none".
+ * are written in the default order, joined by plain commas, or as "none".
+ * The order is written bottom to top, every layer named.
  *
  * A comparison writes its two layers left then right. Its mode is left out
  * for the divider, and its split, rounded to a whole percent, is left out at
  * 50 and in blink, which does not use it. Nothing says whether blink was
  * playing: a link never opens playing.
  */
-export function writeLink(
-  view: ViewState | null,
-  backdrop: string,
-  layers: LayerSet = ALL_LAYERS,
-  compare: Comparison | null = null,
-): string {
+export function writeLink(state: Partial<LinkState> = {}): string {
+  const {
+    view = null,
+    backdrop = DEFAULT_BACKDROP_ID,
+    layers = ALL_LAYERS,
+    order = DEFAULT_ORDER,
+    compare = null,
+  } = state;
   const params = new URLSearchParams();
   if (view) {
     const decimals = positionDecimals(view.fov);
@@ -194,6 +238,7 @@ export function writeLink(
   if (!allLayersOn(layers)) {
     params.set('layers', layers.size > 0 ? LAYER_IDS.filter((id) => layers.has(id)).join(',') : NO_LAYERS);
   }
+  if (!sameOrder(order, DEFAULT_ORDER)) params.set('order', order.join(','));
   if (compare) {
     params.set('cmp', `${compare.left},${compare.right}`);
     if (compare.mode !== 'divider') params.set('mode', compare.mode);
