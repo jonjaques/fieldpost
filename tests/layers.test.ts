@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_ORDER, LAYER_IDS, layerOrder, layerRank, sameOrder, withLayerAt } from '../shared/layers';
+import {
+  DEFAULT_ORDER,
+  LAYER_IDS,
+  layerOrder,
+  layerRank,
+  sameOrder,
+  topFirst,
+  withLayerAt,
+  withLayerFromTop,
+} from '../shared/layers';
 
 describe('the layer order', () => {
   test('is Roman, Hubble, Webb from the bottom until the visitor changes it', () => {
@@ -44,3 +53,27 @@ describe('the layer order', () => {
   });
 });
 
+describe('the panel’s layer list', () => {
+  test('lists the layer drawn over the others first', () => {
+    expect(topFirst(DEFAULT_ORDER)).toEqual(['webb', 'hubble', 'roman']);
+    expect(topFirst(['webb', 'roman', 'hubble'])).toEqual(['hubble', 'roman', 'webb']);
+    // A copy, so a list sorted in place never reorders the stack.
+    expect(topFirst(DEFAULT_ORDER)).not.toBe(DEFAULT_ORDER);
+  });
+
+  test('a layer dragged to a place in the list lands at that place, counted from the top', () => {
+    for (const order of [DEFAULT_ORDER, ['hubble', 'webb', 'roman'] as const]) {
+      for (const layer of LAYER_IDS) {
+        for (let place = 0; place < LAYER_IDS.length; place++) {
+          const next = withLayerFromTop(order, layer, place);
+          expect(topFirst(next).indexOf(layer)).toBe(place);
+          // The others keep their order around it.
+          const others = (list: readonly string[]) => list.filter((id) => id !== layer);
+          expect(others(next)).toEqual(others(order));
+        }
+      }
+    }
+    // Roman, at the bottom of the default order, dragged to the top of the list.
+    expect(withLayerFromTop(DEFAULT_ORDER, 'roman', 0)).toEqual(['hubble', 'webb', 'roman']);
+  });
+});

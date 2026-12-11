@@ -44,13 +44,19 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | Side label, with no image of its layer under the view | {Telescope} · No image here |
 | Side label hint, divider and fade | Show this side across the whole view |
 | Compare caption | Each telescope draws diffraction spikes, star sizes and saturation its own way, by design. Hubble and Webb images sit where ESA’s published coordinates put them, so a small offset at the divider is possible. |
-| Note over the observation list while comparing | Comparing {Left telescope} and {Right telescope}. The layer switches apply again once you stop comparing. |
 | A link whose comparison can’t be shown | Fieldpost can’t show the comparison this link asks for, so the view opens without comparing. |
 | Link control | Copy link to view |
 | Success announcement | Link copied |
 | Clipboard failure with selectable URL | Copy this URL to share your view. |
 | Home control, when it resets the camera to the overview | Show full sky |
 | Panel group header and layer switch label | Roman · Hubble · Webb |
+| Layer list heading | Layers |
+| Layer list hint, plain view | The top layer draws over the ones below it. Drag to reorder. |
+| Layer drag handle, its name for assistive tech | Move {Telescope} |
+| Layer drag instructions, for assistive tech | Press space or enter to pick up the layer, the up and down arrows to move it, and space or enter again to drop it, or escape to put it back. |
+| Layer drag announcements, by place from the top (on top, second from the top, at the bottom) | Picked up {Telescope}, {place}. · {Telescope} is now {place}. · Dropped {Telescope}, {place}. · {Telescope} put back, {place}. |
+| Layer list hint while comparing | Pick the telescope on each side. |
+| Side pickers, and their names for assistive tech | Left · Right, named Left side · Right side |
 | Panel toggle, with a Hubble or Webb observation in view | {Observation name} · {Telescope} |
 | Observation row date, Roman | {Observation dates} |
 | Observation row date, Hubble or Webb | Released {year} |

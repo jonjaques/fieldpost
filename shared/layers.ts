@@ -85,3 +85,15 @@ export function withLayerAt(order: LayerOrder, layer: LayerId, rank: number): La
   return [...rest.slice(0, at), layer, ...rest.slice(at)];
 }
 
+/**
+ * The order top first, as the panel lists it: the layer drawn over the
+ * others leads, the way a stack of layers reads in an image editor.
+ */
+export function topFirst(order: LayerOrder): LayerId[] {
+  return [...order].reverse();
+}
+
+/** The order with one layer moved to `place`, counted from the top as the panel lists it (0 on top). */
+export function withLayerFromTop(order: LayerOrder, layer: LayerId, place: number): LayerOrder {
+  return withLayerAt(order, layer, order.length - 1 - place);
+}

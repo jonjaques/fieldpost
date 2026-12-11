@@ -4,7 +4,7 @@
  * writes the same titles into link previews for crawlers that run no script.
  */
 
-import type { Comparison, CompareMode } from './compare';
+import type { Comparison, CompareMode, Side } from './compare';
 import type { LayerId } from './layers';
 
 export const BRAND_NAME = 'Fieldpost';
@@ -143,10 +143,48 @@ export const COMPARE_CAPTION =
 /** When a link asks for a comparison that cannot be shown (Link.compareRefused). */
 export const COMPARE_REFUSED = 'Fieldpost can’t show the comparison this link asks for, so the view opens without comparing.';
 
-/** Above the observation list while comparing, where the layer switches wait. */
-export function comparingNote(comparison: Comparison): string {
-  return `Comparing ${LAYER_NAME[comparison.left]} and ${LAYER_NAME[comparison.right]}. The layer switches apply again once you stop comparing.`;
+/** The heading of the panel's layer list. */
+export const LAYERS_HEADING = 'Layers';
+
+/** Under the heading in the plain view: what the list's order means, and how to change it. */
+export const LAYER_ORDER_HINT = 'The top layer draws over the ones below it. Drag to reorder.';
+
+/** A layer's drag handle, for its tooltip and for assistive tech. */
+export function moveLayerLabel(layer: LayerId): string {
+  return `Move ${LAYER_NAME[layer]}`;
 }
+
+/** How assistive tech is told to move a layer from the keyboard. */
+export const MOVE_LAYER_INSTRUCTIONS =
+  'Press space or enter to pick up the layer, the up and down arrows to move it, and space or enter again to drop it, or escape to put it back.';
+
+/**
+ * Where a layer sits in the panel's list, as the drag announcements say it.
+ *
+ * @param place Its place counted from the top, 0 on top.
+ * @param count How many layers the list holds.
+ */
+export function layerPlace(place: number, count: number): string {
+  if (place <= 0) return 'on top';
+  if (place >= count - 1) return 'at the bottom';
+  const ordinals = ['second', 'third', 'fourth', 'fifth'];
+  return `${ordinals[place - 1] ?? `number ${place + 1}`} from the top`;
+}
+
+/** What assistive tech says as a layer is dragged, at each step. */
+export const LAYER_DRAG_SPOKEN = {
+  pickedUp: (layer: LayerId, place: string) => `Picked up ${LAYER_NAME[layer]}, ${place}.`,
+  moved: (layer: LayerId, place: string) => `${LAYER_NAME[layer]} is now ${place}.`,
+  dropped: (layer: LayerId, place: string) => `Dropped ${LAYER_NAME[layer]}, ${place}.`,
+  putBack: (layer: LayerId, place: string) => `${LAYER_NAME[layer]} put back, ${place}.`,
+};
+
+/** Under the heading while comparing, over the side pickers. */
+export const SIDE_PICKER_HINT = 'Pick the telescope on each side.';
+
+/** A side picker's visible label, and its name for assistive tech. */
+export const SIDE_NAME: Record<Side, string> = { left: 'Left', right: 'Right' };
+export const SIDE_PICKER_LABEL: Record<Side, string> = { left: 'Left side', right: 'Right side' };
 
 /**
  * What assistive tech says for the divider or the fade: each side's layer and

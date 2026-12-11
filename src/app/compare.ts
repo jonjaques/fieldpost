@@ -94,6 +94,18 @@ export function swapSides(comparison: Comparison): Comparison {
 }
 
 /**
+ * The comparison with `layer` on `side`, as the visitor picks it. A layer
+ * already on the other side trades places with the one on this side, so the
+ * two sides never show the same layer and none goes missing.
+ */
+export function withSideLayer(comparison: Comparison, side: Side, layer: LayerId): Comparison {
+  const other = side === 'left' ? 'right' : 'left';
+  if (comparison[side] === layer) return comparison;
+  if (comparison[other] === layer) return swapSides(comparison);
+  return { ...comparison, [side]: layer };
+}
+
+/**
  * The comparison once the visitor picks an observation in `layer`. A layer
  * already on a side changes nothing. Any other takes the side that is not
  * Roman, since Roman is what the atlas is about, or the left side when

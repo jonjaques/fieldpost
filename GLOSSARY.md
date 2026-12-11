@@ -27,7 +27,7 @@ The patch of sky an observation covers, at its true position and rotation.
 _Avoid_: outline, bounds, extent
 
 **Layer order**:
-The order the layers stack in, bottom to top. It starts as Roman, then Hubble, then Webb, so a Hubble or Webb image covers Roman. A link can name another. A link carries it when it is not the default.
+The order the layers stack in, bottom to top. It starts as Roman, then Hubble, then Webb, so a Hubble or Webb image covers Roman, and a visitor can drag the layers into another. The panel lists it top first. A link carries it when it is not the default.
 _Avoid_: z-index, layer priority
 
 **Stacking**:
@@ -89,7 +89,7 @@ Two layers over the same sky, one on each side, under one camera, so panning and
 _Avoid_: split view, before and after, comparison mode
 
 **Side**:
-The left or right half of a comparison, showing exactly one layer over the backdrop. Where its layer has no image, a side shows the backdrop.
+The left or right half of a comparison, showing exactly one layer over the backdrop. A visitor picks each side's layer, and the two never match. Where its layer has no image, a side shows the backdrop.
 _Avoid_: pane, half, panel
 
 **Split**:

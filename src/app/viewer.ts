@@ -23,6 +23,7 @@ import {
   PHONE_QUERY,
   swapSides,
   wholeViewFor,
+  withSideLayer,
 } from './compare';
 import { ViewAddress } from './view-address';
 
@@ -254,6 +255,18 @@ export class Viewer {
     this.engine.setOrder(order);
     this.publishComparison(true);
     this.address.setOrder(this.engine.order);
+  }
+
+  /**
+   * Show `layer` on one side of the comparison (withSideLayer). A layer on
+   * the other side trades places, and blink keeps showing the layer it was.
+   */
+  setSideLayer(side: Side, layer: LayerId): void {
+    const compare = this.compare;
+    if (!compare) return;
+    const next = withSideLayer(compare, side, layer);
+    if (next.left === compare.right && next.right === compare.left) this.blink.swapped();
+    this.setComparison(next);
   }
 
   /**

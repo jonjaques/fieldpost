@@ -15,6 +15,7 @@ import {
   SPLIT_STEP,
   swapSides,
   wholeViewFor,
+  withSideLayer,
 } from '../src/app/compare';
 import { SkyView } from '../src/viewer/view';
 
@@ -47,6 +48,24 @@ describe('opening the compare view', () => {
   test('takes the topmost in the visitor’s layer order', () => {
     // With Hubble moved over Webb, Hubble's Orion mosaic is the topmost image under its center from afar.
     expect(openingComparison(field('orion').center, 60, stackFor(['roman', 'webb', 'hubble'])).left).toBe('hubble');
+  });
+});
+
+describe('picking the layer on a side', () => {
+  test('puts the picked layer on that side and keeps the other side, the mode and the split', () => {
+    const fade: Comparison = { ...HUBBLE_ROMAN, mode: 'fade', split: 30 };
+    expect(withSideLayer(fade, 'left', 'webb')).toEqual({ ...fade, left: 'webb' });
+    expect(withSideLayer(fade, 'right', 'webb')).toEqual({ ...fade, right: 'webb' });
+  });
+
+  test('swaps the sides when the picked layer is on the other one, since a side never shows the same layer twice', () => {
+    expect(withSideLayer(HUBBLE_ROMAN, 'left', 'roman')).toEqual(swapSides(HUBBLE_ROMAN));
+    expect(withSideLayer(HUBBLE_ROMAN, 'right', 'hubble')).toEqual(swapSides(HUBBLE_ROMAN));
+  });
+
+  test('changes nothing when the side already shows it', () => {
+    expect(withSideLayer(HUBBLE_ROMAN, 'left', 'hubble')).toBe(HUBBLE_ROMAN);
+    expect(withSideLayer(HUBBLE_ROMAN, 'right', 'roman')).toBe(HUBBLE_ROMAN);
   });
 });
 

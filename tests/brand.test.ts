@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { dateLabel, imageCredits, SOURCE_LINK, viewTitle } from '../shared/brand';
+import { dateLabel, imageCredits, layerPlace, SOURCE_LINK, viewTitle } from '../shared/brand';
 import { CATALOG, CATALOG_LAYERS } from '../shared/catalog';
 import { LAYER_IDS } from '../shared/layers';
 
@@ -12,12 +12,18 @@ test('an observation shows when it was taken, or else the year it was released, 
   }
 });
 
-test('the attribution credits each layer in one sentence, in stacking order', () => {
+test('the attribution credits each layer in one sentence, Roman, then Hubble, then Webb, whatever the layer order', () => {
   expect(imageCredits(['roman', 'hubble', 'webb'])).toBe(
     'Roman images: NASA, STScI, Caltech/IPAC. Hubble images: ESA/Hubble (CC BY 4.0). Webb images: ESA/Webb (CC BY 4.0).',
   );
   expect(imageCredits(['webb'])).toBe('Webb images: ESA/Webb (CC BY 4.0).');
   expect(imageCredits([])).toBe('');
+});
+
+test('a dragged layer’s place is spoken from the top of the list', () => {
+  expect([0, 1, 2].map((place) => layerPlace(place, 3))).toEqual(['on top', 'second from the top', 'at the bottom']);
+  expect(layerPlace(0, 1)).toBe('on top');
+  expect(layerPlace(2, 5)).toBe('third from the top');
 });
 
 test("Roman's source link keeps its wording", () => {
