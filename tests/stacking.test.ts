@@ -9,11 +9,12 @@ import {
   observationAt,
   skyLabel,
   stackFor,
+  orderShowing,
   stackIndex,
   stackOrder,
   STACK,
 } from '../shared/footprint';
-import { ALL_LAYERS, DEFAULT_ORDER, type LayerId, type LayerOrder } from '../shared/layers';
+import { ALL_LAYERS, DEFAULT_ORDER, LAYER_IDS, type LayerId, type LayerOrder } from '../shared/layers';
 import { radecToVec, vecToRadec } from '../src/sky/coords';
 import { FIRST_IMAGE_ORDER, LEVELS_PER_OBSERVATION, tileDrawOrder } from '../src/viewer/draw-order';
 import { SURVEYS } from '../src/viewer/surveys';
@@ -161,15 +162,17 @@ describe('the selected observation', () => {
     expect(observationAt(center, 1.2, on('hubble', 'webb'), stack)).toBe(hubbleWide);
   });
 
+  const viewports = [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+    { width: 2560, height: 1080 },
+  ];
+
   test("picking a catalog observation selects it, unless a larger one is drawn over it", () => {
     // The panel flies to framingView. Roman's Orion field has Hubble's mosaic over its middle,
     // and that mosaic has a smaller Hubble frame over its own: neither may steal the pick.
-    // Webb's Cosmic Cliffs is drawn over Hubble's NGC 3324 and is larger, so it does show there.
-    const viewports = [
-      { width: 1440, height: 900 },
-      { width: 390, height: 844 },
-      { width: 2560, height: 1080 },
-    ];
+    // Webb's Cosmic Cliffs is drawn over Hubble's NGC 3324 and is larger, so it does show there,
+    // until the pick raises Hubble over Webb (orderShowing, below).
     for (const footprint of STACK) {
       for (const viewport of viewports) {
         const view = framingView(footprint, viewport);
@@ -178,6 +181,38 @@ describe('the selected observation', () => {
         expect(found === footprint || largerOnTop).toBe(true);
       }
     }
+  });
+
+  test('picking any catalog observation selects it, in every layer order, once a larger one over it is moved under', () => {
+    const orders = LAYER_IDS.flatMap((a) =>
+      LAYER_IDS.flatMap((b) => LAYER_IDS.filter((c) => c !== a && c !== b && a !== b).map((c): LayerOrder => [a, b, c])),
+    );
+    expect(orders.length).toBe(6);
+    for (const order of orders) {
+      for (const footprint of FOOTPRINTS) {
+        for (const viewport of viewports) {
+          const flownIn = orderShowing(footprint, viewport, ALL_LAYERS, order);
+          const view = framingView(footprint, viewport);
+          expect(observationAt(radecToVec(view.ra, view.dec), view.fov, ALL_LAYERS, stackFor(flownIn))).toBe(footprint);
+          // The order changes only when it has to.
+          if (observationAt(footprint.center, view.fov, ALL_LAYERS, stackFor(order)) === footprint) expect(flownIn).toBe(order);
+        }
+      }
+    }
+  });
+
+  test('a pick raises its layer only over a larger image that would hide it', () => {
+    const ngc3324 = FOOTPRINTS.find((footprint) => footprint.image.id === 'hubble-opo0834a')!;
+    const viewport = { width: 1440, height: 900 };
+    // Webb's Cosmic Cliffs is larger and covers most of it, so Hubble goes over Webb.
+    expect(orderShowing(ngc3324, viewport, ALL_LAYERS, DEFAULT_ORDER)).toEqual(['roman', 'webb', 'hubble']);
+    // With Webb switched off, nothing hides it.
+    expect(orderShowing(ngc3324, viewport, on('roman', 'hubble'), DEFAULT_ORDER)).toBe(DEFAULT_ORDER);
+    // Roman's Orion field is never hidden by the smaller images over its middle.
+    expect(orderShowing(orion, viewport, ALL_LAYERS, DEFAULT_ORDER)).toBe(DEFAULT_ORDER);
+    // With Roman on top, a pick inside a Roman field brings its own layer up.
+    const orionBar = FOOTPRINTS.find((footprint) => footprint.image.id === 'webb-weic2315b')!;
+    expect(orderShowing(orionBar, viewport, ALL_LAYERS, ['hubble', 'webb', 'roman'])).toEqual(['hubble', 'roman', 'webb']);
   });
 
   test('a footprint that does not hold the center is passed over', () => {

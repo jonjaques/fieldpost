@@ -277,7 +277,7 @@ The panel is the navigation. Observations are grouped by layer, Roman first, the
 
 Each row pairs a 44px thumbnail (6.4px radius) with the observation name (Title) and the size and date (Label, Mist). Roman rows give the observation dates; Hubble and Webb rows give "Released {year}", so a release is never read as an exposure.
 - **Hover:** Selected Graphite at 50%.
-- **Not drawn:** a layer switched off, or on neither side while comparing, keeps its rows listed at 60% opacity. Picking one switches the layer back on and flies there, or while comparing puts it on a side.
+- **Not drawn:** a layer switched off, or on neither side while comparing, keeps its rows listed at 60% opacity. Picking one switches the layer back on and flies there, or while comparing puts it on a side. Picking one that a larger image from a layer above would hide, such as Hubble's NGC 3324 under Webb's Cosmic Cliffs, moves its layer to the top of the list first, so the visitor sees what they picked.
 - **Current:** a 3px Postmark Coral leading rule, a filled Selected Graphite background, and `aria-current="true"`. The current row expands below to show the blurb, the instrument in Mist before the monospace filter chips, the credit line verbatim, and an external source link with an up-right arrow ("Caption and downloads at NASA", "at ESA/Hubble" or "at ESA/Webb"). A Hubble or Webb observation also shows "Licensed under CC BY 4.0", with the license name underlined in Letter Paper as a link, and the note that Fieldpost re-cut its tiles from ESA's original and placed them by ESA's published coordinates. These lines are Credit size in Mist.
 
 ### Layer switch

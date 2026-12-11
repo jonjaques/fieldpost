@@ -2,7 +2,7 @@ import { DEG, dot, galacticToVec, normalize, vecToRadec, type Vec3 } from '../sr
 import { TanPlane } from '../src/sky/wcs';
 import { MAX_FOV, SkyView, type ViewState } from '../src/viewer/view';
 import { CATALOG, type CatalogImage } from './catalog';
-import { ALL_LAYERS, DEFAULT_ORDER, layerRank, sameOrder, type LayerOrder, type LayerSet } from './layers';
+import { ALL_LAYERS, DEFAULT_ORDER, layerRank, sameOrder, withLayerAt, type LayerOrder, type LayerSet } from './layers';
 import { DEFAULT_LINK_FOV } from './link';
 
 /**
@@ -60,7 +60,9 @@ const MIN_SELECTED_SHARE = 0.08;
  * or more on any screen, while the images nested inside the ones in the
  * catalog stay at 23% or less. So picking an observation in the panel selects
  * it, rather than whichever smaller image sits over its middle. Zoom in on that
- * smaller image and it takes over once it fills most of the screen.
+ * smaller image and it takes over once it fills most of the screen. A larger
+ * image drawn over the one picked would still take it, so a pick raises its
+ * layer over that one first (orderShowing).
  */
 const MIN_STACKED_SHARE = 0.3;
 /** How much of the viewport an image fills when the view flies to it. */
@@ -287,6 +289,23 @@ export function framingView(footprint: Footprint, viewport: Viewport): ViewState
   const { width, height } = viewport;
   const scale = IMAGE_FIT * Math.min(width / 2 / halfX, height / 2 / halfY);
   return { ra, dec, fov: fovForScale(viewport, scale) };
+}
+
+/**
+ * The layer order a flight to `footprint` lands in, so that the view framing
+ * it (framingView) selects it: `order` itself when it already does, or else
+ * `order` with the footprint's layer moved to the top. A larger image from a
+ * layer above, drawn over the middle of the one picked, would otherwise hide
+ * it and take the selection, as Webb's Cosmic Cliffs does to nine tenths of
+ * Hubble's NGC 3324. Moved to the top, only images of its own layer lie over
+ * it, and those are smaller (stackOrder), too small at that field to take it.
+ *
+ * @param layers The layers drawn, the footprint's own among them.
+ */
+export function orderShowing(footprint: Footprint, viewport: Viewport, layers: LayerSet, order: LayerOrder): LayerOrder {
+  const { fov } = framingView(footprint, viewport);
+  if (observationAt(footprint.center, fov, layers, stackFor(order)) === footprint) return order;
+  return withLayerAt(order, footprint.image.layer, order.length);
 }
 
 /**

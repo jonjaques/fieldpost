@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { COMPARE_REFUSED } from '../../shared/brand';
 import { CATALOG_BY_ID } from '../../shared/catalog';
 import { clampSplit, comparedLayers, type Comparison, type CompareMode, type Side } from '../../shared/compare';
-import { footprintOf, framingView, homeView, type Insets } from '../../shared/footprint';
+import { footprintOf, framingView, homeView, orderShowing, type Insets } from '../../shared/footprint';
 import { ALL_LAYERS, DEFAULT_ORDER, sameOrder, withLayer, type LayerId, type LayerOrder, type LayerSet } from '../../shared/layers';
 import { readLink } from '../../shared/link';
 import { Blink, type BlinkPress } from '../viewer/blink';
@@ -277,14 +277,18 @@ export class Viewer {
   /**
    * Fly to frame an observation. If its layer is switched off it is switched
    * on first, since flying to an image that is not drawn would show nothing.
-   * While comparing, its layer takes a side instead (comparisonShowing).
+   * While comparing, its layer takes a side instead (comparisonShowing). If a
+   * larger image from a layer above would hide it and take the selection,
+   * its layer moves to the top (orderShowing), for the same reason.
    */
   flyToImage(id: string): void {
     const image = CATALOG_BY_ID.get(id);
     if (!image) return;
     if (this.compare) this.setComparison(comparisonShowing(this.compare, image.layer));
     else if (!this.switchedOn.has(image.layer)) this.setLayer(image.layer, true);
-    this.motion.flyTo(framingView(footprintOf(image), this.engine.view), performance.now());
+    const footprint = footprintOf(image);
+    this.setOrder(orderShowing(footprint, this.engine.view, this.engine.layers, this.engine.order));
+    this.motion.flyTo(framingView(footprint, this.engine.view), performance.now());
   }
 
   /**
