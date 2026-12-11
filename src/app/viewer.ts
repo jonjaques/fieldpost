@@ -54,6 +54,7 @@ interface ViewerStore {
   copiedUrl: string | null;
 }
 
+/** What blink's buttons show: whether it plays, and which side is on screen. */
 export interface BlinkState {
   playing: boolean;
   showing: Side;

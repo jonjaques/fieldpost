@@ -23,6 +23,7 @@ export interface RenderPass {
   overlay: boolean;
 }
 
+/** Everything SkyRenderer draws in one frame. */
 export interface RenderPlan {
   /** In order: a pass into the overlay comes first, then those onto the canvas. */
   passes: RenderPass[];

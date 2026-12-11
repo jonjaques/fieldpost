@@ -15,6 +15,7 @@
 /** Every layer, in the default layer order, bottom to top. A link names layers by these ids (see shared/link.ts). */
 export const LAYER_IDS = ['roman', 'hubble', 'webb'] as const;
 
+/** One telescope's layer: 'roman', 'hubble' or 'webb'. */
 export type LayerId = (typeof LAYER_IDS)[number];
 
 /** Which layers are switched on. Never mutated: a change makes a new set. */

@@ -17,10 +17,13 @@ import type { LayerId, LayerSet } from './layers';
 /** The ways the two sides are shown. A link names fade and blink, and leaves the divider out. */
 export const COMPARE_MODES = ['divider', 'fade', 'blink'] as const;
 
+/** One way of showing the two sides: 'divider', 'fade' or 'blink'. */
 export type CompareMode = (typeof COMPARE_MODES)[number];
 
+/** A side of the comparison, named by where it sits beside the divider. */
 export type Side = 'left' | 'right';
 
+/** Two layers shown over the same sky, how, and the split between them. A link carries one. */
 export interface Comparison {
   /** The layer on the left side. In a fade it is the one drawn on top. */
   left: LayerId;

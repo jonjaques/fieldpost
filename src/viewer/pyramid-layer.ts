@@ -178,14 +178,6 @@ export class PyramidLayer {
   }
 
   /**
-   * Returns true while tiles are still fading in and another frame is needed.
-   *
-   * With `shown` false, as when the observation's layer is switched off, the
-   * layer draws nothing and wants nothing: requests in flight are aborted, no
-   * tile counts as missing, and its loaded tiles go stale for eviction. Its
-   * base tile, once loaded, is kept, so switching back on shows it at once.
-   */
-  /**
    * Move the observation to another place in the stack, as a new layer order
    * puts it (stackIndex in shared/footprint.ts). Tiles already drawn take
    * their new draw order at once, so nothing reloads.
@@ -198,6 +190,14 @@ export class PyramidLayer {
     }
   }
 
+  /**
+   * Returns true while tiles are still fading in and another frame is needed.
+   *
+   * With `shown` false, as when the observation's layer is switched off, the
+   * layer draws nothing and wants nothing: requests in flight are aborted, no
+   * tile counts as missing, and its loaded tiles go stale for eviction. Its
+   * base tile, once loaded, is kept, so switching back on shows it at once.
+   */
   update(view: SkyView, info: FrameInfo, shown = true): boolean {
     const { image } = this;
     const { maxLevel } = image.pyramid;

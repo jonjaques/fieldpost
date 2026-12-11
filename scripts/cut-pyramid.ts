@@ -16,6 +16,7 @@ import { singleTileLevel, type PyramidSource } from '../shared/catalog';
 // checkout under a folder with a space in its name would not be found.
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
+/** One master to cut, and how. */
 export interface CutRequest {
   /** Image id, which is also the folder name under data/tiles and the prefix in the bucket. */
   id: string;
@@ -28,6 +29,7 @@ export interface CutRequest {
   quality: number;
 }
 
+/** A finished cut: the pyramid's record, where it went, and what it holds. */
 export interface CutResult {
   pyramid: PyramidSource;
   /** Folder the finished pyramid was moved to: data/tiles/<id>. */
@@ -114,6 +116,7 @@ export async function cutPyramid(request: CutRequest): Promise<CutResult> {
   return { pyramid, output, tiles, bytes, perLevel, seconds };
 }
 
+/** A byte count for the log, in megabytes to one decimal: "12.3 MB". */
 export function megabytes(value: number): string {
   return `${(value / 1e6).toFixed(1)} MB`;
 }

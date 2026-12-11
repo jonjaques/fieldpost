@@ -137,15 +137,17 @@ export const COMPARE_CONTROL = 'Compare';
 /** The tooltip on the compare switch. */
 export const COMPARE_HINT = 'Compare two telescopes’ images of this view';
 
-/** The button that trades the compare view's sides, and its label on a phone, under its icon. */
+/** The button that trades the compare view's sides. */
 export const SWAP_SIDES = 'Swap sides';
+/** SWAP_SIDES on a phone, under its icon, where the whole label does not fit. */
 export const SWAP_SIDES_SHORT = 'Swap';
 
 /** The name of the compare view's mode switch, for assistive tech. */
 export const COMPARE_MODE_LABEL = 'Compare mode';
 
-/** Blink's play button, by what a press does. */
+/** Blink's play button while it is paused, saying what a press does. */
 export const BLINK_PLAY = 'Play blink';
+/** Blink's play button while it plays, saying what a press does. */
 export const BLINK_PAUSE = 'Pause blink';
 
 /** What a tap on a side's label does on the divider or the fade, for its tooltip and for assistive tech. */
@@ -219,8 +221,9 @@ export const LAYER_DRAG_SPOKEN = {
 /** Under the heading while comparing, over the side pickers. */
 export const SIDE_PICKER_HINT = 'Pick the telescope on each side.';
 
-/** A side picker's visible label, and its name for assistive tech. */
+/** A side picker's visible label. */
 export const SIDE_NAME: Record<Side, string> = { left: 'Left', right: 'Right' };
+/** A side picker's name for assistive tech. */
 export const SIDE_PICKER_LABEL: Record<Side, string> = { left: 'Left side', right: 'Right side' };
 
 /**
