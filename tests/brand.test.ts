@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { dateLabel, imageCredits, layerPlace, SOURCE_LINK, viewTitle } from '../shared/brand';
+import {
+  arrivalAnnouncement,
+  dateLabel,
+  imageCredits,
+  layerPlace,
+  SOURCE_LINK,
+  telescopeAfterTitle,
+  viewTitle,
+} from '../shared/brand';
 import { CATALOG, CATALOG_LAYERS } from '../shared/catalog';
 import { LAYER_IDS } from '../shared/layers';
 
@@ -35,15 +43,37 @@ test('the panel groups only the layers that hold observations, Roman first', () 
   expect(CATALOG_LAYERS).toEqual(LAYER_IDS.filter((layer) => CATALOG.some((image) => image.layer === layer)));
 });
 
+const ROMAN_ORION = { title: 'Orion Nebula', layer: 'roman' } as const;
+const HUBBLE_ORION = { title: 'Orion Nebula', layer: 'hubble' } as const;
+
 test('a comparison is titled by both sides, left first, wherever the view is', () => {
   const compared = { left: 'hubble', right: 'roman', mode: 'divider', split: 50 } as const;
-  expect(viewTitle(false, 'Orion Nebula', compared)).toBe('Hubble and Roman, Orion Nebula · Fieldpost');
+  expect(viewTitle(false, HUBBLE_ORION, compared)).toBe('Hubble and Roman, Orion Nebula · Fieldpost');
   expect(viewTitle(false, null, compared)).toBe('Hubble and Roman compared · Fieldpost');
   expect(viewTitle(true, null, compared)).toBe('Hubble and Roman compared · Fieldpost');
-  expect(viewTitle(false, 'Cosmic Cliffs', { ...compared, left: 'webb', mode: 'blink' })).toBe(
+  expect(viewTitle(false, { title: 'Cosmic Cliffs', layer: 'webb' }, { ...compared, left: 'webb', mode: 'blink' })).toBe(
     'Webb and Roman, Cosmic Cliffs · Fieldpost',
   );
-  // The plain view keeps its titles.
-  expect(viewTitle(false, 'Orion Nebula', null)).toBe('Orion Nebula · Fieldpost');
+  expect(viewTitle(false, ROMAN_ORION)).toBe('Orion Nebula · Fieldpost');
   expect(viewTitle(true, null)).toBe('Fieldpost · Roman sky atlas');
+});
+
+test('a Hubble or Webb observation says whose image it is, since titles repeat across telescopes', () => {
+  // Every title two telescopes share would otherwise name two different pages and announcements the same.
+  const repeated = CATALOG.filter((image) => CATALOG.some((other) => other !== image && other.title === image.title));
+  expect(repeated.length).toBeGreaterThan(0);
+  for (const image of repeated) {
+    const others = repeated.filter((other) => other !== image && other.title === image.title);
+    for (const other of others) {
+      expect(viewTitle(false, image)).not.toBe(viewTitle(false, other));
+      expect(arrivalAnnouncement(image)).not.toBe(arrivalAnnouncement(other));
+    }
+  }
+  expect(viewTitle(false, HUBBLE_ORION)).toBe('Orion Nebula · Hubble · Fieldpost');
+  expect(viewTitle(false, { title: 'Cosmic Cliffs', layer: 'webb' })).toBe('Cosmic Cliffs · Webb · Fieldpost');
+  expect(arrivalAnnouncement(HUBBLE_ORION)).toBe('Orion Nebula, Hubble');
+  // Roman's stand alone, since the atlas is Roman's.
+  expect(arrivalAnnouncement(ROMAN_ORION)).toBe('Orion Nebula');
+  expect(telescopeAfterTitle('roman')).toBeNull();
+  expect(telescopeAfterTitle('webb')).toBe('Webb');
 });

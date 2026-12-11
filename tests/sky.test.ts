@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ABOUT } from '../shared/brand';
+import { ABOUT, viewTitle } from '../shared/brand';
 import { CATALOG_BY_ID } from '../shared/catalog';
 import { observationAt } from '../shared/footprint';
 import { readLink } from '../shared/link';
@@ -333,7 +333,7 @@ describe('the selected observation', () => {
       view.set(link.view!);
       const selected = observationAt(view.forward, view.fov, link.layers);
       expect(selected).not.toBeNull();
-      expect(pageMeta(new URLSearchParams(search)).title).toBe(`${selected!.image.title} · Fieldpost`);
+      expect(pageMeta(new URLSearchParams(search)).title).toBe(viewTitle(false, selected!.image));
     }
     // With Roman alone, it is Roman's Orion.
     expect(pageMeta(new URLSearchParams('ra=83.82&dec=-5.39&fov=0.5&layers=roman')).title).toBe('Orion Nebula · Fieldpost');

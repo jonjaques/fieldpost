@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { arrivalAnnouncement } from '../../shared/brand';
 import { observationAt } from '../../shared/footprint';
 import type { Viewer } from './viewer';
 
@@ -11,7 +12,7 @@ const ANNOUNCE_DELAY_MS = 100;
 /**
  * What the sky stage says to assistive tech, none of it drawn on screen: the
  * keyboard instructions, and the name of the observation the view lands on
- * after a fly-to.
+ * after a fly-to (arrivalAnnouncement).
  *
  * The announcement waits for the flight to land instead of following the
  * view, so it speaks once per trip and never once per frame. A trip that is
@@ -33,7 +34,7 @@ export function StageAnnouncer({ viewer }: { viewer: Viewer | null }) {
       node.textContent = '';
       clearTimeout(timer);
       timer = setTimeout(() => {
-        node.textContent = observation.image.title;
+        node.textContent = arrivalAnnouncement(observation.image);
       }, ANNOUNCE_DELAY_MS);
     });
     return () => {

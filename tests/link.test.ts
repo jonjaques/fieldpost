@@ -177,7 +177,7 @@ describe('the client and the Worker read an address the same way', () => {
     view.resize(1440, 900);
     view.set(link.view ?? homeView(view));
     const shown = link.compare ? comparedLayers(link.compare) : link.layers;
-    const observation = observationAt(view.forward, view.fov, shown, stackFor(link.order))?.image.title ?? null;
+    const observation = observationAt(view.forward, view.fov, shown, stackFor(link.order))?.image ?? null;
     return viewTitle(link.view === null, observation, link.compare);
   }
 
@@ -380,7 +380,7 @@ describe('the layer order in a link', () => {
     expect(topmost('hubble,webb,roman')).toBe('Orion Nebula · Fieldpost');
     const under = observationAt(orion.center, 0.2, ALL, stackFor(DEFAULT_ORDER))!;
     expect(under.image.id).not.toBe('orion');
-    expect(topmost('roman,hubble,webb')).toBe(`${under.image.title} · Fieldpost`);
+    expect(topmost('roman,hubble,webb')).toBe(viewTitle(false, under.image));
   });
 });
 

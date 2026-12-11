@@ -33,7 +33,7 @@ export function pageMeta(search: URLSearchParams): PageMeta {
   const image = observationAt(radecToVec(ra, dec), fov, among, stackFor(order))?.image ?? null;
   const place = `RA ${formatRa(ra, 0)}, Dec ${formatDec(dec, 0)}, field ${formatAngle(fov)}. `;
   return {
-    title: viewTitle(false, image?.title ?? null, compare),
+    title: viewTitle(false, image, compare),
     description: place + (image ? image.blurb : ABOUT),
   };
 }

@@ -204,7 +204,7 @@ export class ViewAddress {
     const among = compare ? comparedLayers(compare) : layers;
     const observation = observationAt(this.view.forward, this.view.fov, among, stackFor(order));
     // Titled by the same rules as link previews (worker/meta.ts).
-    this.writer.settle(viewTitle(home, observation?.image.title ?? null, compare));
+    this.writer.settle(viewTitle(home, observation?.image ?? null, compare));
   }
 
   private write(): void {

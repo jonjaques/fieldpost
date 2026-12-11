@@ -31,7 +31,8 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | Optional line for promotional surfaces | Send a piece of the sky. |
 | About or search description | Explore images from the Nancy Grace Roman Space Telescope in the context of the full sky. Zoom in and share a link to the exact view. |
 | Default browser and social title | Fieldpost · Roman sky atlas |
-| Observation title | {Observation name} · Fieldpost |
+| Observation title, Roman | {Observation name} · Fieldpost |
+| Observation title, Hubble or Webb | {Observation name} · {Telescope} · Fieldpost |
 | Untargeted shared view title | A sky view · Fieldpost |
 | Compare title, inside an observation | {Left telescope} and {Right telescope}, {Observation name} · Fieldpost |
 | Compare title, anywhere else | {Left telescope} and {Right telescope} compared · Fieldpost |
@@ -47,6 +48,7 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | A link whose comparison can’t be shown | Fieldpost can’t show the comparison this link asks for, so the view opens without comparing. |
 | Link control | Copy link to view |
 | Success announcement | Link copied |
+| Arrival in an observation, for assistive tech | {Observation name} (Roman) · {Observation name}, {Telescope} (Hubble or Webb) |
 | Clipboard failure with selectable URL | Copy this URL to share your view. |
 | Home control, when it resets the camera to the overview | Show full sky |
 | Panel group header and layer switch label | Roman · Hubble · Webb |

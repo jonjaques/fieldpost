@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { LAYER_NAME } from '../../shared/brand';
+import { telescopeAfterTitle } from '../../shared/brand';
 import { CATALOG } from '../../shared/catalog';
 import { FOOTPRINTS, skyLabel } from '../../shared/footprint';
 import { useViewer } from './viewer';
@@ -79,8 +79,8 @@ export function SkyLabels() {
           <span className="pointer-events-auto absolute top-[calc(var(--ring)/2+6px)] left-0 -translate-x-1/2 cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[background-color] group-hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3">
             {image.title}
             {/* Titles repeat across telescopes, as Orion does, so other layers say whose image it is. */}
-            {image.layer !== 'roman' && (
-              <span className="font-normal text-muted-foreground"> · {LAYER_NAME[image.layer]}</span>
+            {telescopeAfterTitle(image.layer) && (
+              <span className="font-normal text-muted-foreground"> · {telescopeAfterTitle(image.layer)}</span>
             )}
           </span>
         </button>

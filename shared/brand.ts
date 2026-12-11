@@ -74,23 +74,60 @@ export function dateLabel(observed: string | null, released: string): string {
   return observed ?? `Released ${released.slice(0, 4)}`;
 }
 
+/** What titles and announcements need to know of an observation. A CatalogImage is one. */
+export interface NamedObservation {
+  title: string;
+  layer: LayerId;
+}
+
 /**
- * The page title for a view. A comparison names both sides, left first:
- * "Hubble and Roman, Orion Nebula · Fieldpost" inside an observation, and
- * "Hubble and Roman compared · Fieldpost" anywhere else, the home view
+ * The telescope to name after an observation's title wherever the title
+ * stands alone, or null for Roman's. Titles repeat across telescopes, as
+ * "Orion Nebula" does for Roman and Hubble, so a Hubble or Webb observation
+ * says whose image it is: on its sky label, in the page title and when the
+ * view arrives at it. Roman's need no name, since the atlas is Roman's.
+ */
+export function telescopeAfterTitle(layer: LayerId): string | null {
+  return layer === 'roman' ? null : LAYER_NAME[layer];
+}
+
+/**
+ * What assistive tech hears when a flight arrives in an observation: its
+ * title, and its telescope after a comma when telescopeAfterTitle names one,
+ * "Orion Nebula, Hubble".
+ */
+export function arrivalAnnouncement(observation: NamedObservation): string {
+  const telescope = telescopeAfterTitle(observation.layer);
+  return telescope ? `${observation.title}, ${telescope}` : observation.title;
+}
+
+/**
+ * The page title for a view. Inside an observation it is the observation's,
+ * with its telescope when telescopeAfterTitle names one: "Orion Nebula ·
+ * Fieldpost" for Roman's, "Orion Nebula · Hubble · Fieldpost" for Hubble's.
+ * A comparison names both sides, left first, which says whose images they
+ * are: "Hubble and Roman, Orion Nebula · Fieldpost" inside an observation,
+ * and "Hubble and Roman compared · Fieldpost" anywhere else, the home view
  * included, since a link to it still opens comparing.
  *
  * @param home True for the opening overview, whose address has no coordinates.
  * @param observation The observation the view is in, if any (observationAt in shared/footprint.ts).
  * @param compared The comparison shown, or null for the plain view.
  */
-export function viewTitle(home: boolean, observation: string | null, compared: Comparison | null = null): string {
+export function viewTitle(
+  home: boolean,
+  observation: NamedObservation | null,
+  compared: Comparison | null = null,
+): string {
   if (compared) {
     const sides = `${LAYER_NAME[compared.left]} and ${LAYER_NAME[compared.right]}`;
-    return !home && observation ? `${sides}, ${observation} · ${BRAND_NAME}` : `${sides} compared · ${BRAND_NAME}`;
+    return !home && observation ? `${sides}, ${observation.title} · ${BRAND_NAME}` : `${sides} compared · ${BRAND_NAME}`;
   }
   if (home) return `${BRAND_NAME} · Roman sky atlas`;
-  if (observation) return `${observation} · ${BRAND_NAME}`;
+  if (observation) {
+    const telescope = telescopeAfterTitle(observation.layer);
+    return telescope ? `${observation.title} · ${telescope} · ${BRAND_NAME}` : `${observation.title} · ${BRAND_NAME}`;
+  }
   return `A sky view · ${BRAND_NAME}`;
 }
 
