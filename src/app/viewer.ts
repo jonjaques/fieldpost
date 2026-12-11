@@ -38,7 +38,7 @@ interface ViewerStore {
   layers: LayerSet;
   /** The layers the switches show. While comparing they wait, unchanged, for the plain view's return. */
   switchedOn: LayerSet;
-  /** The layer order, bottom to top. While comparing it waits, as the switches do. */
+  /** The layer order, bottom to top. Unlike the switches it applies while comparing too (see Viewer.setOrder). */
   order: LayerOrder;
   /** The comparison shown, or null for the plain view. */
   compare: Comparison | null;
@@ -250,9 +250,12 @@ export class Viewer {
   }
 
   /**
-   * Stack the layers in another order, bottom to top. The address follows at
-   * once. While comparing each side shows one layer, so the order waits for
-   * the plain view, as the switches do.
+   * Stack the layers in another order, bottom to top. The engine and the
+   * address follow at once. Unlike a switch, an order set while comparing
+   * is not kept aside: each side draws one layer, so it changes no drawing,
+   * but it decides which side's observation the view selects and the page
+   * is titled after, as it does for a link that compares (pageMeta in
+   * worker/meta.ts).
    */
   setOrder(order: LayerOrder): void {
     if (sameOrder(order, this.engine.order)) return;
