@@ -92,32 +92,40 @@ export function ImagePanel() {
       </header>
 
       {/*
-        While comparing, the caption says which differences are the telescopes'
-        own. It sits outside the list so a phone, whose list starts collapsed,
-        shows it too.
-      */}
-      {compare && <p className="border-t px-3 py-2 text-xs leading-relaxed text-muted-foreground">{COMPARE_CAPTION}</p>}
+        Everything under the header scrolls as one, so on a short screen the
+        compare caption never pushes the list out of reach, and the header's
+        toggle stays put. The caption says which differences are the
+        telescopes' own. It sits outside the list so a phone, whose list starts
+        collapsed, shows it too.
 
-      {open && (
-        <ScrollArea id="observation-list" className="min-h-0 border-t">
-          <div className="flex flex-col gap-1.5 p-1.5">
-            {compare && (
-              <p id={COMPARING_NOTE_ID} className="px-2 pt-1 text-xs leading-relaxed text-muted-foreground">
-                {comparingNote(compare)}
-              </p>
-            )}
-            {CATALOG_LAYERS.map((layer) => (
-              <LayerGroup
-                key={layer}
-                layer={layer}
-                on={switchedOn.has(layer)}
-                drawn={layersDrawn.has(layer)}
-                comparing={compare !== null}
-                activeId={activeId}
-                thumbnails={thumbnails}
-              />
-            ))}
-          </div>
+        The scroll area is a flex column because its viewport is height: 100%,
+        which a panel sized only by max-height cannot resolve. As a block, the
+        viewport took the whole list's height and the panel clipped it, so the
+        list never scrolled. As a flex item, it shrinks to the room left.
+      */}
+      {(compare || open) && (
+        <ScrollArea className="flex min-h-0 flex-col border-t">
+          {compare && <p className="px-3 py-2 text-xs leading-relaxed text-muted-foreground">{COMPARE_CAPTION}</p>}
+          {open && (
+            <div id="observation-list" className={cn('flex flex-col gap-1.5 p-1.5', compare && 'border-t')}>
+              {compare && (
+                <p id={COMPARING_NOTE_ID} className="px-2 pt-1 text-xs leading-relaxed text-muted-foreground">
+                  {comparingNote(compare)}
+                </p>
+              )}
+              {CATALOG_LAYERS.map((layer) => (
+                <LayerGroup
+                  key={layer}
+                  layer={layer}
+                  on={switchedOn.has(layer)}
+                  drawn={layersDrawn.has(layer)}
+                  comparing={compare !== null}
+                  activeId={activeId}
+                  thumbnails={thumbnails}
+                />
+              ))}
+            </div>
+          )}
         </ScrollArea>
       )}
     </section>
