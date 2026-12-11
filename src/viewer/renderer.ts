@@ -37,16 +37,16 @@ export interface RendererHooks {
   plan(width: number): RenderPlan;
 }
 
-// The overlay is laid over the canvas as it is: its own colors at the plan's
+// The fade buffer is laid over the canvas as it is: its own colors at the plan's
 // opacity, whatever alpha its tiles left in it, since its backdrop covers it.
-const OVERLAY_VERTEX = /* glsl */ `
+const FADE_VERTEX = /* glsl */ `
 varying vec2 vUv;
 void main() {
   vUv = uv;
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
-const OVERLAY_FRAGMENT = /* glsl */ `
+const FADE_FRAGMENT = /* glsl */ `
 uniform sampler2D map;
 uniform float opacity;
 varying vec2 vUv;
@@ -98,12 +98,12 @@ export class SkyRenderer {
   private lost = false;
   private readonly abort = new AbortController();
   /** The fade's offscreen image of its top side. Made when a plan first needs it. */
-  private overlay: WebGLRenderTarget | null = null;
-  private readonly overlayScene = new Scene();
-  private readonly overlayCamera = new OrthographicCamera();
-  private readonly overlayMaterial = new ShaderMaterial({
-    vertexShader: OVERLAY_VERTEX,
-    fragmentShader: OVERLAY_FRAGMENT,
+  private fadeBuffer: WebGLRenderTarget | null = null;
+  private readonly fadeScene = new Scene();
+  private readonly fadeCamera = new OrthographicCamera();
+  private readonly fadeMaterial = new ShaderMaterial({
+    vertexShader: FADE_VERTEX,
+    fragmentShader: FADE_FRAGMENT,
     uniforms: { map: { value: null }, opacity: { value: 1 } },
     transparent: true,
     blending: NormalBlending,
@@ -129,9 +129,9 @@ export class SkyRenderer {
     // Nothing in the scene moves on its own. The layers set every matrix themselves.
     this.scene.matrixAutoUpdate = false;
     this.scene.add(root);
-    const quad = new Mesh(new PlaneGeometry(2, 2), this.overlayMaterial);
+    const quad = new Mesh(new PlaneGeometry(2, 2), this.fadeMaterial);
     quad.frustumCulled = false;
-    this.overlayScene.add(quad);
+    this.fadeScene.add(quad);
     this.observer = new ResizeObserver(this.measure);
     this.observer.observe(canvas);
     // three.js listens first: it calls preventDefault on loss, which is what
@@ -154,8 +154,8 @@ export class SkyRenderer {
     this.observer.disconnect();
     this.densityQuery?.removeEventListener('change', this.measure);
     this.scene.remove(this.root);
-    this.releaseOverlay();
-    this.overlayMaterial.dispose();
+    this.releaseFadeBuffer();
+    this.fadeMaterial.dispose();
     this.gl.dispose();
   }
 
@@ -183,19 +183,19 @@ export class SkyRenderer {
     if (again) this.invalidate();
   };
 
-  /** Draw every pass of the plan, then lay the overlay over the canvas if a pass drew into it. */
+  /** Draw every pass of the plan, then lay the fade buffer over the canvas if a pass drew into it. */
   private draw(plan: RenderPlan): void {
     const { gl, layers } = this;
     const shown = new Map([...layers].map(([id, group]) => [id, group.visible]));
-    let overlay: WebGLRenderTarget | null = null;
+    let fadeBuffer: WebGLRenderTarget | null = null;
     for (const pass of plan.passes) {
       for (const [id, group] of layers) group.visible = pass.layers.includes(id);
-      if (pass.overlay) overlay = this.overlayTarget();
-      gl.setRenderTarget(pass.overlay ? overlay : null);
+      if (pass.toFadeBuffer) fadeBuffer = this.fadeBufferTarget();
+      gl.setRenderTarget(pass.toFadeBuffer ? fadeBuffer : null);
       if (pass.columns) {
         // The scissor is in CSS pixels on the canvas, which three.js scales by
         // the pixel ratio, and in the target's own pixels on a target.
-        const scale = pass.overlay ? 1 : gl.getPixelRatio();
+        const scale = pass.toFadeBuffer ? 1 : gl.getPixelRatio();
         gl.setScissor(pass.columns.x / scale, 0, pass.columns.width / scale, this.canvas.height / scale);
         gl.setScissorTest(true);
       } else {
@@ -207,32 +207,32 @@ export class SkyRenderer {
     gl.setRenderTarget(null);
     for (const [id, group] of layers) group.visible = shown.get(id)!;
 
-    if (!overlay) {
-      this.releaseOverlay();
+    if (!fadeBuffer) {
+      this.releaseFadeBuffer();
       return;
     }
-    this.overlayMaterial.uniforms.map!.value = overlay.texture;
-    this.overlayMaterial.uniforms.opacity!.value = plan.overlayOpacity;
+    this.fadeMaterial.uniforms.map!.value = fadeBuffer.texture;
+    this.fadeMaterial.uniforms.opacity!.value = plan.fadeOpacity;
     gl.autoClear = false;
-    gl.render(this.overlayScene, this.overlayCamera);
+    gl.render(this.fadeScene, this.fadeCamera);
     gl.autoClear = true;
   }
 
-  /** The overlay target, at the drawing buffer's size. */
-  private overlayTarget(): WebGLRenderTarget {
+  /** The fade buffer target, at the drawing buffer's size. */
+  private fadeBufferTarget(): WebGLRenderTarget {
     const { width, height } = this.canvas;
-    if (!this.overlay) {
-      this.overlay = new WebGLRenderTarget(width, height, { colorSpace: SRGBColorSpace, depthBuffer: false });
-    } else if (this.overlay.width !== width || this.overlay.height !== height) {
-      this.overlay.setSize(width, height);
+    if (!this.fadeBuffer) {
+      this.fadeBuffer = new WebGLRenderTarget(width, height, { colorSpace: SRGBColorSpace, depthBuffer: false });
+    } else if (this.fadeBuffer.width !== width || this.fadeBuffer.height !== height) {
+      this.fadeBuffer.setSize(width, height);
     }
-    return this.overlay;
+    return this.fadeBuffer;
   }
 
-  private releaseOverlay(): void {
-    this.overlay?.dispose();
-    this.overlay = null;
-    this.overlayMaterial.uniforms.map!.value = null;
+  private releaseFadeBuffer(): void {
+    this.fadeBuffer?.dispose();
+    this.fadeBuffer = null;
+    this.fadeMaterial.uniforms.map!.value = null;
   }
 
   private readonly upload = (texture: Texture): boolean => {

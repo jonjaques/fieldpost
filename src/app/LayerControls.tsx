@@ -29,10 +29,10 @@ const SIDES: readonly Side[] = ['left', 'right'];
 
 /**
  * The panel's layer controls, over the observation list. In the plain view
- * they list the layers top first, each with a handle that drags it to
+ * they list the layers top first, each with a move button that drags it to
  * another place in the layer order and the switch that shows or hides it.
- * While comparing, each side's layer is what is drawn, so the order and the
- * switches wait and two pickers choose the layer on each side instead.
+ * While comparing, each side draws one layer, so two pickers choose the
+ * layer on each side instead, and the switches wait for the plain view.
  */
 export function LayerControls() {
   const compare = useViewerStore((state) => state.compare);
@@ -102,14 +102,15 @@ function LayerOrderList() {
 }
 
 /**
- * One layer: its handle, its name and its switch. Only the handle drags, so a
- * tap on the name or the switch never starts one, and the rest of the row
- * scrolls the panel on a touch screen. The name labels the switch, so the
- * whole width past the handle toggles it.
+ * One layer: its move button, its name and its switch. Only the move button
+ * drags, so a tap on the name or the switch never starts one, and the rest
+ * of the row scrolls the panel on a touch screen. The name labels the
+ * switch, so the whole width past the move button toggles it. (dnd-kit calls
+ * what drags a handle. Here that word is the divider's.)
  */
 function LayerRow({ layer, index, on }: { layer: LayerId; index: number; on: boolean }) {
   const viewer = useViewer();
-  const { ref, handleRef, isDragging } = useSortable({ id: layer, index, modifiers: [RestrictToVerticalAxis] });
+  const { ref, handleRef: moveButtonRef, isDragging } = useSortable({ id: layer, index, modifiers: [RestrictToVerticalAxis] });
   const switchId = `layer-switch-${layer}`;
   return (
     <li
@@ -120,10 +121,10 @@ function LayerRow({ layer, index, on }: { layer: LayerId; index: number; on: boo
       )}
     >
       <button
-        ref={handleRef}
+        ref={moveButtonRef}
         type="button"
         aria-label={moveLayerLabel(layer)}
-        // touch-none, so a finger on the handle drags the row rather than scrolling the panel.
+        // touch-none, so a finger on the move button drags the row rather than scrolling the panel.
         className="grid size-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-[background-color,color] focus-ring hover:bg-accent/50 hover:text-foreground active:cursor-grabbing pointer-coarse:size-10"
       >
         <GripVerticalIcon aria-hidden className="size-4" />

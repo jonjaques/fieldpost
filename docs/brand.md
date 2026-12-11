@@ -54,7 +54,7 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | Panel group header and layer switch label | Roman · Hubble · Webb |
 | Layer list heading | Layers |
 | Layer list hint, plain view | The top layer draws over the ones below it. Drag to reorder. |
-| Layer drag handle, its name for assistive tech | Move {Telescope} |
+| Layer move button, its name for assistive tech | Move {Telescope} |
 | Layer drag instructions, for assistive tech | Press space or enter to pick up the layer, the up and down arrows to move it, and space or enter again to drop it, or escape to put it back. |
 | Layer drag announcements, by place from the top (on top, second from the top, at the bottom) | Picked up {Telescope}, {place}. · {Telescope} is now {place}. · Dropped {Telescope}, {place}. · {Telescope} put back, {place}. |
 | Layer list hint while comparing | Pick the telescope on each side. |

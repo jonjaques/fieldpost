@@ -30,6 +30,10 @@ _Avoid_: outline, bounds, extent
 The order the layers stack in, bottom to top. It starts as Roman, then Hubble, then Webb, so a Hubble or Webb image covers Roman, and a visitor can drag the layers into another. The panel lists it top first. A link carries it when it is not the default.
 _Avoid_: z-index, layer priority
 
+**Move button**:
+The button at the start of a layer's row in the panel, and the only part of the row that drags: it drags the layer to another place in the layer order, or moves it from the keyboard.
+_Avoid_: handle, grip, drag handle
+
 **Stacking**:
 The order observations are drawn in where they overlap, bottom to top: by the layer order, then the larger footprint under the smaller. The selected observation follows it too.
 _Avoid_: z-order, depth
@@ -162,6 +166,14 @@ _Avoid_: render, layer pass
 
 **Upload budget**:
 The limit on how many tiles may be sent to the GPU in one frame.
+
+**Tile budget**:
+The limit on how many decoded tiles all the pyramids keep together, or twice what the frame draws when that is more. Past it the least recently used tile goes first, whichever pyramid holds it.
+_Avoid_: tile cache, cache size
+
+**Fade buffer**:
+The offscreen image, the size of the canvas, that the fade draws its left side into before laying it over the right side at the split's opacity, so overlapping tiles within a side cannot add up.
+_Avoid_: overlay
 
 **Coverage mask**:
 The map of which part of an observation's rectangle holds sky and which is blank padding.

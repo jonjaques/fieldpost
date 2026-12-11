@@ -8,13 +8,13 @@ const compare = (mode: Comparison['mode'], split = 50): Comparison => ({ left: '
 describe('the plain view', () => {
   test('is one pass of the switched-on layers, bottom to top, over the whole canvas', () => {
     expect(renderPlan(null, 'left', ALL_LAYERS, 1440)).toEqual({
-      passes: [{ layers: ['roman', 'hubble', 'webb'], columns: null, overlay: false }],
-      overlayOpacity: 0,
+      passes: [{ layers: ['roman', 'hubble', 'webb'], columns: null, toFadeBuffer: false }],
+      fadeOpacity: 0,
     });
     expect(renderPlan(null, 'right', new Set(['webb', 'roman']), 1440).passes).toEqual([
-      { layers: ['roman', 'webb'], columns: null, overlay: false },
+      { layers: ['roman', 'webb'], columns: null, toFadeBuffer: false },
     ]);
-    expect(renderPlan(null, 'left', new Set(), 1440).passes).toEqual([{ layers: [], columns: null, overlay: false }]);
+    expect(renderPlan(null, 'left', new Set(), 1440).passes).toEqual([{ layers: [], columns: null, toFadeBuffer: false }]);
   });
 });
 
@@ -22,19 +22,19 @@ describe('the divider', () => {
   test('draws the left side left of the split and the right side right of it, one layer each', () => {
     expect(renderPlan(compare('divider', 40), 'left', ALL_LAYERS, 1000)).toEqual({
       passes: [
-        { layers: ['hubble'], columns: { x: 0, width: 400 }, overlay: false },
-        { layers: ['roman'], columns: { x: 400, width: 600 }, overlay: false },
+        { layers: ['hubble'], columns: { x: 0, width: 400 }, toFadeBuffer: false },
+        { layers: ['roman'], columns: { x: 400, width: 600 }, toFadeBuffer: false },
       ],
-      overlayOpacity: 0,
+      fadeOpacity: 0,
     });
   });
 
   test('gives a side the whole canvas when the split leaves the other none', () => {
     expect(renderPlan(compare('divider', 0), 'left', ALL_LAYERS, 1000).passes).toEqual([
-      { layers: ['roman'], columns: null, overlay: false },
+      { layers: ['roman'], columns: null, toFadeBuffer: false },
     ]);
     expect(renderPlan(compare('divider', 100), 'left', ALL_LAYERS, 1000).passes).toEqual([
-      { layers: ['hubble'], columns: null, overlay: false },
+      { layers: ['hubble'], columns: null, toFadeBuffer: false },
     ]);
     // Less than half a pixel of a side is no side at all.
     expect(renderPlan(compare('divider', 0.04), 'left', ALL_LAYERS, 1000).passes).toHaveLength(1);
@@ -61,33 +61,33 @@ describe('the divider', () => {
 
   test('ignores the layers the plain view has on, and a split out of range', () => {
     expect(renderPlan(compare('divider', 140), 'left', new Set(['webb']), 1000).passes).toEqual([
-      { layers: ['hubble'], columns: null, overlay: false },
+      { layers: ['hubble'], columns: null, toFadeBuffer: false },
     ]);
     expect(renderPlan(compare('divider', -5), 'left', new Set(), 1000).passes).toEqual([
-      { layers: ['roman'], columns: null, overlay: false },
+      { layers: ['roman'], columns: null, toFadeBuffer: false },
     ]);
   });
 });
 
 describe('fade', () => {
-  test('draws the left side whole into the overlay first, then the right side onto the canvas, laid together at the split', () => {
+  test('draws the left side whole into the fade buffer first, then the right side onto the canvas, laid together at the split', () => {
     expect(renderPlan(compare('fade', 30), 'left', ALL_LAYERS, 1000)).toEqual({
       passes: [
-        { layers: ['hubble'], columns: null, overlay: true },
-        { layers: ['roman'], columns: null, overlay: false },
+        { layers: ['hubble'], columns: null, toFadeBuffer: true },
+        { layers: ['roman'], columns: null, toFadeBuffer: false },
       ],
-      overlayOpacity: 0.3,
+      fadeOpacity: 0.3,
     });
   });
 
   test('draws one side straight onto the canvas when the other does not show', () => {
     expect(renderPlan(compare('fade', 0), 'left', ALL_LAYERS, 1000)).toEqual({
-      passes: [{ layers: ['roman'], columns: null, overlay: false }],
-      overlayOpacity: 0,
+      passes: [{ layers: ['roman'], columns: null, toFadeBuffer: false }],
+      fadeOpacity: 0,
     });
     expect(renderPlan(compare('fade', 100), 'left', ALL_LAYERS, 1000)).toEqual({
-      passes: [{ layers: ['hubble'], columns: null, overlay: false }],
-      overlayOpacity: 0,
+      passes: [{ layers: ['hubble'], columns: null, toFadeBuffer: false }],
+      fadeOpacity: 0,
     });
   });
 });
@@ -95,10 +95,10 @@ describe('fade', () => {
 describe('blink', () => {
   test('draws only the side showing, over the whole canvas, whatever the split', () => {
     expect(renderPlan(compare('blink', 20), 'left', ALL_LAYERS, 1000).passes).toEqual([
-      { layers: ['hubble'], columns: null, overlay: false },
+      { layers: ['hubble'], columns: null, toFadeBuffer: false },
     ]);
     expect(renderPlan(compare('blink', 20), 'right', ALL_LAYERS, 1000).passes).toEqual([
-      { layers: ['roman'], columns: null, overlay: false },
+      { layers: ['roman'], columns: null, toFadeBuffer: false },
     ]);
   });
 });

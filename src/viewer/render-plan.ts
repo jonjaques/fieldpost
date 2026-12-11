@@ -17,18 +17,18 @@ export interface RenderPass {
    */
   columns: { x: number; width: number } | null;
   /**
-   * True to draw into the overlay, an offscreen image the size of the canvas
-   * that is laid over it at `overlayOpacity` once every pass has drawn.
+   * True to draw into the fade buffer, an offscreen image the size of the canvas
+   * that is laid over it at `fadeOpacity` once every pass has drawn.
    */
-  overlay: boolean;
+  toFadeBuffer: boolean;
 }
 
 /** Everything SkyRenderer draws in one frame. */
 export interface RenderPlan {
-  /** In order: a pass into the overlay comes first, then those onto the canvas. */
+  /** In order: a pass into the fade buffer comes first, then those onto the canvas. */
   passes: RenderPass[];
-  /** How opaque the overlay is laid over the canvas, from 0 to 1. Unused when no pass draws into it. */
-  overlayOpacity: number;
+  /** How opaque the fade buffer is laid over the canvas, from 0 to 1. Unused when no pass draws into it. */
+  fadeOpacity: number;
 }
 
 /**
@@ -38,7 +38,7 @@ export interface RenderPlan {
  * - The divider: the left side in the columns left of the split, the right
  *   side in the rest. A side with no columns is not drawn.
  * - Fade: the right side onto the canvas, and the left side, backdrop and
- *   all, into the overlay at the split's opacity. Each side is drawn whole
+ *   all, into the fade buffer at the split's opacity. Each side is drawn whole
  *   and opaque before they meet, so tiles overlapping within a layer cannot
  *   add up: drawn straight over the canvas at half opacity, two overlapping
  *   tiles would cover it three quarters. At 0 or 100 only one side shows, so
@@ -56,30 +56,30 @@ export function renderPlan(
   layersOn: LayerSet,
   width: number,
 ): RenderPlan {
-  const whole = (layers: readonly LayerId[]): RenderPass => ({ layers, columns: null, overlay: false });
-  if (!comparison) return { passes: [whole(LAYER_IDS.filter((id) => layersOn.has(id)))], overlayOpacity: 0 };
+  const whole = (layers: readonly LayerId[]): RenderPass => ({ layers, columns: null, toFadeBuffer: false });
+  if (!comparison) return { passes: [whole(LAYER_IDS.filter((id) => layersOn.has(id)))], fadeOpacity: 0 };
 
   const { left, right, mode, split } = comparison;
   const share = Math.max(0, Math.min(100, split)) / 100;
   switch (mode) {
     case 'blink':
-      return { passes: [whole([showing === 'left' ? left : right])], overlayOpacity: 0 };
+      return { passes: [whole([showing === 'left' ? left : right])], fadeOpacity: 0 };
     case 'fade':
-      if (share <= 0) return { passes: [whole([right])], overlayOpacity: 0 };
-      if (share >= 1) return { passes: [whole([left])], overlayOpacity: 0 };
+      if (share <= 0) return { passes: [whole([right])], fadeOpacity: 0 };
+      if (share >= 1) return { passes: [whole([left])], fadeOpacity: 0 };
       return {
         passes: [
-          { layers: [left], columns: null, overlay: true },
-          { layers: [right], columns: null, overlay: false },
+          { layers: [left], columns: null, toFadeBuffer: true },
+          { layers: [right], columns: null, toFadeBuffer: false },
         ],
-        overlayOpacity: share,
+        fadeOpacity: share,
       };
     case 'divider': {
       const x = Math.round(share * width);
       const passes: RenderPass[] = [];
-      if (x > 0) passes.push({ layers: [left], columns: x < width ? { x: 0, width: x } : null, overlay: false });
-      if (x < width) passes.push({ layers: [right], columns: x > 0 ? { x, width: width - x } : null, overlay: false });
-      return { passes, overlayOpacity: 0 };
+      if (x > 0) passes.push({ layers: [left], columns: x < width ? { x: 0, width: x } : null, toFadeBuffer: false });
+      if (x < width) passes.push({ layers: [right], columns: x > 0 ? { x, width: width - x } : null, toFadeBuffer: false });
+      return { passes, fadeOpacity: 0 };
     }
   }
 }

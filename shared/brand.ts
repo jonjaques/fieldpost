@@ -188,7 +188,7 @@ export const LAYERS_HEADING = 'Layers';
 /** Under the heading in the plain view: what the list's order means, and how to change it. */
 export const LAYER_ORDER_HINT = 'The top layer draws over the ones below it. Drag to reorder.';
 
-/** A layer's drag handle, for its tooltip and for assistive tech. */
+/** A layer's move button, for its tooltip and for assistive tech. */
 export function moveLayerLabel(layer: LayerId): string {
   return `Move ${LAYER_NAME[layer]}`;
 }
