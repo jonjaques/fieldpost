@@ -1,21 +1,46 @@
 import { describe, expect, test } from 'bun:test';
+import { sideLayer, type Comparison, type Side } from '../shared/compare';
+import { LAYER_IDS, type LayerId } from '../shared/layers';
+import { swapSides, withSideLayer } from '../src/app/compare';
 import { Blink, BLINK_INTERVAL_MS, MAX_CUTS_PER_SECOND, MIN_CUT_GAP_MS, type BlinkPress } from '../src/viewer/blink';
 
 const TOGGLE: BlinkPress = { kind: 'toggle' };
-const show = (side: 'left' | 'right'): BlinkPress => ({ kind: 'show', side });
+const show = (side: Side): BlinkPress => ({ kind: 'show', side });
+const HUBBLE_ROMAN: Comparison = { left: 'hubble', right: 'roman', mode: 'blink', split: 50 };
 
-/** Every cut a Blink makes, with the time it made it. */
-function watch(blink: Blink) {
+/**
+ * A page that drives a Blink as Viewer does, and every cut it shows, with the
+ * time it showed it: each time the layer on screen changes, whatever changed it.
+ */
+function watch(blink: Blink, start: Comparison = HUBBLE_ROMAN) {
+  let comparison = start;
   const cuts: number[] = [];
+  const onScreen = () => sideLayer(blink.drawn(comparison), blink.showing);
+  const seeing = (now: number, change: () => void) => {
+    const before = onScreen();
+    change();
+    if (onScreen() !== before) cuts.push(now);
+  };
+  const compare = (next: Comparison, now: number) =>
+    seeing(now, () => {
+      blink.compared(comparison, next, now);
+      comparison = next;
+    });
   return {
     cuts,
+    onScreen,
     tick(now: number, ready = true) {
-      if (blink.tick(now, ready)) cuts.push(now);
+      seeing(now, () => blink.tick(now, ready));
     },
     press(press: BlinkPress, now: number, repeat = false) {
-      const before = blink.showing;
-      blink.press(press, now, repeat);
-      if (blink.showing !== before) cuts.push(now);
+      seeing(now, () => blink.press(press, now, repeat));
+    },
+    /** A side picker: `layer` on `side`. */
+    pick(side: Side, layer: LayerId, now: number) {
+      compare(withSideLayer(comparison, side, layer), now);
+    },
+    swap(now: number) {
+      compare(swapSides(comparison), now);
     },
   };
 }
@@ -134,20 +159,93 @@ describe('blink', () => {
 
   test('swapping sides keeps the same layer showing', () => {
     const blink = new Blink();
-    blink.press(show('right'), 0);
-    blink.swapped();
+    const page = watch(blink);
+    page.press(show('right'), 0);
+    page.swap(10);
     expect(blink.showing).toBe('left');
+    expect(page.onScreen()).toBe('roman');
     expect(blink.dueAt()).toBeNull();
+    expect(page.cuts).toEqual([0]);
   });
 
   test('a cut waiting when the sides swap goes to the layer it was asked for', () => {
     const blink = new Blink();
-    blink.press(show('right'), 0);
-    blink.press(show('left'), 10);
-    blink.swapped();
+    const page = watch(blink);
+    page.press(show('right'), 0);
+    page.press(show('left'), 10);
+    page.swap(20);
     expect(blink.showing).toBe('left');
-    blink.tick(MIN_CUT_GAP_MS, true);
+    page.tick(MIN_CUT_GAP_MS);
     expect(blink.showing).toBe('right');
+    expect(page.onScreen()).toBe('hubble');
+  });
+
+  test('a new layer on the side showing is a cut, and the screen keeps the old one until the cap allows it', () => {
+    const blink = new Blink();
+    const page = watch(blink);
+    page.pick('left', 'webb', 0);
+    expect(page.onScreen()).toBe('webb');
+    expect(blink.held).toBeNull();
+    page.pick('left', 'hubble', 10);
+    // Too soon after the last cut: Webb stays on screen, and the engine must keep drawing it.
+    expect(page.onScreen()).toBe('webb');
+    expect(blink.held).toBe('webb');
+    expect(blink.drawn({ ...HUBBLE_ROMAN, left: 'hubble' }).left).toBe('webb');
+    expect(blink.dueAt()).toBe(MIN_CUT_GAP_MS);
+    page.tick(MIN_CUT_GAP_MS - 1);
+    expect(page.onScreen()).toBe('webb');
+    page.tick(MIN_CUT_GAP_MS);
+    expect(page.onScreen()).toBe('hubble');
+    expect(blink.held).toBeNull();
+    expect(page.cuts).toEqual([0, MIN_CUT_GAP_MS]);
+    expect(blink.dueAt()).toBeNull();
+  });
+
+  test('picking back the layer still on screen drops the cut waiting for it', () => {
+    const blink = new Blink();
+    const page = watch(blink);
+    page.pick('left', 'webb', 0);
+    page.pick('left', 'hubble', 10);
+    page.pick('left', 'webb', 20);
+    expect(blink.held).toBeNull();
+    expect(blink.dueAt()).toBeNull();
+    page.tick(5000);
+    expect(page.cuts).toEqual([0]);
+  });
+
+  test('a new layer on the side out of sight is no cut', () => {
+    const blink = new Blink();
+    const page = watch(blink);
+    page.press(show('right'), 0);
+    page.pick('left', 'webb', 10);
+    expect(page.onScreen()).toBe('roman');
+    expect(blink.held).toBeNull();
+    expect(page.cuts).toEqual([0]);
+  });
+
+  test('a cut to the other side drops the layer a side was holding', () => {
+    const blink = new Blink();
+    const page = watch(blink);
+    page.press(show('right'), 0);
+    page.pick('right', 'webb', 10);
+    expect(blink.held).toBe('roman');
+    page.press(show('left'), 20);
+    page.tick(MIN_CUT_GAP_MS);
+    expect(page.onScreen()).toBe('hubble');
+    expect(blink.held).toBeNull();
+    page.press(show('right'), 2 * MIN_CUT_GAP_MS);
+    expect(page.onScreen()).toBe('webb');
+  });
+
+  test('a visitor flipping the showing side’s telescope as fast as they can still sees at most three cuts a second', () => {
+    const blink = new Blink();
+    const page = watch(blink);
+    for (let now = 0; now < 10_000; now += 5) {
+      page.pick('left', (now / 5) % 2 === 0 ? 'webb' : 'hubble', now);
+      page.tick(now);
+    }
+    expectWithinCap(page.cuts);
+    expect(page.cuts.length).toBeGreaterThan(20);
   });
 
   test('plays well under the cap', () => {
@@ -155,7 +253,7 @@ describe('blink', () => {
     expect(1000 / BLINK_INTERVAL_MS).toBeLessThanOrEqual(MAX_CUTS_PER_SECOND);
   });
 
-  test('no schedule of presses, ticks and tiles cuts more than three times in any second', () => {
+  test('no schedule of presses, picks, swaps, ticks and tiles cuts more than three times in any second', () => {
     // A small seeded generator, so a failure can be replayed.
     let seed = 7;
     const random = () => {
@@ -170,8 +268,10 @@ describe('blink', () => {
         now += random() < 0.3 ? 0 : Math.floor(random() * 120);
         const roll = random();
         if (roll < 0.1) page.press(TOGGLE, now);
-        else if (roll < 0.45) page.press(show(random() < 0.5 ? 'left' : 'right'), now);
-        else if (roll < 0.5) page.press(show('left'), now, true);
+        else if (roll < 0.35) page.press(show(random() < 0.5 ? 'left' : 'right'), now);
+        else if (roll < 0.4) page.press(show('left'), now, true);
+        else if (roll < 0.5) page.pick(random() < 0.5 ? 'left' : 'right', LAYER_IDS[Math.floor(random() * LAYER_IDS.length)]!, now);
+        else if (roll < 0.55) page.swap(now);
         else page.tick(now, random() < 0.8);
         const due = blink.dueAt();
         // The page wakes at the time blink asks for, as Viewer does.

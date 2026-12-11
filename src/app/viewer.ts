@@ -152,7 +152,7 @@ export class Viewer {
       resize: (width, height) => this.resize(width, height),
       frame: (now, dpr, upload) => this.frame(now, dpr, upload),
       restored: () => this.engine.contextRestored(),
-      plan: (width) => renderPlan(this.compare, this.blink.showing, this.engine.layers, width),
+      plan: (width) => renderPlan(this.compare && this.blink.drawn(this.compare), this.blink.showing, this.engine.layers, width),
     });
     this.engine.onInvalidate = this.invalidate;
     useViewerStore.setState({ surveyId: survey.id, phone: this.phone.matches });
@@ -205,7 +205,11 @@ export class Viewer {
     // arrived. A fresh clock, not the frame's: the update takes time, and a
     // cut that fell due during it must be made now or have a timer set for it.
     const ready = !loading && this.sidesReady();
-    if (this.compare?.mode === 'blink' && this.blink.tick(performance.now(), ready)) this.publishComparison();
+    if (this.compare?.mode === 'blink' && this.blink.tick(performance.now(), ready)) {
+      // A cut may drop the layer a held side kept drawing.
+      this.applyComparison();
+      this.publishComparison();
+    }
     this.wakeForBlink(ready);
     this.afterFrame();
     return moving || loading;
@@ -260,13 +264,11 @@ export class Viewer {
   /**
    * Show `layer` on one side of the comparison (withSideLayer). A layer on
    * the other side trades places, and blink keeps showing the layer it was.
+   * In blink a new layer on the side showing is a cut, and waits for the cap
+   * (Blink.compared).
    */
   setSideLayer(side: Side, layer: LayerId): void {
-    const compare = this.compare;
-    if (!compare) return;
-    const next = withSideLayer(compare, side, layer);
-    if (next.left === compare.right && next.right === compare.left) this.blink.swapped();
-    this.setComparison(next);
+    if (this.compare) this.setComparison(withSideLayer(this.compare, side, layer));
   }
 
   /**
@@ -321,9 +323,7 @@ export class Viewer {
 
   /** Trade the sides. The divider stays where it is, and blink keeps showing the same layer. */
   swapSides(): void {
-    if (!this.compare) return;
-    this.blink.swapped();
-    this.setComparison(swapSides(this.compare));
+    if (this.compare) this.setComparison(swapSides(this.compare));
   }
 
   /**
@@ -341,6 +341,7 @@ export class Viewer {
   blinkPress(press: BlinkPress, repeat = false): void {
     if (this.compare?.mode !== 'blink') return;
     if (!this.blink.press(press, performance.now(), repeat)) return;
+    this.applyComparison();
     this.publishComparison();
     this.wakeForBlink();
     this.invalidate();
@@ -351,8 +352,11 @@ export class Viewer {
    * address unless `write` is false.
    */
   private setComparison(next: Comparison | null, write = true): void {
-    if (next === this.compare) return;
-    if (next && !this.compare) this.blink = new Blink();
+    const was = this.compare;
+    if (next === was) return;
+    if (next && !was) this.blink = new Blink();
+    // Blink follows a swap, and holds the screen while a new layer on the side showing waits for the cap.
+    if (was?.mode === 'blink' && next?.mode === 'blink') this.blink.compared(was, next, performance.now());
     this.compare = next;
     this.applyComparison();
     this.publishComparison();
@@ -364,13 +368,15 @@ export class Viewer {
   /**
    * Give the engine the layers the view draws, both sides while comparing,
    * so tiles load for the side out of sight too and a cut or a drag finds
-   * them there. A phone that compares keeps fewer tiles, since it holds two
-   * layers' worth.
+   * them there, and in blink the layer a side still holds (Blink.held). A
+   * phone that compares keeps fewer tiles, since it holds two layers' worth.
    */
   private applyComparison(): void {
     const { compare } = this;
     if (compare?.mode !== 'blink') this.blink.stop();
-    this.engine.setLayers(compare ? comparedLayers(compare) : this.switchedOn);
+    const held = this.blink.held;
+    const sides = compare && comparedLayers(compare);
+    this.engine.setLayers(sides ? (held ? [...sides, held] : sides) : this.switchedOn);
     this.engine.setCompact(compare !== null && this.phone.matches);
   }
 
