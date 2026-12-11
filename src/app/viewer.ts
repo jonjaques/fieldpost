@@ -566,6 +566,8 @@ export class Viewer {
     this.applyComparison();
     this.publishComparison(true);
     this.wakeForBlink();
+    // A notice about the address left behind says nothing true of this one.
+    this.clearNotice();
     if (next.compareRefused) this.showNotice(COMPARE_REFUSED);
     // The same reading as the constructor's: no coordinates means the home view.
     this.address.reopened({
