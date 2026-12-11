@@ -18,7 +18,7 @@ import {
 import { isCompareMode } from '../../shared/compare';
 import { SURVEYS } from '../viewer/surveys';
 import { modesFor } from './compare';
-import { LinkCopied } from './LinkCopied';
+import { LinkCopied, useLinkCopiedPlacement } from './LinkCopied';
 import { useViewer, useViewerStore } from './viewer';
 
 function Tip({ label, children }: { label: ReactNode; children: ReactElement }) {
@@ -59,6 +59,7 @@ export function Toolbar() {
   // On phones the backdrop picker stands upright, leaving the image panel
   // beside it room for the full lockup.
   const narrow = useMediaQuery('(max-width: 639px)');
+  const linkCopied = useLinkCopiedPlacement();
   const copied = useViewerStore((state) => state.copiedUrl !== null);
   // Set when the clipboard refused the link, so it can be copied by hand.
   const [manualUrl, setManualUrl] = useState<string | null>(null);
@@ -66,7 +67,15 @@ export function Toolbar() {
   const picker = useRef<HTMLDivElement>(null);
 
   return (
-    <div data-compare-cover="right" className="pointer-events-auto flex flex-col items-end gap-2">
+    // On a short wide screen the zoom controls stand beside the stack rather
+    // than under it. In one column, with Compare's controls open on a coarse
+    // pointer, they reach about 410px, so a phone held sideways pushed the zoom
+    // controls over the attribution and, in a browser with its bars, off the
+    // screen. Side by side they need about 250px.
+    <div
+      data-compare-cover="right"
+      className="pointer-events-auto flex flex-col items-end gap-2 short:flex-row-reverse short:items-start"
+    >
       {/* Backdrop and link share one width, so the link reads as a peer of the
           backdrop picker rather than a fourth zoom button. */}
       <div className="flex flex-col items-stretch gap-2">
@@ -116,7 +125,7 @@ export function Toolbar() {
             {copied ? <CheckIcon /> : <LinkIcon />}
             <span>{narrow ? 'Copy link' : 'Copy link to view'}</span>
           </Button>
-          {!narrow && <LinkCopied placement="beside" />}
+          {linkCopied === 'beside' && <LinkCopied placement="beside" />}
           {/* Overlays the zoom controls rather than widening the column, which
               would squeeze the image panel beside it on phones. */}
           {manualUrl && (

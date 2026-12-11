@@ -4,6 +4,14 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * A wide screen too short to stack the whole toolbar in one column, such as a
+ * phone held sideways or a short window. Narrow screens are left out, because
+ * the panel takes the width beside the toolbar there. LINK_COPIED_IN_STACK
+ * (LinkCopied.tsx) uses the same height.
+ */
+@custom-variant short (@media (min-width: 40rem) and (max-height: 33.75rem));
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: var(--fp-sans);
