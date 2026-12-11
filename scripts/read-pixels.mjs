@@ -1,5 +1,5 @@
 /**
- * Read rectangles of pixels as 8-bit grey, from a master or from a Deep Zoom
+ * Read rectangles of pixels as 8-bit gray, from a master or from a Deep Zoom
  * pyramid level. scripts/esa-offsets.ts drives it.
  *
  * This runs under Node, not bun: sharp 0.35 hangs on its first call under

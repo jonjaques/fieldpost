@@ -40,7 +40,7 @@ const records = (JSON.parse(await Bun.file(recordsPath).text()) as EsaObservatio
   (r) => named.length === 0 || named.includes(r.id) || named.includes(r.archiveId),
 );
 
-interface Grey {
+interface Gray {
   data: Uint8Array;
   width: number;
   height: number;
@@ -202,7 +202,7 @@ interface Transform {
  * around it, less the mean of a ring 3 pixels out, clipped to 0..50 so a few
  * very bright stars cannot outvote the rest.
  */
-function starResponse({ data, width, height }: Grey): (x: number, y: number) => number {
+function starResponse({ data, width, height }: Gray): (x: number, y: number) => number {
   return (fx, fy) => {
     const x = Math.round(fx);
     const y = Math.round(fy);
@@ -215,7 +215,7 @@ function starResponse({ data, width, height }: Grey): (x: number, y: number) => 
 }
 
 /** The centroid of the brightest point-like peak within `radius` pixels, or null. */
-function peakNear({ data, width, height }: Grey, [cx, cy]: Point, radius: number): Point | null {
+function peakNear({ data, width, height }: Gray, [cx, cy]: Point, radius: number): Point | null {
   const r = Math.max(1, Math.ceil(radius));
   let best: { x: number; y: number; v: number } | undefined;
   for (let y = Math.round(cy) - r; y <= Math.round(cy) + r; y++) {
@@ -288,7 +288,7 @@ function norm(v: Vec3): Vec3 {
  * ring 4 pixels out, centroided over 3 x 3. Highest contrast first.
  * Pixels next to zero (a mosaic's black padding) are skipped.
  */
-function findStars({ data, width, height }: Grey): [number, number][] {
+function findStars({ data, width, height }: Gray): [number, number][] {
   const at = (x: number, y: number) => data[y * width + x]!;
   const ring: [number, number][] = [];
   for (let i = 0; i < 16; i++) ring.push([Math.round(4 * Math.cos((i * Math.PI) / 8)), Math.round(4 * Math.sin((i * Math.PI) / 8))]);
@@ -340,7 +340,7 @@ function findStars({ data, width, height }: Grey): [number, number][] {
   return found.sort((a, b) => b.contrast - a.contrast).map(({ x, y }) => [x, y]);
 }
 
-async function readPixels(jobs: Job[]): Promise<Grey[]> {
+async function readPixels(jobs: Job[]): Promise<Gray[]> {
   const dir = await mkdtemp(join(tmpdir(), 'fieldpost-pixels-'));
   try {
     await Bun.write(join(dir, 'jobs.json'), JSON.stringify(jobs));
