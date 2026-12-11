@@ -10,7 +10,8 @@
  *
  * Reads    https://esahubble.org/images/<archive id>/api/json/ (esawebb.org for Webb)
  *          and the full-size original TIFF it lists
- * Writes   data/originals/esa/<archive id>.json and .tif   (resumable, checked against ESA's checksum)
+ * Writes   data/originals/esa/<archive id>.json and .tif   (resumable, checked against ESA's length and checksum,
+ *                                                           and fetched again once from the start when a check fails)
  *          shared/esa-observations.json                   (one record per image)
  *          data/tiles/<id>/<level>/<col>_<row>.webp        (skipped when the folder exists, unless --recut)
  *
@@ -25,11 +26,12 @@
  * own page contradicts, checked against Roman's stars.
  */
 import { existsSync } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PyramidSource, TanWcs } from '../shared/catalog';
 import { cutPyramid, megabytes, pyramidFor } from './cut-pyramid';
+import { checkedMaster } from './esa-master';
 import {
   avmFromFeed,
   avmFromXmp,
@@ -271,17 +273,18 @@ async function prepare(image: (typeof IMAGES)[number], id: string): Promise<{ re
   if (!original) throw new Error('ESA lists no full-size original');
   const master = join(ORIGINALS, `${image.archiveId}.tif`);
   if (!original.URL.endsWith('.tif')) throw new Error(`the original is ${original.URL}, not a TIFF`);
-  const have = existsSync(master) ? (await stat(master)).size : 0;
-  if (have !== original.FileSize) await download(original.URL, master, { resume: true });
-
-  const bytes = new Uint8Array(await Bun.file(master).arrayBuffer());
-  if (original.FileSize !== undefined && bytes.byteLength !== original.FileSize) {
-    throw new Error(`the master is ${bytes.byteLength} bytes, ESA lists ${original.FileSize}`);
-  }
-  if (original.Checksum) {
-    const sum = new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
-    if (sum !== original.Checksum) throw new Error(`the master's SHA-256 is ${sum}, ESA lists ${original.Checksum}`);
-  }
+  const bytes = await checkedMaster(
+    { size: original.FileSize, checksum: original.Checksum },
+    {
+      size: async () => (existsSync(master) ? (await stat(master)).size : 0),
+      fetch: (resume) => download(original.URL, master, { resume }),
+      read: async () => new Uint8Array(await Bun.file(master).arrayBuffer()),
+      discard: async (reason) => {
+        console.log(`  deleting the master to fetch it again: ${reason}`);
+        await rm(master, { force: true });
+      },
+    },
+  );
   const { width, height } = tiffSize(bytes);
   const listed = original.Dimensions;
   if (listed && (listed[0] !== width || listed[1] !== height)) {
