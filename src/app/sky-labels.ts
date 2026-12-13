@@ -24,11 +24,25 @@ const BELOW_RING = 6;
 const GAP = 4;
 /** Farther than half a small phone's width, a tag can look like it names another field. */
 const MAX_REACH = 160;
+/**
+ * How much farther a spot above or to the left of a ring's center counts than
+ * its mirror image below or to the right. The two are the same distance from
+ * the center, so without a preference rounding picked one on some frames and
+ * the other on the rest, and a name the panel had pushed aside blinked between
+ * them while the sky moved.
+ */
+const LEAN = 1.25;
+
+/** An offset from a ring's center along one axis, stretched where it points up or left. */
+function lean(offset: number): number {
+  return offset < 0 ? offset * LEAN : offset;
+}
 
 /**
  * Find the nearest open spot for the whole target. A tag can slide up or
  * down toward its ring until it meets the edge of an obstacle or the stage.
- * At each such height a left-to-right scan gives the open intervals.
+ * At each such height a left-to-right scan gives the open intervals. Of two
+ * spots as near as each other, the one below or to the right wins (LEAN).
  */
 function placeTag(
   { x, y, diameter }: Marker,
@@ -44,7 +58,7 @@ function placeTag(
   let distance = Infinity;
   for (const top of tops) {
     if (top < GAP || top + height > view.height - GAP) continue;
-    const dy = top + height / 2 - y;
+    const dy = lean(top + height / 2 - y);
     if (dy * dy >= distance) continue;
     let start = GAP;
     for (let i = 0; i <= occupied.length; i++) {
@@ -53,7 +67,7 @@ function placeTag(
       const end = Math.min(view.width, box?.left ?? view.width) - GAP;
       if (start + width <= end) {
         const left = Math.min(end - width, Math.max(start, x - width / 2));
-        const dx = left + width / 2 - x;
+        const dx = lean(left + width / 2 - x);
         if (top === below && Math.abs(dx) < 0.01) return { left, top, right: left + width, bottom: top + height };
         const next = dx * dx + dy * dy;
         if (next < distance) {
