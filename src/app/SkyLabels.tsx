@@ -68,6 +68,15 @@ export function SkyLabels({ compact }: { compact: boolean }) {
     // here, even when a pan calls the frame listener sixty times a second.
     const observer = new ResizeObserver(measure);
     for (const node of [stage, ...plates, ...labels.map(({ tag }) => tag)]) observer.observe(node, { box: 'border-box' });
+    // The compare view's floating handle and side labels are covers that move
+    // without resizing: a drag, a key, a tap on a label, the panel opening and
+    // a longer date all reach them as a new inline `left`, some of them a
+    // commit after the resize that caused it. Measure when that changes. A
+    // pan leaves it alone, so it costs no layout read.
+    const moved = new MutationObserver(measure);
+    for (const node of overlays) {
+      if (node.dataset.skyCover === 'compare') moved.observe(node, { attributes: true, attributeFilter: ['style'] });
+    }
 
     const unsubscribe = viewer.engine.onFrame((view) => {
       const markers = skyLabels(view, viewer.engine.layers, sizes, covers);
@@ -91,6 +100,7 @@ export function SkyLabels({ compact }: { compact: boolean }) {
     return () => {
       unsubscribe();
       observer.disconnect();
+      moved.disconnect();
     };
   }, [viewer, mode, phone, compact]);
 

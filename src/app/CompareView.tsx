@@ -27,6 +27,15 @@ const LABELS_TOP = 22 + 38;
  */
 const COMPARE_COVER = 'data-compare-cover';
 
+/**
+ * Marks what sky labels keep clear of (SkyLabels). In a row of its own the
+ * whole row is marked. Floating, each control is marked instead, so a name
+ * avoids the handle and the side labels and not the empty strip of sky
+ * between them and the panels. They move by their inline `left`, which
+ * SkyLabels watches, since moving resizes nothing.
+ */
+const skyCover = (marked: boolean) => (marked ? { 'data-sky-cover': 'compare' } : undefined);
+
 /** Describes what a tap on a side's label does, for assistive tech. */
 const WHOLE_VIEW_HINT_ID = 'whole-view-hint';
 
@@ -115,7 +124,7 @@ function Controls({ compare, compact }: { compare: Comparison; compact: boolean 
     // Measured before anything shows, so the labels never flash in the wrong place.
     <div
       ref={stage}
-      data-sky-cover="compare"
+      {...skyCover(!floating)}
       className={cn(
         'pointer-events-none shrink-0',
         floating
@@ -128,6 +137,7 @@ function Controls({ compare, compact }: { compare: Comparison; compact: boolean 
       {compare.mode === 'fade' && (
         <div
           aria-hidden
+          {...skyCover(floating)}
           className={cn('absolute h-0.5 -translate-y-1/2 bg-foreground/60', floating ? 'top-5.5' : 'top-4.5', KEYLINE)}
           style={{ left: track.start, width: Math.max(0, travel) }}
         />
@@ -276,6 +286,7 @@ function Handle({ compare, travel, left, floating }: HandlePosition & { compare:
       onPointerCancel={onPointerEnd}
       onLostPointerCapture={onPointerEnd}
       onKeyDown={onKeyDown}
+      {...skyCover(floating)}
       className={cn(handleStyle(floating), 'cursor-ew-resize touch-none')}
       style={{ left }}
     >
@@ -313,6 +324,7 @@ function BlinkButton({ left, floating }: HandlePosition) {
       onClick={() => viewer.blinkPress({ kind: 'toggle' })}
       onKeyDown={(event) => pressByKey(event, viewer, { kind: 'toggle' })}
       onKeyUp={cancelSpaceClick}
+      {...skyCover(floating)}
       className={cn(handleStyle(floating), 'cursor-pointer transition-[background-color] hover:bg-accent')}
       style={{ left }}
     >
@@ -352,6 +364,7 @@ function SideLabel({
       onClick={() => viewer.showSide(side)}
       onKeyDown={blinking ? (event) => pressByKey(event, viewer, { kind: 'show', side }) : undefined}
       onKeyUp={blinking ? cancelSpaceClick : undefined}
+      {...skyCover(position !== undefined)}
       className={cn(
         'pointer-events-auto flex cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold text-foreground transition-[background-color] focus-ring hover:bg-accent',
         'aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90',
