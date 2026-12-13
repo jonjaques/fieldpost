@@ -9,6 +9,7 @@ import { ImagePanel } from './ImagePanel';
 import { LinkCopied } from './LinkCopied';
 import { Readout, ViewDetails } from './Readout';
 import { SkyLabels } from './SkyLabels';
+import { skyLabelsClear } from './sky-labels';
 import { SkyStatus } from './SkyStatus';
 import { STAGE_KEYS_ID, StageAnnouncer } from './StageAnnouncer';
 import { Toolbar, ZoomControls } from './Toolbar';
@@ -22,7 +23,9 @@ export function App() {
   const compact = useMediaQuery(COMPACT_QUERY);
   // A close-up on a phone can put three nested field names over the same
   // nebula. The panel still lists every observation while inspecting one.
-  const inspecting = useViewerStore((state) => !!state.frame?.activeImageId && (compact || !!state.compare));
+  const inspecting = useViewerStore((state) =>
+    skyLabelsClear({ selected: !!state.frame?.activeImageId, compact, comparing: !!state.compare }),
+  );
 
   useEffect(() => {
     if (!stage.current || !canvas.current) return;

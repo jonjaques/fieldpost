@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { FOOTPRINTS, homeView, skyLabel } from '../shared/footprint';
 import { ALL_LAYERS } from '../shared/layers';
-import { skyLabels, type Box } from '../src/app/sky-labels';
+import { skyLabels, skyLabelsClear, type Box } from '../src/app/sky-labels';
 import { vecToRadec } from '../src/sky/coords';
 import { SkyView } from '../src/viewer/view';
 
@@ -284,4 +284,25 @@ test('a name keeps its spot when its label starts to fade beside clearer ones', 
   for (let i = 1; i < frames.length; i++) {
     expect(shifts(frames[i - 1]!, frames[i]!).get(fading), `frame ${i}`).toBeLessThan(8);
   }
+});
+
+describe('when the sky labels clear away', () => {
+  const wide = { selected: false, compact: false, comparing: false };
+
+  test('never before an observation is selected, whatever the layout', () => {
+    expect(skyLabelsClear(wide)).toBe(false);
+    expect(skyLabelsClear({ ...wide, compact: true })).toBe(false);
+    expect(skyLabelsClear({ ...wide, comparing: true })).toBe(false);
+    expect(skyLabelsClear({ ...wide, compact: true, comparing: true })).toBe(false);
+  });
+
+  test('not on a wide screen that shows one image whole', () => {
+    expect(skyLabelsClear({ ...wide, selected: true })).toBe(false);
+  });
+
+  test('once an observation is selected in the compact layout or in a comparison', () => {
+    expect(skyLabelsClear({ ...wide, selected: true, compact: true })).toBe(true);
+    expect(skyLabelsClear({ ...wide, selected: true, comparing: true })).toBe(true);
+    expect(skyLabelsClear({ selected: true, compact: true, comparing: true })).toBe(true);
+  });
 });

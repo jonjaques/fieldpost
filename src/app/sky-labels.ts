@@ -194,3 +194,15 @@ export function skyLabels(
   for (const { marker } of fields) marker.leader = leader(marker);
   return new Map(fields.map(({ footprint, marker }) => [footprint.image.id, marker]));
 }
+
+/**
+ * Whether the sky labels clear away to leave an image in view. They do once
+ * the view is in an observation, in the compact layout or while comparing:
+ * a close-up there can put three nested fields' names over the one nebula the
+ * visitor came to see, with little screen to spare around them. On a wide
+ * screen that is not comparing they stay, and before an observation is
+ * selected they always show, since they are what a visitor aims for.
+ */
+export function skyLabelsClear(state: { selected: boolean; compact: boolean; comparing: boolean }): boolean {
+  return state.selected && (state.compact || state.comparing);
+}

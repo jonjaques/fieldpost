@@ -44,7 +44,7 @@ Precision: a Roman pixel is 0.11 arcseconds, about 5e-7 radians, which is past w
 
 At 960 by 640 or larger, the observation panel and toolbar occupy the top corners. Below either dimension, [App](src/app/App.tsx) keeps a compact row at each edge. The top left opens the observations and About. Choosing an image closes the list, and opening it again reveals that image's details. The link and Compare stay at the top right beside View settings, which holds the backdrop and, while comparing, the mode, side pickers, Swap and caption.
 
-The field angle opens the full [readout](src/app/Readout.tsx). Credits opens the attribution for the layers drawn and the current backdrop. Zoom and Home stay at the bottom right. Status appears under the header so loading a tile cannot move the comparison controls. On compact screens and in comparisons, sky labels clear away once an observation is selected so the nested fields' names leave the image visible.
+The field angle opens the full [readout](src/app/Readout.tsx). Credits opens the attribution for the layers drawn and the current backdrop. Zoom and Home stay at the bottom right. Status appears under the header so loading a tile cannot move the comparison controls. On compact screens and in comparisons, sky labels clear away once an observation is selected so the nested fields' names leave the image visible ([skyLabelsClear](src/app/sky-labels.ts)).
 
 ### Layers
 
