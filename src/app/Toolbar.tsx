@@ -62,6 +62,15 @@ const PANEL_BUTTON =
 const PANEL_PRESSED =
   'w-full rounded-lg border-primary bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-primary/90 dark:hover:bg-primary/90 hover:text-primary-foreground focus-visible:shadow-[inset_0_0_0_2px_var(--background),0_0_0_5px_var(--background)]';
 
+/**
+ * Compare pressed inside the compact tool group: the same coral fill, with no
+ * panel of its own. The hover is restated here too, since the ghost's
+ * dark:hover would otherwise outrank the fill and leave Night Ink text on
+ * dark gray.
+ */
+const TOOL_PRESSED =
+  'aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 dark:aria-pressed:hover:bg-primary/90 aria-pressed:focus-visible:shadow-[inset_0_0_0_2px_var(--background),0_0_0_5px_var(--background)]';
+
 const TOOL_GROUP = 'pointer-events-auto flex items-center rounded-lg border bg-card p-0.5 shadow-lg shadow-black/40';
 
 /** Keep sharing and comparison one press away, even when the choices move into View settings. */
@@ -132,12 +141,7 @@ export function Toolbar({ compact }: { compact: boolean }) {
               variant="ghost"
               aria-pressed={comparing}
               onClick={() => (comparing ? viewer.stopComparing() : viewer.startComparing())}
-              className={cn(
-                shape,
-                compact
-                  ? 'aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:focus-visible:shadow-[inset_0_0_0_2px_var(--background),0_0_0_5px_var(--background)]'
-                  : comparing ? PANEL_PRESSED : PANEL_BUTTON,
-              )}
+              className={cn(shape, compact ? TOOL_PRESSED : comparing ? PANEL_PRESSED : PANEL_BUTTON)}
             >
               <Columns2Icon className={compact ? 'max-[359px]:hidden' : undefined} />
               <span>{COMPARE_CONTROL}</span>
