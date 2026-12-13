@@ -1,4 +1,4 @@
-import { FOOTPRINTS, skyLabel, type Viewport } from '../../shared/footprint';
+import { FOOTPRINTS, labelFade, nested, skyLabel, type Footprint, type Viewport } from '../../shared/footprint';
 import type { LayerSet } from '../../shared/layers';
 import type { SkyView } from '../viewer/view';
 
@@ -92,15 +92,45 @@ function leader({ x, y, diameter, tag }: Marker): string | null {
   return `M${x + (endX - x) * scale} ${y + (endY - y) * scale}L${endX} ${endY}`;
 }
 
-/** The rings and the hit areas of their name tags for one frame. */
+/** A field with a sky label in this frame, and the sky its ring keeps names out of. */
+interface Field {
+  footprint: Footprint;
+  marker: Marker;
+  /** The ring's bounding square. The field's own name stays out of all of it. */
+  ring: Box;
+  /** The part of that square other fields' names stay out of. */
+  hold: Box;
+}
+
+function square(x: number, y: number, half: number): Box {
+  return { left: x - half, top: y - half, right: x + half, bottom: y + half };
+}
+
+/**
+ * The rings and the hit areas of their name tags for one frame, by image id
+ * in catalog order. A marker's `tag` is null when its name has no room within
+ * reach of its ring, or when the ring's center is off the stage.
+ *
+ * The result follows from the arguments alone. It is built to change little
+ * from one frame of a pan or a zoom to the next:
+ *
+ * - Names take their spots in catalog order whatever their prominence, so two
+ *   names do not trade spots when one grows clearer than the other.
+ * - A field and a field nested in it (nested) do not push each other's names.
+ *   One label fades in as the other fades out, so where they overlap the
+ *   visitor sees a cross-fade, and a name inside a fading ring sits under its
+ *   own ring from the first frame instead of out past the larger one's rim.
+ * - A ring holds other names off less and less as it grows past a marker and
+ *   fades (labelFade), down to nothing. A ring too faint to see pushes no
+ *   name around, and no name jumps on the frame it goes.
+ */
 export function skyLabels(
   view: SkyView,
   layers: LayerSet,
   sizes: ReadonlyMap<string, Viewport>,
   covers: readonly Box[],
 ): Map<string, Marker> {
-  const markers = new Map<string, Marker>();
-  const occupied = [...covers];
+  const fields: Field[] = [];
   for (const footprint of FOOTPRINTS) {
     const at = view.worldToScreen(footprint.center);
     if (!at) continue;
@@ -110,44 +140,57 @@ export function skyLabels(
     const diameter = Math.max(18, radius * 1.5);
     const r = diameter / 2;
     if (x + r < 0 || y + r < 0 || x - r > view.width || y - r > view.height) continue;
-    markers.set(footprint.image.id, { x, y, diameter, prominence, tag: null, leader: null });
-    occupied.push({ left: x - r, top: y - r, right: x + r, bottom: y + r });
+    // The fade here is the ring's own, not the wait for a larger field's label:
+    // a ring that is fading in already holds its full square, so the names
+    // around it are settled before anyone can see them.
+    const hold = r * labelFade(footprint, view).prominence;
+    fields.push({
+      footprint,
+      marker: { x, y, diameter, prominence, tag: null, leader: null },
+      ring: square(x, y, r),
+      hold: square(x, y, hold),
+    });
   }
 
-  // Give the clearest names first pick, in catalog order. When the credits
-  // crowd a cluster, try once more from the bottom up so the fields there
-  // get first pick of the little room left beside them.
-  const names = [...markers].filter(([, { x, y }]) => x >= 0 && y >= 0 && x <= view.width && y <= view.height);
+  // First in catalog order. When the credits crowd a cluster, try once more
+  // from the bottom up so the fields there get first pick of the little room
+  // left beside them.
+  const names = fields.filter(({ marker: { x, y } }) => x >= 0 && y >= 0 && x <= view.width && y <= view.height);
   let bestCount = -1;
   let bestReach = Infinity;
   for (const bottomFirst of [false, true]) {
-    const boxes = [...occupied];
-    const tags = new Map<string, Box>();
+    if (bottomFirst) names.sort((a, b) => b.marker.y - a.marker.y);
+    const tags = new Map<Field, Box>();
     let reach = 0;
-    names.sort(([, a], [, b]) => b.prominence - a.prominence || (bottomFirst ? b.y - a.y : 0));
-    for (const [id, marker] of names) {
-      const size = sizes.get(id);
+    for (const field of names) {
+      const size = sizes.get(field.footprint.image.id);
       if (!size) continue;
-      const tag = placeTag(marker, size, view, boxes);
+      const boxes = [...covers, field.ring];
+      for (const other of fields) {
+        if (other === field || nested(other.footprint, field.footprint)) continue;
+        boxes.push(other.hold);
+        const taken = tags.get(other);
+        if (taken) boxes.push(taken);
+      }
+      const tag = placeTag(field.marker, size, view, boxes);
       if (!tag) continue;
-      const { x, y } = marker;
+      const { x, y, diameter } = field.marker;
       // A large ring can grow past MAX_REACH while fading. Only the space beyond its rim counts.
       const dx = Math.max(tag.left - x, x - tag.right, 0);
       const dy = Math.max(tag.top - y, y - tag.bottom, 0);
-      const gap = Math.hypot(dx, dy) - marker.diameter / 2;
+      const gap = Math.hypot(dx, dy) - diameter / 2;
       if (gap > MAX_REACH) continue;
       reach = Math.max(reach, gap);
-      tags.set(id, tag);
-      boxes.push(tag);
+      tags.set(field, tag);
     }
     if (tags.size > bestCount || (tags.size === bestCount && reach < bestReach)) {
-      for (const [id, marker] of names) marker.tag = tags.get(id) ?? null;
+      for (const field of names) field.marker.tag = tags.get(field) ?? null;
       bestCount = tags.size;
       bestReach = reach;
     }
     // One touch target away or closer is near enough to skip the second pass.
     if (tags.size === names.length && reach < 44) break;
   }
-  for (const marker of markers.values()) marker.leader = leader(marker);
-  return markers;
+  for (const { marker } of fields) marker.leader = leader(marker);
+  return new Map(fields.map(({ footprint, marker }) => [footprint.image.id, marker]));
 }

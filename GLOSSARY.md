@@ -38,6 +38,10 @@ _Avoid_: handle, grip, drag handle
 The order observations are drawn in where they overlap, bottom to top: by the layer order, then the larger footprint under the smaller. The selected observation follows it too.
 _Avoid_: z-order, depth
 
+**Nested**:
+Two observations are nested when the smaller one's center lies inside the larger one's footprint. The smaller one's sky label waits for the larger one's to fade, so the two are never both clear, and neither pushes the other's name aside.
+_Avoid_: child, contained, overlapping
+
 **Backdrop**:
 The all-sky survey drawn behind the observations.
 _Avoid_: background, base map

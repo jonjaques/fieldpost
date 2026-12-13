@@ -6,6 +6,7 @@ import {
   framingView,
   homeView,
   labelFade,
+  nested,
   observationAt,
   skyLabel,
   stackFor,
@@ -264,5 +265,27 @@ describe('sky labels', () => {
     view.set(homeView(view));
     expect(prominence(orion, on('hubble', 'webb'))).toBe(0);
     expect(prominence(hubbleWide, on('hubble', 'webb'))).toBe(1);
+  });
+
+  test('two observations are nested when the smaller one lies inside the larger, whichever is asked first', () => {
+    expect(nested(orion, hubbleWide, stack)).toBe(true);
+    expect(nested(hubbleWide, orion, stack)).toBe(true);
+    // Two levels down counts too.
+    expect(nested(hubbleSmall, orion, stack)).toBe(true);
+    // The Webb frame beside the center is inside Roman's field but not inside Hubble's mosaic.
+    expect(nested(webbAside, orion, stack)).toBe(true);
+    expect(nested(webbAside, hubbleWide, stack)).toBe(false);
+    expect(nested(orion, orion, stack)).toBe(false);
+  });
+
+  test('the labels of two nested observations are never both clear', () => {
+    for (let fov = 40; fov > 0.05; fov *= 0.9) {
+      view.set({ ra, dec, fov });
+      for (const a of stack) {
+        for (const b of stack) {
+          if (nested(a, b, stack)) expect(prominence(a) + prominence(b)).toBeLessThanOrEqual(1 + 1e-9);
+        }
+      }
+    }
   });
 });

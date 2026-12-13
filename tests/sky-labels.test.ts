@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { FOOTPRINTS, homeView, skyLabel } from '../shared/footprint';
 import { ALL_LAYERS } from '../shared/layers';
 import { skyLabels, type Box } from '../src/app/sky-labels';
+import { vecToRadec } from '../src/sky/coords';
 import { SkyView } from '../src/viewer/view';
 
 const fields = FOOTPRINTS.filter(({ image }) => image.layer === 'roman');
@@ -23,8 +24,9 @@ function sizes(touch: boolean, narrow = false) {
     ['fornax-a', 68],
     ['abell-3128', 78],
   ]);
-  return new Map(fields.map(({ image }) => {
-    const text = widths.get(image.id) ?? 100;
+  return new Map(FOOTPRINTS.map(({ image }) => {
+    // Hubble's and Webb's names carry the telescope after the title, so they run wider.
+    const text = widths.get(image.id) ?? 60 + image.title.length * 7;
     const width = narrow ? Math.min(text, 112) : text + (touch ? 16 : 0);
     const height = touch ? 44 : text > width ? 36 : 20;
     return [image.id, { width, height }] as const;
@@ -205,4 +207,81 @@ describe('a name pushed off its place keeps to one side of its ring', () => {
       last = markers;
     }
   });
+});
+
+/** The sky labels on each frame of a zoom in on a field's center, every frame 1.5% closer than the last. */
+function zoom(id: string, width: number, height: number, from: number, to: number): Markers[] {
+  const [ra, dec] = vecToRadec(FOOTPRINTS.find(({ image }) => image.id === id)!.center);
+  const view = new SkyView();
+  view.resize(width, height);
+  const frames: Markers[] = [];
+  for (let fov = from; fov >= to; fov *= 0.985) {
+    view.set({ ra, dec, fov });
+    frames.push(skyLabels(view, ALL_LAYERS, sizes(false), []));
+  }
+  return frames;
+}
+
+describe('zooming in on Orion', () => {
+  // Roman's field holds Hubble's mosaic of the nebula, and Webb's image lies beside that one.
+  const hubble = 'hubble-heic0601a';
+  const webb = 'webb-potm2605a';
+
+  test("a name inside Roman's field sits under its own ring while Roman's ring fades around it", () => {
+    let fading = 0;
+    for (const markers of zoom('orion', 1280, 800, 15.5, 7)) {
+      const outer = markers.get('orion');
+      const inner = markers.get(hubble);
+      if (!outer || !inner) continue;
+      fading++;
+      // The larger ring really does surround the smaller one's place.
+      expect(outer.diameter).toBeGreaterThan(90);
+      expect(Math.hypot(inner.x - outer.x, inner.y - outer.y)).toBeLessThan(outer.diameter / 4);
+      expect(inner.prominence).toBeCloseTo(1 - outer.prominence);
+      expect(inner.tag!.top).toBeCloseTo(inner.y + inner.diameter / 2 + 6);
+      expect((inner.tag!.left + inner.tag!.right) / 2).toBeCloseTo(inner.x);
+      expect(inner.leader).toBeNull();
+    }
+    expect(fading).toBeGreaterThan(40);
+  });
+
+  test('no name jumps while one label fades out and the ones inside it fade in', () => {
+    // From before Roman's label starts to fade to after Hubble's has gone.
+    const frames = zoom('orion', 1280, 800, 15.5, 1.8);
+    const seen = new Set<string>();
+    for (let i = 1; i < frames.length; i++) {
+      for (const [id, moved] of shifts(frames[i - 1]!, frames[i]!)) {
+        seen.add(id);
+        expect(moved, `${id} on frame ${i}`).toBeLessThan(8);
+      }
+    }
+    expect([...seen].sort()).toEqual([hubble, 'hubble-opo9545a1', 'orion', webb]);
+  });
+
+  test('a ring that has faded away takes no name with it', () => {
+    const frames = zoom('orion', 1920, 1080, 5, 1.8);
+    let gone = 0;
+    for (let i = 1; i < frames.length; i++) {
+      const before = frames[i - 1]!;
+      const after = frames[i]!;
+      if (!before.has(hubble) || after.has(hubble)) continue;
+      gone++;
+      // Until its last frame the ring kept Webb's name out of its square.
+      expect(before.get(hubble)!.prominence).toBeLessThan(0.1);
+      for (const [id, moved] of shifts(before, after)) expect(moved, id).toBeLessThan(8);
+    }
+    expect(gone).toBe(1);
+  });
+});
+
+test('a name keeps its spot when its label starts to fade beside clearer ones', () => {
+  // Hubble's wide view of the galactic center shares the middle of Roman's field with two of Webb's images.
+  const fading = 'hubble-opo0902b';
+  const frames = zoom('galactic-center', 1024, 768, 4.6, 4.1);
+  expect(frames[0]!.get(fading)!.prominence).toBe(1);
+  expect(frames.at(-1)!.get(fading)!.prominence).toBeLessThan(1);
+  for (const beside of ['webb-weic2328a', 'webb-weic2520a']) expect(frames.at(-1)!.get(beside)!.prominence).toBe(1);
+  for (let i = 1; i < frames.length; i++) {
+    expect(shifts(frames[i - 1]!, frames[i]!).get(fading), `frame ${i}`).toBeLessThan(8);
+  }
 });
