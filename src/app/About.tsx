@@ -1,7 +1,9 @@
 import { InfoIcon } from 'lucide-react';
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
+  PopoverClose,
   PopoverContent,
   PopoverDescription,
   PopoverHeader,
@@ -18,6 +20,7 @@ const HAS_ESA = CATALOG_LAYERS.some((layer) => layer !== 'roman');
 
 /** What Fieldpost is, how to move around, and where the pictures come from. */
 export function About() {
+  const popup = useRef<HTMLDivElement>(null);
   return (
     <Popover>
       <PopoverTrigger
@@ -28,13 +31,18 @@ export function About() {
         }
       />
       <PopoverContent
+        ref={popup}
+        initialFocus={popup}
         align="start"
         sideOffset={8}
         tabIndex={0}
-        className="focus-ring w-80 max-h-[calc(var(--available-height)-env(safe-area-inset-bottom))] max-w-[min(var(--available-width),100vw-2rem)] overflow-y-auto overscroll-contain wrap-anywhere"
+        className="focus-ring w-80 max-w-[min(var(--available-width),100vw-2rem)] wrap-anywhere"
       >
         <PopoverHeader>
-          <PopoverTitle>{DESCRIPTOR}</PopoverTitle>
+          <div className="flex items-start gap-1">
+            <PopoverTitle>{DESCRIPTOR}</PopoverTitle>
+            <PopoverClose label="Close About" />
+          </div>
           <PopoverDescription>{ABOUT}</PopoverDescription>
         </PopoverHeader>
         <Separator />

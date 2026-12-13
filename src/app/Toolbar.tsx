@@ -1,13 +1,23 @@
-import { ArrowLeftRightIcon, CheckIcon, Columns2Icon, HouseIcon, LinkIcon, MinusIcon, PlusIcon } from 'lucide-react';
+import {
+  ArrowLeftRightIcon,
+  CheckIcon,
+  Columns2Icon,
+  HouseIcon,
+  LinkIcon,
+  MinusIcon,
+  PlusIcon,
+  SlidersHorizontalIcon,
+} from 'lucide-react';
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
 import {
+  COMPARE_CAPTION,
   COMPARE_CONTROL,
   COMPARE_HINT,
   COMPARE_MODE_LABEL,
@@ -18,7 +28,8 @@ import {
 import { isCompareMode } from '../../shared/compare';
 import { SURVEYS } from '../viewer/surveys';
 import { modesFor } from './compare';
-import { LinkCopied, useLinkCopiedPlacement } from './LinkCopied';
+import { LayerControls } from './LayerControls';
+import { LinkCopied } from './LinkCopied';
 import { useViewer, useViewerStore } from './viewer';
 
 function Tip({ label, children }: { label: ReactNode; children: ReactElement }) {
@@ -30,7 +41,7 @@ function Tip({ label, children }: { label: ReactNode; children: ReactElement }) 
   );
 }
 
-const CONTROL = 'pointer-coarse:size-11';
+const SEGMENT = 'flex-1 pointer-coarse:h-11';
 
 const COPY_ICON = 'transition-[opacity,scale,filter] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none';
 const HIDDEN_ICON = 'scale-[0.25] opacity-0 blur-[4px]';
@@ -51,18 +62,12 @@ const PANEL_BUTTON =
 const PANEL_PRESSED =
   'w-full rounded-lg border-primary bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-primary/90 dark:hover:bg-primary/90 hover:text-primary-foreground focus-visible:shadow-[inset_0_0_0_2px_var(--background),0_0_0_5px_var(--background)]';
 
-/** A panel button's shape. Phones stand it upright inside the picker's width: icon over a short label. */
-function panelShape(narrow: boolean): string {
-  return narrow ? 'h-auto min-h-11 flex-col gap-1 px-1 py-1.5 text-xs leading-none' : 'h-9 gap-2 px-3 pointer-coarse:h-11';
-}
+const TOOL_GROUP = 'pointer-events-auto flex items-center rounded-lg border bg-card p-0.5 shadow-lg shadow-black/40';
 
-export function Toolbar() {
+/** Keep sharing and comparison one press away, even when the choices move into View settings. */
+export function Toolbar({ compact }: { compact: boolean }) {
   const viewer = useViewer();
-  const surveyId = useViewerStore((state) => state.surveyId);
-  // On phones the backdrop picker stands upright, leaving the image panel
-  // beside it room for the full lockup.
-  const narrow = useMediaQuery('(max-width: 639px)');
-  const linkCopied = useLinkCopiedPlacement();
+  const comparing = useViewerStore((state) => state.compare !== null);
   const copied = useViewerStore((state) => state.copiedUrl !== null);
   // Set when the clipboard refused the link, so it can be copied by hand.
   const [manualUrl, setManualUrl] = useState<string | null>(null);
@@ -71,198 +76,224 @@ export function Toolbar() {
     setManualUrl(null);
     copyButton.current?.focus();
   };
-  // Backdrop hints sit beside the whole picker on wide screens (see below).
-  const picker = useRef<HTMLDivElement>(null);
+  const shape = compact ? 'h-8 gap-1.5 rounded-md px-2 text-xs' : 'h-9 gap-2 px-3 pointer-coarse:h-11';
 
   return (
-    // On a short wide screen the zoom controls stand beside the stack rather
-    // than under it. In one column, with Compare's controls open on a coarse
-    // pointer, they reach about 410px, so a phone held sideways pushed the zoom
-    // controls over the attribution and, in a browser with its bars, off the
-    // screen. Side by side they need about 250px.
     <div
       data-compare-cover="right"
-      className="pointer-events-auto flex flex-col items-end gap-2 short:flex-row-reverse short:items-start"
+      className={cn('relative shrink-0', compact ? TOOL_GROUP : 'flex flex-col items-end gap-2 [&>*]:pointer-events-auto')}
     >
-      {/* Backdrop and link share one width, so the link reads as a peer of the
-          backdrop picker rather than a fourth zoom button. */}
-      <div className="flex flex-col items-stretch gap-2">
-        <ToggleGroup
-          ref={picker}
-          value={[surveyId]}
-          onValueChange={(value) => {
-            const next = value[0];
-            if (typeof next === 'string') viewer.setSurvey(next);
-          }}
-          variant="outline"
-          size="sm"
-          spacing={0}
-          orientation={narrow ? 'vertical' : 'horizontal'}
-          aria-label="Sky backdrop"
-          className="w-full rounded-lg bg-card shadow-lg shadow-black/40"
+      {!compact && <Backdrop />}
+      <div className={compact ? 'contents' : 'relative w-full'}>
+        <Button
+          ref={copyButton}
+          variant="ghost"
+          size={compact ? 'icon' : 'default'}
+          aria-label="Copy link to view"
+          onClick={async () => setManualUrl(await viewer.copyLink())}
+          className={compact ? 'rounded-md' : cn(PANEL_BUTTON, shape)}
         >
-          {SURVEYS.map((survey) => (
-            <Tooltip key={survey.id}>
-              <TooltipTrigger
-                render={
-                  <ToggleGroupItem value={survey.id} className="flex-1 pointer-coarse:h-11">
-                    {survey.label}
-                  </ToggleGroupItem>
-                }
-              />
-              {/*
-                Wide: the picker lies flat with the link control right under it,
-                so a hint below a toggle would cover that control, and one to its
-                left would cover the next toggle. It goes left of the whole picker.
-                Phones stand the picker upright, so each hint sits beside its toggle.
-              */}
-              <TooltipContent side="left" anchor={narrow ? undefined : picker}>
-                {survey.hint}
-              </TooltipContent>
-            </Tooltip>
-          ))}
-        </ToggleGroup>
-
-        <div className="relative">
-          <Button
-            ref={copyButton}
-            variant="ghost"
-            aria-label="Copy link to view"
-            onClick={async () => setManualUrl(await viewer.copyLink())}
-            className={cn(PANEL_BUTTON, panelShape(narrow))}
+          <span aria-hidden className="relative size-4">
+            <LinkIcon className={cn(COPY_ICON, copied && HIDDEN_ICON)} />
+            <CheckIcon className={cn('absolute inset-0', COPY_ICON, !copied && HIDDEN_ICON)} />
+          </span>
+          {!compact && <span>Copy link to view</span>}
+        </Button>
+        {!compact && <LinkCopied placement="beside" />}
+        {manualUrl && (
+          <div
+            className="absolute top-full right-0 z-10 mt-2 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-panel border bg-card p-3 shadow-lg shadow-black/40"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') closeManualCopy();
+            }}
           >
-            <span aria-hidden className="relative size-4">
-              <LinkIcon className={cn(COPY_ICON, copied && HIDDEN_ICON)} />
-              <CheckIcon className={cn('absolute inset-0', COPY_ICON, !copied && HIDDEN_ICON)} />
-            </span>
-            <span>{narrow ? 'Copy link' : 'Copy link to view'}</span>
-          </Button>
-          {linkCopied === 'beside' && <LinkCopied placement="beside" />}
-          {/* Overlays the zoom controls rather than widening the column, which
-              would squeeze the image panel beside it on phones. */}
-          {manualUrl && (
-            <div
-              className="absolute top-full right-0 z-10 mt-2 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-panel border bg-card p-3 shadow-lg shadow-black/40"
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') closeManualCopy();
-              }}
-            >
-              <label htmlFor="share-url" className="text-xs text-muted-foreground">
-                Copy this URL to share your view.
-              </label>
-              <Input
-                id="share-url"
-                readOnly
-                autoFocus
-                value={manualUrl}
-                onFocus={(event) => event.currentTarget.select()}
-                className="font-mono text-xs pointer-coarse:min-h-11"
-              />
-              <Button variant="ghost" size="sm" className="self-end pointer-coarse:min-h-11" onClick={closeManualCopy}>
-                Done
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <CompareSwitch narrow={narrow} />
+            <label htmlFor="share-url" className="text-xs text-muted-foreground">
+              Copy this URL to share your view.
+            </label>
+            <Input
+              id="share-url"
+              readOnly
+              autoFocus
+              value={manualUrl}
+              onFocus={(event) => event.currentTarget.select()}
+              className="font-mono text-xs pointer-coarse:min-h-11"
+            />
+            <Button variant="ghost" size="sm" className="self-end pointer-coarse:min-h-11" onClick={closeManualCopy}>
+              Done
+            </Button>
+          </div>
+        )}
       </div>
 
-      <div className="flex flex-col items-center gap-0.5 rounded-lg border bg-card p-1 shadow-lg shadow-black/40">
-        <Tip label="Zoom in">
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Zoom in"
-            className={CONTROL}
-            onClick={() => viewer.motion.zoomBy(0.5)}
-          >
-            <PlusIcon />
-          </Button>
-        </Tip>
-        <Tip label="Zoom out">
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Zoom out"
-            className={CONTROL}
-            onClick={() => viewer.motion.zoomBy(2)}
-          >
-            <MinusIcon />
-          </Button>
-        </Tip>
-        <Separator className="my-0.5" />
-        <Tip label="Show full sky">
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Show full sky"
-            className={CONTROL}
-            onClick={() => viewer.goHome()}
-          >
-            <HouseIcon />
-          </Button>
-        </Tip>
-      </div>
-    </div>
-  );
-}
-
-/**
- * The way into the compare view and out of it, under the link and the same
- * width. While comparing, the mode switch and Swap sides follow it. A phone's
- * mode switch has no blink (modesFor).
- */
-function CompareSwitch({ narrow }: { narrow: boolean }) {
-  const viewer = useViewer();
-  const compare = useViewerStore((state) => state.compare);
-  const phone = useViewerStore((state) => state.phone);
-  return (
-    <>
       <Tooltip>
         <TooltipTrigger
           render={
             <Button
               variant="ghost"
-              aria-pressed={compare !== null}
-              onClick={() => (compare ? viewer.stopComparing() : viewer.startComparing())}
-              className={cn(compare ? PANEL_PRESSED : PANEL_BUTTON, panelShape(narrow))}
+              aria-pressed={comparing}
+              onClick={() => (comparing ? viewer.stopComparing() : viewer.startComparing())}
+              className={cn(
+                shape,
+                compact
+                  ? 'aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:focus-visible:shadow-[inset_0_0_0_2px_var(--background),0_0_0_5px_var(--background)]'
+                  : comparing ? PANEL_PRESSED : PANEL_BUTTON,
+              )}
             >
-              <Columns2Icon />
+              <Columns2Icon className={compact ? 'max-[359px]:hidden' : undefined} />
               <span>{COMPARE_CONTROL}</span>
             </Button>
           }
         />
-        <TooltipContent side="left">{COMPARE_HINT}</TooltipContent>
+        <TooltipContent side={compact ? 'bottom' : 'left'}>{COMPARE_HINT}</TooltipContent>
       </Tooltip>
-      {compare && (
+      {compact ? (
+        <Popover>
+          <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="View settings" className="rounded-md" />}>
+            <SlidersHorizontalIcon />
+          </PopoverTrigger>
+          <PopoverContent align="end" sideOffset={8} className="gap-2">
+            <div className="flex items-center justify-between">
+              <PopoverTitle>{comparing ? COMPARE_MODE_LABEL : 'Sky backdrop'}</PopoverTitle>
+              <PopoverClose label="Close view settings" />
+            </div>
+            {comparing && (
+              <>
+                <CompareModes compact />
+                <LayerControls />
+                <Separator />
+                <h2 className="text-xs font-semibold">Sky backdrop</h2>
+              </>
+            )}
+            <Backdrop />
+            {comparing && <p className="text-xs leading-relaxed text-muted-foreground">{COMPARE_CAPTION}</p>}
+          </PopoverContent>
+        </Popover>
+      ) : (
         <>
-          <ToggleGroup
-            value={[compare.mode]}
-            onValueChange={(value) => {
-              // Pressing the pressed mode would leave none: keep it.
-              const next = value[0];
-              if (typeof next === 'string' && isCompareMode(next)) viewer.setMode(next);
-            }}
-            variant="outline"
-            size="sm"
-            spacing={0}
-            orientation={narrow ? 'vertical' : 'horizontal'}
-            aria-label={COMPARE_MODE_LABEL}
-            className="w-full rounded-lg bg-card shadow-lg shadow-black/40"
-          >
-            {modesFor(phone).map((mode) => (
-              <ToggleGroupItem key={mode} value={mode} className="flex-1 pointer-coarse:h-11">
-                {COMPARE_MODE_NAME[mode]}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <Button variant="ghost" onClick={() => viewer.swapSides()} className={cn(PANEL_BUTTON, panelShape(narrow))}>
-            <ArrowLeftRightIcon />
-            <span>{narrow ? SWAP_SIDES_SHORT : SWAP_SIDES}</span>
-          </Button>
+          {comparing && <CompareModes compact={false} />}
+          <ZoomControls horizontal={false} />
         </>
       )}
-    </>
+    </div>
+  );
+}
+
+function Backdrop() {
+  const viewer = useViewer();
+  const surveyId = useViewerStore((state) => state.surveyId);
+  const picker = useRef<HTMLDivElement>(null);
+  return (
+    <ToggleGroup
+      ref={picker}
+      value={[surveyId]}
+      onValueChange={(value) => {
+        const next = value[0];
+        if (typeof next === 'string') viewer.setSurvey(next);
+      }}
+      variant="outline"
+      size="sm"
+      spacing={0}
+      aria-label="Sky backdrop"
+      className="w-full rounded-lg bg-card shadow-lg shadow-black/40"
+    >
+      {SURVEYS.map((survey) => (
+        <Tooltip key={survey.id}>
+          <TooltipTrigger
+            render={
+              <ToggleGroupItem value={survey.id} className={SEGMENT}>
+                {survey.label}
+              </ToggleGroupItem>
+            }
+          />
+          <TooltipContent side="left" anchor={picker}>{survey.hint}</TooltipContent>
+        </Tooltip>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+/** Fit zoom and Home along the bottom edge when the right column is folded away. */
+export function ZoomControls({ horizontal }: { horizontal: boolean }) {
+  const viewer = useViewer();
+  const shape = horizontal ? 'size-8 rounded-md' : 'pointer-coarse:size-11';
+  return (
+    <div className={cn(TOOL_GROUP, !horizontal && 'flex-col gap-0.5 p-1')}>
+      <Tip label="Zoom in">
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          aria-label="Zoom in"
+          className={shape}
+          onClick={() => viewer.motion.zoomBy(0.5)}
+        >
+          <PlusIcon />
+        </Button>
+      </Tip>
+      <Tip label="Zoom out">
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          aria-label="Zoom out"
+          className={shape}
+          onClick={() => viewer.motion.zoomBy(2)}
+        >
+          <MinusIcon />
+        </Button>
+      </Tip>
+      <Separator
+        orientation={horizontal ? 'vertical' : 'horizontal'}
+        className={horizontal ? 'mx-0.5 data-vertical:h-5' : 'my-0.5'}
+      />
+      <Tip label="Show full sky">
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          aria-label="Show full sky"
+          className={shape}
+          onClick={() => viewer.goHome()}
+        >
+          <HouseIcon />
+        </Button>
+      </Tip>
+    </div>
+  );
+}
+
+function CompareModes({ compact }: { compact: boolean }) {
+  const viewer = useViewer();
+  const mode = useViewerStore((state) => state.compare?.mode);
+  const phone = useViewerStore((state) => state.phone);
+  if (!mode) return null;
+  return (
+    <div className={cn('flex w-full gap-2', !compact && 'flex-col')}>
+      <ToggleGroup
+        value={[mode]}
+        onValueChange={(value) => {
+          // Pressing the pressed mode would leave none: keep it.
+          const next = value[0];
+          if (typeof next === 'string' && isCompareMode(next)) viewer.setMode(next);
+        }}
+        variant="outline"
+        size="sm"
+        spacing={0}
+        aria-label={COMPARE_MODE_LABEL}
+        className="w-full rounded-lg bg-card shadow-lg shadow-black/40"
+      >
+        {modesFor(phone).map((mode) => (
+          <ToggleGroupItem key={mode} value={mode} className={SEGMENT}>
+            {COMPARE_MODE_NAME[mode]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <Button
+        variant="ghost"
+        aria-label={SWAP_SIDES}
+        onClick={() => viewer.swapSides()}
+        className={compact ? 'h-auto min-w-11 px-2 text-xs' : cn(PANEL_BUTTON, 'h-9 gap-2 px-3 pointer-coarse:h-11')}
+      >
+        <ArrowLeftRightIcon />
+        {(!compact || phone) && <span>{compact ? SWAP_SIDES_SHORT : SWAP_SIDES}</span>}
+      </Button>
+    </div>
   );
 }

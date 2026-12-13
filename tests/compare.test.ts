@@ -6,7 +6,9 @@ import {
   comparisonShowing,
   forScreen,
   compareBand,
+  controlLayout,
   handleCenter,
+  handleTrack,
   labelPlaces,
   modesFor,
   openingComparison,
@@ -196,6 +198,26 @@ describe('the divider’s handle', () => {
     expect(handleCenter(720, screen)).toBe(720);
   });
 
+  test('the divider uses the whole sky, including the margins beside its row', () => {
+    const sky = { start: -8, end: 659 };
+    const track = handleTrack('divider', sky, { start: 98, end: 553 });
+    expect(track).toEqual(sky);
+    expect((track.start + track.end) / 2 + 8).toBe(667 / 2);
+  });
+
+  test('every fade step moves the handle between the labels, including the first and last', () => {
+    const band = { start: 98, end: 553 };
+    const { start, end } = handleTrack('fade', { start: -8, end: 659 }, band);
+    expect(start).toBe(handleCenter(0, band));
+    expect(end).toBe(handleCenter(667, band));
+    let previous = start;
+    for (let percent = 5; percent <= 100; percent += 5) {
+      const x = handleCenter(start + (end - start) * percent / 100, band);
+      expect(x).toBeGreaterThan(previous);
+      previous = x;
+    }
+  });
+
   test('stays whole in the band at either end, so it can be taken back', () => {
     expect(handleCenter(0, screen)).toBe(34);
     expect(handleCenter(1440, screen)).toBe(1406);
@@ -233,6 +255,28 @@ describe('the side labels', () => {
 });
 
 describe('the band for the handle and labels', () => {
+  test('reserves a row for the side labels when they would cover the toolbar or credits', () => {
+    expect(controlLayout(320, 568)).toBe('stacked');
+    expect(controlLayout(390, 844)).toBe('stacked');
+    expect(controlLayout(768, 1024)).toBe('inline');
+    expect(controlLayout(667, 375)).toBe('inline');
+    expect(controlLayout(1280, 480)).toBe('inline');
+    expect(controlLayout(1024, 639)).toBe('inline');
+    expect(controlLayout(960, 640)).toBe('floating');
+    expect(controlLayout(1280, 800)).toBe('floating');
+  });
+
+  test('the inline handle stays between the side labels even at the two extremes', () => {
+    const labels = [
+      { edge: 'left' as const, start: 12, end: 158 },
+      { edge: 'right' as const, start: 395, end: 556 },
+    ];
+    const band = compareBand(568, labels, 44);
+    expect(handleCenter(0, band) - 22).toBeGreaterThan(labels[0]!.end);
+    expect(handleCenter(568, band) + 22).toBeLessThan(labels[1]!.start);
+    expect(handleCenter(284, band)).toBe(284);
+  });
+
   test('is the whole width with nothing in the way', () => {
     expect(compareBand(1440, [], 300)).toEqual({ start: 0, end: 1440 });
   });

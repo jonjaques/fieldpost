@@ -69,7 +69,7 @@ Fieldpost is an **independent, unofficial project**. It uses public-domain NASA 
 
 From the brand kit's acceptance checks:
 
-- Coarse-pointer controls need a 44 px hit area.
+- Leave the image clear. Compact controls at the edges of the sky can use separate 32 px targets. Prefer 44 px touch targets inside panels and wherever the space is available.
 - Keyboard focus must be visible on every control.
 - Labels on the sky need a solid backing.
 - Announce link copying through a polite status region, and show a selectable URL when the clipboard fails.

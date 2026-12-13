@@ -129,6 +129,23 @@ export function sideImage(comparison: Comparison, side: Side, center: Vec3, fov:
   return (observationAt(center, fov, layer) ?? observationAt(center, undefined, layer))?.image ?? null;
 }
 
+const WIDE = 960;
+const TALL = 640;
+
+/** Keep the panel and tools off the sky where a permanent column would crowd it. */
+export const COMPACT_QUERY = `(width < ${WIDE}px), (height < ${TALL}px)`;
+
+/**
+ * The handle and both labels float together only where they can clear both
+ * corner panels and the readout. Otherwise the layout reserves them a row.
+ * Below 520px the labels need a second line under the handle to fit long dates.
+ */
+export function controlLayout(width: number, height: number): 'floating' | 'inline' | 'stacked' {
+  if (width < 520) return 'stacked';
+  if (width < WIDE || height < TALL) return 'inline';
+  return 'floating';
+}
+
 /**
  * The stretch of the screen the handle and the side labels may use, in CSS
  * pixels from its left edge: between the panel and the toolbar where they
@@ -151,6 +168,14 @@ const HANDLE_RADIUS = 22;
  */
 export function handleCenter(x: number, band: Band): number {
   return Math.min(band.end - LABEL_EDGE - HANDLE_RADIUS, Math.max(band.start + LABEL_EDGE + HANDLE_RADIUS, x));
+}
+
+/** The range of positions for 0 to 100 percent, in pixels from the controls' left edge. */
+export function handleTrack(mode: CompareMode, sky: Band, band: Band): Band {
+  // The divider must line up with the split on the canvas. Fade has its own
+  // track. Map the full range onto it so the ends have no dead travel.
+  if (mode === 'fade') return { start: handleCenter(band.start, band), end: handleCenter(band.end, band) };
+  return sky;
 }
 
 /** Space between a side's label and the divider's line, in CSS pixels. */
@@ -185,9 +210,8 @@ export function labelPlaces(x: number, band: Band, left: number, right: number):
 /**
  * The band the handle and labels use (see Band): clear of each element that
  * covers the sky from the left or the right edge at their height, as long as
- * what is left still holds both labels. On a screen too narrow for that they
- * use the whole width and go over the interface, since the handle must
- * always be in reach.
+ * what is left still holds both labels. A narrow screen gives them a row of
+ * their own, where they can use the whole width.
  *
  * @param width The screen's width.
  * @param covers The panel and the toolbar where they reach the handle's height, as the stretch each covers and the edge it hangs from.

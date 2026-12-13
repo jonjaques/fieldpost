@@ -20,7 +20,7 @@ import { useViewer, useViewerStore } from './viewer';
  * kept out of the Tab order. Otherwise a keyboard user would tab through every
  * name twice and a screen reader would read each one twice.
  */
-export function SkyLabels() {
+export function SkyLabels({ compact }: { compact: boolean }) {
   const viewer = useViewer();
   const container = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<string, HTMLButtonElement>());
@@ -92,7 +92,7 @@ export function SkyLabels() {
       unsubscribe();
       observer.disconnect();
     };
-  }, [viewer, mode, phone]);
+  }, [viewer, mode, phone, compact]);
 
   return (
     <div ref={container} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -126,7 +126,7 @@ export function SkyLabels() {
           {/* Only the name takes clicks. The ring lies over the field itself, and a drag that starts there should move the sky. */}
           <span className="absolute top-0 left-0 size-(--ring) -translate-x-1/2 -translate-y-1/2 rounded-full border border-foreground/70 shadow-[0_0_0_1px_rgb(0_0_0/0.45)] transition-colors group-hover:border-foreground" />
           {/* A real box, so the layout measures the whole touch target, even when the name wraps. */}
-          <span className="pointer-events-auto absolute top-0 left-0 flex w-max cursor-pointer items-center justify-center max-[360px]:max-w-28 pointer-coarse:min-h-11 pointer-coarse:min-w-11 min-[360px]:pointer-coarse:px-2">
+          <span className="pointer-events-auto absolute top-0 left-0 flex w-max cursor-pointer items-center justify-center max-[360px]:max-w-32 pointer-coarse:min-h-8 pointer-coarse:min-w-11 min-[960px]:pointer-coarse:min-h-11">
             <span className="rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold text-balance text-foreground transition-[background-color] group-hover:bg-accent">
               {image.title}
               {/* Titles repeat across telescopes, as Orion does, so other layers say whose image it is. */}

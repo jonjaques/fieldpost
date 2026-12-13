@@ -1,6 +1,7 @@
 import { ArrowUpRightIcon, ChevronDownIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
 import { COLLECTION, COMPARE_CAPTION, dateLabel, LAYER_NAME, LICENSED_UNDER } from '../../shared/brand';
@@ -16,11 +17,12 @@ import { useViewer, useViewerStore } from './viewer';
  * order. Picking an observation flies there; the one in view shows its
  * details.
  */
-export function ImagePanel() {
+export function ImagePanel({ compact }: { compact: boolean }) {
   const viewer = useViewer();
   const activeId = useViewerStore((state) => state.frame?.activeImageId ?? null);
   // Start collapsed on phones, where the list would cover most of the sky.
-  const [open, setOpen] = useState(() => window.matchMedia('(min-width: 640px)').matches);
+  const [open, setOpen] = useState(!compact);
+  const list = useRef<HTMLDivElement>(null);
   const active = activeId ? CATALOG_BY_ID.get(activeId) : undefined;
   // While comparing, the two sides decide which layers are visible.
   const layersDrawn = useViewerStore((state) => state.layers);
@@ -28,18 +30,96 @@ export function ImagePanel() {
   // Only the thumbnail comes from the tile layers, which know where tiles are served.
   const thumbnails = new Map(viewer.engine.images.map((layer) => [layer.image.id, layer.thumbnailUrl]));
 
+  const pick = (id: string) => {
+    viewer.flyToImage(id);
+    if (compact) setOpen(false);
+  };
+  // A flex item can shrink inside the panel's max-height, so the list scrolls
+  // even on a short screen. In compact comparison the side pickers live with
+  // the mode and Swap in View settings.
+  const body = (
+    <ScrollArea className="flex min-h-0 flex-col border-t">
+      {(!compare || !compact) && <LayerControls />}
+      {compare && !compact && (
+        <p className="border-t px-3 py-2 text-xs leading-relaxed text-muted-foreground">{COMPARE_CAPTION}</p>
+      )}
+      <div
+        ref={list}
+        id="observation-list"
+        // A row behind the sticky heading still counts as in view.
+        // Allow 28px for the heading and 6px at either edge for the ring.
+        className="flex flex-col gap-1.5 border-t p-1.5 [&_:is(button,a)]:scroll-mt-8.5 [&_:is(button,a)]:scroll-mb-1.5"
+        onFocus={({ target }) => {
+          if (target.matches(':focus-visible')) target.scrollIntoView({ block: 'nearest' });
+        }}
+      >
+        {CATALOG_LAYERS.map((layer) => (
+          <LayerGroup
+            key={layer}
+            layer={layer}
+            drawn={layersDrawn.has(layer)}
+            activeId={activeId}
+            thumbnails={thumbnails}
+            onPick={pick}
+          />
+        ))}
+      </div>
+    </ScrollArea>
+  );
+
+  if (compact) {
+    return (
+      <Popover open={open} onOpenChange={setOpen}>
+        <h1 data-compare-cover="left" className="min-w-0">
+          <PopoverTrigger
+            aria-label={active ? `Observations, ${active.title}, ${LAYER_NAME[active.layer]}` : 'Fieldpost observations'}
+            className="pointer-events-auto flex min-h-9.5 max-w-full cursor-pointer items-center gap-2 rounded-lg border bg-card px-2 py-1 text-left shadow-lg shadow-black/40 focus-ring hover:bg-accent"
+          >
+            {active ? (
+              <span className="min-w-0 text-xs leading-tight text-balance">
+                <span className="block font-semibold">{active.title}</span>
+                <span className="text-muted-foreground">{LAYER_NAME[active.layer]}</span>
+              </span>
+            ) : (
+              <img src="/brand/lockup-dark.svg" alt="Fieldpost" width={104} height={22} className="min-w-0" />
+            )}
+            <ChevronDownIcon aria-hidden className={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
+          </PopoverTrigger>
+        </h1>
+        <PopoverContent
+          align="start"
+          sideOffset={8}
+          initialFocus={() => {
+            // Opening an observation by name should reveal its details, even
+            // when its row is several screens down the list.
+            const current = list.current?.querySelector<HTMLElement>('[aria-current="true"]');
+            current?.scrollIntoView({ block: 'start' });
+            return current ?? true;
+          }}
+          className="w-78 max-w-[min(var(--available-width),100vw-1rem)] gap-0 overflow-hidden p-0"
+        >
+          <div className="flex shrink-0 items-center gap-3 py-2 pr-2 pl-3">
+            <PopoverTitle className="mr-auto">Observations</PopoverTitle>
+            <About />
+            <PopoverClose label="Close observations" />
+          </div>
+          {body}
+        </PopoverContent>
+      </Popover>
+    );
+  }
+
   return (
     <section
       aria-label="Observations"
       data-sky-inset="left"
       data-compare-cover="left"
-      className="pointer-events-auto flex max-h-full w-78 max-w-[calc(100vw-5.5rem)] flex-col overflow-hidden rounded-panel border bg-card text-card-foreground shadow-lg shadow-black/40"
+      className="pointer-events-auto flex max-h-full w-78 flex-col overflow-hidden rounded-panel border bg-card text-card-foreground shadow-lg shadow-black/40"
     >
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-2.5 pr-2 pl-3 pointer-coarse:gap-y-4">
         {/*
-          The lockup carries outlined lettering, so it needs no font. Its stamp
-          is 14px tall at 120px wide, and the padding is the quarter-stamp clear
-          space. On the narrowest phones it drops to the 104px minimum.
+          The stamp is 14px tall at 120px wide. The padding gives it a quarter
+          of its height as clear space.
         */}
         <h1 className="p-1">
           <img
@@ -47,15 +127,13 @@ export function ImagePanel() {
             alt="Fieldpost"
             width={120}
             height={25}
-            className="block h-auto w-30 max-[359px]:w-26"
+            className="block h-auto w-30"
           />
         </h1>
         <About />
         {/*
-          The list's one toggle, on a row of its own so a narrow panel squeezes
-          the label last. It names the observation in view, because a shared
-          link on a phone opens with the list collapsed. The telescope can
-          take a second line, since a title alone may name several images.
+          The telescope can take a second line, since the same title can
+          name several images.
           The chevron sits in a 28px column under the About button. On coarse
           pointers both targets grow 8px past their edges, so the rows sit
           16px apart to keep them from overlapping.
@@ -83,48 +161,7 @@ export function ImagePanel() {
         </button>
       </header>
 
-      {/*
-        Everything under the header scrolls as one, so on a short screen the
-        layer controls and the compare caption never push the list out of
-        reach, and the header's toggle stays put. While comparing, the side
-        pickers and the caption, which says which differences are the
-        telescopes' own, sit outside the list so a phone, whose list starts
-        collapsed, shows them too.
-
-        The scroll area is a flex column because its viewport is height: 100%,
-        which a panel sized only by max-height cannot resolve. As a block, the
-        viewport took the whole list's height and the panel clipped it, so the
-        list never scrolled. As a flex item, it shrinks to the room left.
-      */}
-      {(compare || open) && (
-        <ScrollArea className="flex min-h-0 flex-col border-t">
-          <LayerControls />
-          {compare && (
-            <p className="border-t px-3 py-2 text-xs leading-relaxed text-muted-foreground">{COMPARE_CAPTION}</p>
-          )}
-          {open && (
-            <div
-              id="observation-list"
-              // A row behind the sticky heading still counts as in view.
-              // Allow 28px for the heading and 6px at either edge for the ring.
-              className="flex flex-col gap-1.5 border-t p-1.5 [&_:is(button,a)]:scroll-mt-8.5 [&_:is(button,a)]:scroll-mb-1.5"
-              onFocus={({ target }) => {
-                if (target.matches(':focus-visible')) target.scrollIntoView({ block: 'nearest' });
-              }}
-            >
-              {CATALOG_LAYERS.map((layer) => (
-                <LayerGroup
-                  key={layer}
-                  layer={layer}
-                  drawn={layersDrawn.has(layer)}
-                  activeId={activeId}
-                  thumbnails={thumbnails}
-                />
-              ))}
-            </div>
-          )}
-        </ScrollArea>
-      )}
+      {open && body}
     </section>
   );
 }
@@ -142,11 +179,13 @@ function LayerGroup({
   drawn,
   activeId,
   thumbnails,
+  onPick,
 }: {
   layer: LayerId;
   drawn: boolean;
   activeId: string | null;
   thumbnails: ReadonlyMap<string, string>;
+  onPick: (id: string) => void;
 }) {
   const headingId = `layer-heading-${layer}`;
   return (
@@ -166,6 +205,7 @@ function LayerGroup({
             active={image.id === activeId}
             drawn={drawn}
             thumbnail={thumbnails.get(image.id)}
+            onPick={onPick}
           />
         ))}
       </ul>
@@ -178,19 +218,20 @@ function ObservationRow({
   active,
   drawn,
   thumbnail,
+  onPick,
 }: {
   image: CatalogImage;
   active: boolean;
   drawn: boolean;
   thumbnail: string | undefined;
+  onPick: (id: string) => void;
 }) {
-  const viewer = useViewer();
   return (
     <li>
       <button
         type="button"
         aria-current={active ? 'true' : undefined}
-        onClick={() => viewer.flyToImage(image.id)}
+        onClick={() => onPick(image.id)}
         className={cn(
           'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-s-3 border-transparent py-1.5 ps-1 pe-1.5 text-left transition-[background-color] focus-ring hover:bg-accent/50',
           active && 'border-primary bg-accent hover:bg-accent',

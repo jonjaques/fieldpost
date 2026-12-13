@@ -1,22 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { cn } from '@/lib/utils';
 import { Attribution } from './Attribution';
+import { COMPACT_QUERY } from './compare';
 import { CompareControls, CompareLine } from './CompareView';
 import { ImagePanel } from './ImagePanel';
-import { LinkCopied, useLinkCopiedPlacement } from './LinkCopied';
-import { Readout } from './Readout';
+import { LinkCopied } from './LinkCopied';
+import { Readout, ViewDetails } from './Readout';
 import { SkyLabels } from './SkyLabels';
 import { SkyStatus } from './SkyStatus';
 import { STAGE_KEYS_ID, StageAnnouncer } from './StageAnnouncer';
-import { Toolbar } from './Toolbar';
+import { Toolbar, ZoomControls } from './Toolbar';
 import { UpdatePrompt } from './UpdatePrompt';
-import { Viewer, ViewerContext } from './viewer';
+import { Viewer, ViewerContext, useViewerStore } from './viewer';
 
 export function App() {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
-  const linkCopied = useLinkCopiedPlacement();
+  const compact = useMediaQuery(COMPACT_QUERY);
+  // A close-up on a phone can put three nested field names over the same
+  // nebula. The panel still lists every observation while inspecting one.
+  const inspecting = useViewerStore((state) => !!state.frame?.activeImageId && (compact || !!state.compare));
 
   useEffect(() => {
     if (!stage.current || !canvas.current) return;
@@ -32,7 +38,18 @@ export function App() {
 
   // The home view keeps the fields clear of the panel, which only renders once
   // the viewer exists. Fit it again now that the panel is laid out.
-  useLayoutEffect(() => viewer?.refitHome(), [viewer]);
+  useLayoutEffect(() => viewer?.refitHome(), [viewer, compact]);
+
+  const status = (
+    <div
+      data-sky-cover={compact ? 'status' : undefined}
+      className={cn('flex flex-col items-start [&>div:not(:empty)]:mb-2', compact && 'mt-2 w-fit max-w-64')}
+    >
+      {compact && <LinkCopied placement="stack" />}
+      <UpdatePrompt />
+      <SkyStatus />
+    </div>
+  );
 
   return (
     <TooltipProvider delay={300}>
@@ -57,29 +74,29 @@ export function App() {
         </div>
         {viewer && (
           <ViewerContext.Provider value={viewer}>
-            <SkyLabels />
-            {/* The divider's line goes under the interface, and its handle and labels over it. */}
             <CompareLine />
-            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-3 p-safe-3 sm:p-safe-4">
-              <div className="flex min-h-0 items-start justify-between gap-3">
-                <ImagePanel />
-                <Toolbar />
-              </div>
-              <div className="flex items-end justify-between gap-3">
-                {/*
-                  The status stack. On phones the readout sets the width (w-min), so a
-                  long status wraps instead of crowding the attribution.
-                */}
-                <div className="flex w-min shrink-0 flex-col items-start gap-2 sm:w-max">
-                  {linkCopied === 'stack' && <LinkCopied placement="stack" />}
-                  <UpdatePrompt />
-                  <SkyStatus />
-                  <Readout />
+            {!inspecting && <SkyLabels compact={compact} />}
+            <div className={cn('pointer-events-none absolute inset-0 flex flex-col', compact ? 'gap-2 p-safe-2' : 'gap-3 p-safe-4')}>
+              <div className="min-h-0 flex-1">
+                <div className={cn('flex items-start justify-between gap-2', !compact && 'h-full')}>
+                  <ImagePanel key={String(compact)} compact={compact} />
+                  <Toolbar compact={compact} />
                 </div>
-                <Attribution />
+                {compact && status}
+              </div>
+              <CompareControls />
+              <div data-sky-cover="bottom" className="flex shrink-0 items-end justify-between gap-2">
+                {compact ? (
+                  <ViewDetails />
+                ) : (
+                  <div className="flex w-max flex-col items-start">
+                    {status}
+                    <Readout />
+                  </div>
+                )}
+                {compact ? <ZoomControls horizontal /> : <Attribution />}
               </div>
             </div>
-            <CompareControls />
           </ViewerContext.Provider>
         )}
       </main>
