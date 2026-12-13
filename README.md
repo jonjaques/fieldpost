@@ -32,6 +32,8 @@ Dragging holds the sky. [SkyView.panToKeep](src/viewer/view.ts) solves in closed
 
 Every change of view over time goes through [SkyMotion](src/viewer/motion.ts): drags and their glide, zooms, keyboard nudges and flights. It takes the time as an argument and touches no DOM, so `bun test` runs a whole flight in a loop. A flight or a nudge takes the sky out of the hand: a pointer still down lets go until it is pressed again, so it cannot drag the view back. [SkyControls](src/viewer/controls.ts) only turns pointer, wheel and key events into its calls.
 
+[Viewer](src/app/viewer.ts) follows the system's reduced motion preference, including changes while the atlas is open. With reduced motion, flights and zooms reach their targets at once, arrows pan in single steps and drags stop on release. Turning it on finishes a flight or zoom in progress and stops a glide where it is. A move can finish between frames, so Viewer reports the changed view to [ViewAddress](src/app/view-address.ts) before the motion ends. That way an immediate move away from home still puts coordinates in the link, and a flight home still drops them on arrival.
+
 Precision: a Roman pixel is 0.11 arcseconds, about 5e-7 radians, which is past what float32 can place on a unit sphere. All view and tile math runs in float64 on the CPU. The GPU receives each tile's matrix already multiplied into camera space, where the numbers are small and float32 is enough.
 
 ### Layers
@@ -309,7 +311,7 @@ shared/tile-address.ts   reading a tile's path back, for the Worker and the dev 
 shared/brand.ts          approved copy, layer names and credits, and page titles, for the client and the Worker
 shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
-src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, render plan, blink's clock, renderer (no React)
+src/viewer/              view model, motion (including reduced motion), controls, tile layers and lifetime, draw order, engine, render plan, blink's clock, renderer (no React)
 src/app/                 React shell: canvas, panel, About, layer list and side pickers, toolbar, readout, address and title, the compare view and its rules
 src/app/Toolbar.tsx      backdrop, sharing and its manual fallback, compare modes, zoom and home
 src/components/ui/       shared controls, popovers and tooltips

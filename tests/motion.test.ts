@@ -264,6 +264,100 @@ describe('landing', () => {
   });
 });
 
+describe('reduced motion', () => {
+  test('lands immediately, releasing a held pointer before the arrival callbacks', () => {
+    const { motion, view, changes } = setup(30, 0, 0.01);
+    motion.reducedMotion = true;
+    motion.press([{ x: 500, y: 300 }]);
+    const seen: string[] = [];
+    motion.listenForArrival(() => seen.push(`listener busy=${motion.busy}`));
+    motion.flyTo(galactic(200, 40, 0.5), 1000, {
+      onArrive: () => seen.push(`arrived at ${view.fov} busy=${motion.busy}`),
+    });
+    expect(seen).toEqual(['arrived at 0.5 busy=false', 'listener busy=false']);
+    motion.drag([{ x: 800, y: 300 }], 1010);
+    expect(separation(view.forward, galacticToVec(200, 40))).toBeLessThan(1e-9);
+    expect(changes()).toBe(2);
+    expect(motion.tick(1016)).toBe(false);
+    expect(seen).toHaveLength(2);
+  });
+
+  test('applies wheel and stepped zoom at the anchor and arrow keys in full steps', () => {
+    const { motion, view, changes } = setup();
+    motion.reducedMotion = true;
+    const anchor = view.screenToWorld(400, 300);
+    motion.wheel(-0.5, 400, 300);
+    expect(view.fov).toBeCloseTo(10 * Math.exp(-0.5), 12);
+    expectAt(view, anchor, 400, 300);
+    motion.zoomBy(0.5, 400, 300);
+    expect(view.fov).toBeCloseTo(5 * Math.exp(-0.5), 12);
+    expectAt(view, anchor, 400, 300);
+    const center = view.forward;
+    motion.nudge(0, -0.18);
+    expectAt(view, center, 600, 400 - 0.18 * 800);
+    expect(changes()).toBe(3);
+    expect(motion.busy).toBe(false);
+    expect(motion.tick(1000)).toBe(false);
+  });
+
+  test('keeps a pinch and the following drag under the fingers, then stops on release', () => {
+    const { motion, view } = setup();
+    const anchor = view.screenToWorld(600, 400);
+    motion.press([{ x: 500, y: 400 }, { x: 700, y: 400 }]);
+    motion.reducedMotion = true;
+    motion.drag([{ x: 400, y: 300 }, { x: 800, y: 300 }], 10);
+    expect(view.fov).toBe(5);
+    expectAt(view, anchor, 600, 300);
+    motion.release([{ x: 400, y: 300 }], 20);
+    const held = view.screenToWorld(400, 300);
+    motion.drag([{ x: 420, y: 300 }], 30);
+    motion.drag([{ x: 480, y: 350 }], 60);
+    expect(motion.busy).toBe(true);
+    motion.release([], 61);
+    expect(motion.busy).toBe(false);
+    expect(motion.tick(100)).toBe(false);
+    expectAt(view, held, 480, 350);
+  });
+
+  test('switching on lands a flight in progress once, and switching off restores flights', () => {
+    const { motion, view } = setup();
+    let arrivals = 0;
+    motion.listenForArrival(() => arrivals++);
+    motion.flyTo(galactic(60, 5, 2), 0);
+    expect(motion.tick(200)).toBe(true);
+    motion.reducedMotion = true;
+    expect(arrivals).toBe(1);
+    expect(view.fov).toBe(2);
+    expect(separation(view.forward, galacticToVec(60, 5))).toBeLessThan(1e-9);
+    expect(motion.tick(216)).toBe(false);
+    motion.reducedMotion = false;
+    motion.flyTo(galactic(40, 0, 1), 500);
+    expect(motion.tick(600)).toBe(true);
+    expect(arrivals).toBe(1);
+    run(motion, 616);
+    expect(arrivals).toBe(2);
+  });
+
+  test('switching on finishes an anchored zoom and stops a glide where it is', () => {
+    const { motion, view } = setup();
+    const anchor = view.screenToWorld(400, 300);
+    motion.zoomBy(0.5, 400, 300);
+    expect(motion.tick(100)).toBe(true);
+    motion.reducedMotion = true;
+    expect(view.fov).toBe(5);
+    expectAt(view, anchor, 400, 300);
+    expect(motion.busy).toBe(false);
+    motion.reducedMotion = false;
+    motion.nudge(0.18, 0);
+    expect(motion.tick(200)).toBe(true);
+    const stopped = view.state;
+    motion.reducedMotion = true;
+    expect(motion.busy).toBe(false);
+    expect(motion.tick(216)).toBe(false);
+    expect(view.state).toEqual(stopped);
+  });
+});
+
 describe('zoom', () => {
   test('a stepped zoom holds the point under the cursor and ends exactly on the target', () => {
     const { view, motion, changes } = setup(30, 0, 10);

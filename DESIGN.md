@@ -310,6 +310,8 @@ The Zoom key explains itself: a dotted underline in Mist marks it as a button, a
 ### Sky stage
 The sky itself is focusable (`role="application"`, named "Sky view") and described by its keyboard instructions: arrow keys pan, plus and minus zoom. Because the stage fills the window, its focus ring is drawn inset over the canvas: a 2px coral outline inside a 5px Night Ink band. After a fly-to lands, the stage names the observation once in a polite status region that is never drawn.
 
+With reduced motion, picking an observation or choosing "Show full sky" lands at once. Each arrow press pans one step and each zoom takes effect immediately. The sky stays under the pointer or fingers during a drag or pinch and stops on release.
+
 ### Tooltips and status
 Night Ink, 6.4px radius, 12px text, Tip lift, no border. Tooltips appear after a 300ms delay. Status plates wear the same plate: the bordered plate belongs to the readout, the instrument, and status is the tip that sits on it.
 
