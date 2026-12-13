@@ -98,6 +98,8 @@ The backdrop is a HiPS survey fetched from CDS in Strasbourg, drawn as HEALPix t
 
 ### Shareable links
 
+The [toolbar](src/app/Toolbar.tsx) copies the current address. Its link icon changes to a check while “Link copied” is visible. If the clipboard is unavailable, the URL opens selected for manual copying. Escape and Done return keyboard focus to the copy button.
+
 The view lives in the query string and is rewritten, without adding history entries, once the sky stops moving. [shared/link.ts](shared/link.ts) reads and writes it for the app, the Worker and the manifest alike. [ViewAddress](src/app/view-address.ts) decides when the address and the title are written, and whether the view is still at home.
 
 ```
@@ -303,6 +305,7 @@ shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
 src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, render plan, blink's clock, renderer (no React)
 src/app/                 React shell: canvas, panel, layer list and side pickers, toolbar, readout, address and title, the compare view and its rules
+src/app/Toolbar.tsx      backdrop, sharing and its manual fallback, compare modes, zoom and home
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews
 public/                  favicons, install icons, lockups, stamp, share card, robots.txt, sitemap

@@ -245,6 +245,8 @@ Compact, quiet and exact. Nearly every button in the viewer is a ghost icon butt
 ### Copy link panel
 "Copy link to view" is its own Panel Slate panel under the backdrop picker and the same width, so it reads as a peer of the picker rather than a fourth zoom button. It has a 1px Divider Pewter border, 8px radius and Sky lift, with a link icon and the label at 14px weight 500, 36px tall (44px on coarse pointers). Its hover is an opaque mix of Panel Slate and Selected Graphite, because the sky sits right behind it. On phones it stands upright inside the picker's width: icon over the short label "Copy link", at 12px. After a copy the icon becomes a check for 2 seconds. When the clipboard refuses, the URL card opens below it.
 
+The check crossfades with the link icon, changing instantly under reduced motion. The URL and Done each have a 44px touch target. Escape and Done both return focus to Copy link to view.
+
 ### Backdrop toggle
 A segmented control of outlined toggles (Divider Pewter) on Panel Slate, joined edge to edge. The pressed backdrop fills with Postmark Coral and Night Ink text. Labels use Control label (12.8px, weight 500). The control is 28px tall, or 44px on coarse pointers. A tooltip names each survey. On wide screens it opens to the left of the whole picker, because below a toggle it would cover the link panel and beside one it would cover the next toggle. On phones it opens beside its own toggle. Keyboard focus on the pressed toggle adds a 2px Night Ink inset inside the coral fill, so the coral ring is separated from the fill by a 4px ink band.
 

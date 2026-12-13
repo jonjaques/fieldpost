@@ -32,6 +32,9 @@ function Tip({ label, children }: { label: ReactNode; children: ReactElement }) 
 
 const CONTROL = 'pointer-coarse:size-11';
 
+const COPY_ICON = 'transition-[opacity,scale,filter] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none';
+const HIDDEN_ICON = 'scale-[0.25] opacity-0 blur-[4px]';
+
 /**
  * A button that is its own panel over the sky, as "Copy link to view" is. The
  * hover is opaque, unlike the ghost's translucent one, because the sky sits
@@ -63,6 +66,11 @@ export function Toolbar() {
   const copied = useViewerStore((state) => state.copiedUrl !== null);
   // Set when the clipboard refused the link, so it can be copied by hand.
   const [manualUrl, setManualUrl] = useState<string | null>(null);
+  const copyButton = useRef<HTMLButtonElement>(null);
+  const closeManualCopy = () => {
+    setManualUrl(null);
+    copyButton.current?.focus();
+  };
   // Backdrop hints sit beside the whole picker on wide screens (see below).
   const picker = useRef<HTMLDivElement>(null);
 
@@ -117,12 +125,16 @@ export function Toolbar() {
 
         <div className="relative">
           <Button
+            ref={copyButton}
             variant="ghost"
             aria-label="Copy link to view"
             onClick={async () => setManualUrl(await viewer.copyLink())}
             className={cn(PANEL_BUTTON, panelShape(narrow))}
           >
-            {copied ? <CheckIcon /> : <LinkIcon />}
+            <span aria-hidden className="relative size-4">
+              <LinkIcon className={cn(COPY_ICON, copied && HIDDEN_ICON)} />
+              <CheckIcon className={cn('absolute inset-0', COPY_ICON, !copied && HIDDEN_ICON)} />
+            </span>
             <span>{narrow ? 'Copy link' : 'Copy link to view'}</span>
           </Button>
           {linkCopied === 'beside' && <LinkCopied placement="beside" />}
@@ -132,7 +144,7 @@ export function Toolbar() {
             <div
               className="absolute top-full right-0 z-10 mt-2 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-2 rounded-panel border bg-card p-3 shadow-lg shadow-black/40"
               onKeyDown={(event) => {
-                if (event.key === 'Escape') setManualUrl(null);
+                if (event.key === 'Escape') closeManualCopy();
               }}
             >
               <label htmlFor="share-url" className="text-xs text-muted-foreground">
@@ -144,9 +156,9 @@ export function Toolbar() {
                 autoFocus
                 value={manualUrl}
                 onFocus={(event) => event.currentTarget.select()}
-                className="font-mono text-xs"
+                className="font-mono text-xs pointer-coarse:min-h-11"
               />
-              <Button variant="ghost" size="sm" className="self-end" onClick={() => setManualUrl(null)}>
+              <Button variant="ghost" size="sm" className="self-end pointer-coarse:min-h-11" onClick={closeManualCopy}>
                 Done
               </Button>
             </div>
