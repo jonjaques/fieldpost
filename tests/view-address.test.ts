@@ -152,6 +152,17 @@ describe('opening a page', () => {
 });
 
 describe('the home view', () => {
+  test('a flight that lands on the first frame still shares the observation', () => {
+    const page = open('?cmp=hubble,roman');
+    page.motion.flyTo(inOrion(), page.clock.now);
+    // A background tab can miss every intermediate frame.
+    page.clock.advance(4000);
+    page.frame();
+    expect(page.motion.busy).toBe(false);
+    expect(page.address.refitsHome).toBe(false);
+    expect(page.settled()).toBe(writeLink({ view: inOrion(), compare: readLink('?cmp=hubble,roman').compare }));
+  });
+
   test('a refit stays at home and its address names no coordinates', () => {
     const page = open('?bg=dss2');
     page.view.resize(600, 900);

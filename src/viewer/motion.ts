@@ -306,14 +306,17 @@ export class SkyMotion {
       return;
     }
     const { flight, zoom, inertia } = this;
-    if (flight) this.placeFlight(flight, 1);
+    if (flight) {
+      this.placeFlight(flight, 1);
+      this.land(flight);
+      return;
+    }
     if (zoom) this.placeZoom(zoom, zoom.target);
     // Only a key can start a glide here. Its full distance is the integral of its decaying speed.
     if (inertia) this.pan(inertia.vx * INERTIA_DECAY_MS, inertia.vy * INERTIA_DECAY_MS);
     this.onChange(true);
     this.inertia = null;
     this.zoom = null;
-    if (flight) this.land(flight);
   }
 
   private placeFlight(f: Flight, t: number): void {
@@ -335,6 +338,9 @@ export class SkyMotion {
 
   /** The one way a flight ends with its arrival callbacks: cleared first, so `busy` no longer counts it. */
   private land(flight: Flight): void {
+    // A slow first frame can be the landing. Report the destination while
+    // busy so the share link leaves home even if no earlier frame moved.
+    this.onChange(true);
     this.flight = null;
     flight.onArrive?.();
     for (const listener of this.arrivalListeners) listener();

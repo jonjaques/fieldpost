@@ -36,6 +36,8 @@ Every change of view over time goes through [SkyMotion](src/viewer/motion.ts): d
 
 [Viewer](src/app/viewer.ts) follows the system's reduced motion preference, including changes while the atlas is open. With reduced motion, flights and zooms reach their targets at once, arrows pan in single steps and drags stop on release. Turning it on finishes a flight or zoom in progress and stops a glide where it is. A move can finish between frames, so Viewer reports the changed view to [ViewAddress](src/app/view-address.ts) before the motion ends. That way an immediate move away from home still puts coordinates in the link, and a flight home still drops them on arrival.
 
+The same rule holds for an animated flight. Even if a background tab misses every frame before landing, the link includes the observation's coordinates.
+
 Precision: a Roman pixel is 0.11 arcseconds, about 5e-7 radians, which is past what float32 can place on a unit sphere. All view and tile math runs in float64 on the CPU. The GPU receives each tile's matrix already multiplied into camera space, where the numbers are small and float32 is enough.
 
 ### Layers
