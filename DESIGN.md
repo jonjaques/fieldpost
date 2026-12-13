@@ -295,7 +295,7 @@ The side pickers sit in the wide panel or compact View settings. Each is a row: 
 ### Divider, handle and side labels (signature)
 The divider is a 2px Letter Paper line down the whole view with the Ring keyline, drawn under the panel and the toolbar so they stay readable where it crosses them, and left out when one side has the whole view. Fade replaces it with a 2px Letter Paper track at 60% across the handle's row.
 
-The handle is a Night Ink circle with a Letter Paper double chevron and a dark keyline. Only the handle drags the divider. Dragging the sky pans it. The slider reads both shares aloud, takes the arrows in 5% steps, and accepts Home and End.
+The handle is a Night Ink circle with a Letter Paper double chevron and a dark keyline. Only the handle drags the divider. Dragging the sky pans it. To assistive tech the handle is a slider that reads both shares aloud. It takes the arrows in 5% steps, and accepts Home and End.
 
 On a wide screen the 44px handle sits 64% of the way down. Each side label starts 38px below its center, clear of the handle even with the 44px touch area. The three controls stay between the panel and toolbar.
 
