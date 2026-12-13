@@ -275,34 +275,53 @@ describe('the band for the handle and labels', () => {
     expect(controlLayout(true, 960)).toBe('inline');
   });
 
-  test('the inline handle stays between the side labels even at the two extremes', () => {
-    const labels = [
-      { edge: 'left' as const, start: 12, end: 158 },
-      { edge: 'right' as const, start: 395, end: 556 },
-    ];
-    const band = compareBand(568, labels, 44);
-    expect(handleCenter(0, band) - 22).toBeGreaterThan(labels[0]!.end);
-    expect(handleCenter(568, band) + 22).toBeLessThan(labels[1]!.start);
+  const labels = { left: 146, right: 161 };
+  const panel = { edge: 'left' as const, start: 16, end: 328 };
+  const toolbar = { edge: 'right' as const, start: 1256, end: 1424 };
+
+  test('floating, is the whole width with nothing in the way', () => {
+    expect(compareBand('floating', 1440, labels, [])).toEqual({ start: 0, end: 1440 });
+  });
+
+  test('floating, keeps clear of the panel on the left and the toolbar on the right', () => {
+    expect(compareBand('floating', 1440, labels, [panel, toolbar])).toEqual({ start: 328, end: 1256 });
+  });
+
+  test('floating, goes back to the whole width where what is left could not hold both labels', () => {
+    const between = (gap: number) =>
+      compareBand('floating', 1000, labels, [
+        { edge: 'left', start: 0, end: 300 },
+        { edge: 'right', start: 300 + gap, end: 1000 },
+      ]);
+    // Both labels, 12px at each end and 8px between them: 146 + 161 + 24 + 8.
+    expect(between(339)).toEqual({ start: 300, end: 639 });
+    expect(between(338)).toEqual({ start: 0, end: 1000 });
+  });
+
+  test('inline, lies between the side labels at the ends of the row, so the handle never covers one', () => {
+    const band = compareBand('inline', 568, labels, []);
+    expect(band).toEqual({ start: 146, end: 407 });
+    expect(handleCenter(0, band) - 22).toBeGreaterThan(146);
+    expect(handleCenter(568, band) + 22).toBeLessThan(407);
     expect(handleCenter(284, band)).toBe(284);
   });
 
-  test('is the whole width with nothing in the way', () => {
-    expect(compareBand(1440, [], 300)).toEqual({ start: 0, end: 1440 });
+  test('inline, takes the whole row where the 44px handle would not fit between the labels', () => {
+    const row = (between: number) => compareBand('inline', 146 + between + 161, labels, []);
+    // The handle, 12px at each end and 8px to move in: 44 + 24 + 8.
+    expect(row(76)).toEqual({ start: 146, end: 222 });
+    expect(row(75)).toEqual({ start: 0, end: 382 });
   });
 
-  test('keeps clear of the panel on the left and the toolbar on the right', () => {
-    const covers = [
-      { edge: 'left' as const, start: 16, end: 328 },
-      { edge: 'right' as const, start: 1256, end: 1424 },
-    ];
-    expect(compareBand(1440, covers, 300)).toEqual({ start: 328, end: 1256 });
+  test('stacked, is the whole row, since the labels sit below the handle', () => {
+    expect(compareBand('stacked', 374, labels, [])).toEqual({ start: 0, end: 374 });
   });
 
-  test('goes back to the whole width where what is left could not hold both labels', () => {
-    const covers = [
-      { edge: 'left' as const, start: 12, end: 300 },
-      { edge: 'right' as const, start: 318, end: 378 },
-    ];
-    expect(compareBand(390, covers, 210)).toEqual({ start: 0, end: 390 });
+  test('only the floating layout keeps clear of the panel and the toolbar', () => {
+    expect(compareBand('inline', 944, labels, [panel, toolbar])).toEqual({ start: 146, end: 783 });
+    expect(compareBand('stacked', 374, { left: 60, right: 60 }, [{ edge: 'left', start: 0, end: 100 }])).toEqual({
+      start: 0,
+      end: 374,
+    });
   });
 });

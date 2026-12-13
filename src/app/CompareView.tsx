@@ -166,9 +166,7 @@ function useSizes(
   const layout = controlLayout(compact, size.width);
   useLayoutEffect(() => {
     const main = stage.current?.closest('main');
-    const covers = layout === 'floating'
-      ? [...document.querySelectorAll<HTMLElement>(`[${COMPARE_COVER}]`)]
-      : [];
+    const covers = [...document.querySelectorAll<HTMLElement>(`[${COMPARE_COVER}]`)];
     const measure = () => {
       const node = stage.current;
       if (!node || !main) return;
@@ -184,12 +182,7 @@ function useSizes(
         return [{ edge, start: box.left - rect.left, end: box.right - rect.left }];
       });
       const widths = { left: left.current?.offsetWidth ?? 0, right: right.current?.offsetWidth ?? 0 };
-      const band = measured === 'inline'
-        ? compareBand(rect.width, [
-            { edge: 'left', start: 0, end: widths.left },
-            { edge: 'right', start: rect.width - widths.right, end: rect.width },
-          ], 44)
-        : compareBand(rect.width, measured === 'floating' ? reaching : [], widths.left + widths.right);
+      const band = compareBand(measured, rect.width, widths, reaching);
       // Both rects are in the same coordinates, whichever viewport the browser measures from.
       const next = { width: page.width, offset: rect.left - page.left, ...widths, band };
       setSize((prev) =>

@@ -217,20 +217,58 @@ export function labelPlaces(x: number, band: Band, left: number, right: number):
 }
 
 /**
- * The band the handle and labels use (see Band): clear of each element that
- * covers the sky from the left or the right edge at their height, as long as
- * what is left still holds both labels. A narrow screen gives them a row of
- * their own, where they can use the whole width.
+ * Something that covers the sky from one edge at the controls' height, as the
+ * stretch it covers in CSS pixels from the controls' left edge.
+ */
+export interface EdgeCover {
+  edge: 'left' | 'right';
+  start: number;
+  end: number;
+}
+
+/**
+ * The band the handle and labels use (see Band), which follows how they are
+ * laid out (controlLayout):
  *
- * @param width The screen's width.
- * @param covers The panel and the toolbar where they reach the handle's height, as the stretch each covers and the edge it hangs from.
- * @param needed The width both labels need side by side.
+ * - floating: clear of the panel and the toolbar, as long as what is left
+ *   still holds both labels side by side, or else the whole width.
+ * - inline: between the two labels at the ends of their row, so the handle
+ *   never covers one, as long as the handle fits between them, or else the
+ *   whole row.
+ * - stacked: the whole row, since the labels sit below the handle.
+ *
+ * @param width The controls' own width: the screen while floating, their row otherwise.
+ * @param labels Both labels' widths.
+ * @param covers The panel and the toolbar where they reach the controls' height. Only the floating layout keeps clear of them, since a row of its own has neither beside it.
  */
 export function compareBand(
+  layout: ControlLayout,
   width: number,
-  covers: readonly { edge: 'left' | 'right'; start: number; end: number }[],
-  needed: number,
+  labels: { left: number; right: number },
+  covers: readonly EdgeCover[],
 ): Band {
+  switch (layout) {
+    case 'floating':
+      return clearOf(width, covers, labels.left + labels.right);
+    case 'inline':
+      return clearOf(
+        width,
+        [
+          { edge: 'left', start: 0, end: labels.left },
+          { edge: 'right', start: width - labels.right, end: width },
+        ],
+        2 * HANDLE_RADIUS,
+      );
+    case 'stacked':
+      return { start: 0, end: width };
+  }
+}
+
+/**
+ * The stretch clear of every cover, or the whole width where that stretch
+ * could not hold `needed` with LABEL_EDGE at each end and LABEL_BETWEEN to spare.
+ */
+function clearOf(width: number, covers: readonly EdgeCover[], needed: number): Band {
   const band = { start: 0, end: width };
   for (const cover of covers) {
     if (cover.edge === 'left') band.start = Math.max(band.start, cover.end);
