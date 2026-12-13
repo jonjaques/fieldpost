@@ -108,9 +108,15 @@ export class ViewAddress {
   }
 
   /**
-   * Report a drawn frame. Call it after the motion has ticked and the view
-   * is where this frame shows it, so a flight home that landed this frame
-   * has already called arrivedHome and is no longer busy.
+   * Report that the view may have moved. Two points are safe to call it
+   * from. After a drawn frame, once the motion has ticked, a flight home
+   * that landed has already called arrivedHome and is no longer busy, so
+   * the view stays at home. Mid-move, from SkyMotion's `onChange(true)`,
+   * the motion is still busy and no arrival callback has run, so the view
+   * counts as away even when the move ends before a frame draws it. A
+   * flight home that lands there calls arrivedHome next, which puts the
+   * view back at home, and the drawn frame after it finds nothing busy.
+   * So nothing in here may assume arrivedHome has already run.
    */
   frame(): void {
     // Frames also draw while tiles load and fade, long after the sky has
