@@ -30,6 +30,8 @@ The view is oriented to the galaxy. It turns in galactic longitude and latitude 
 
 Dragging holds the sky. [SkyView.panToKeep](src/viewer/view.ts) solves in closed form for the view that puts the grabbed point under the pointer, so nothing slips. Wheel and pinch zoom use the same solve to pin the point under the cursor.
 
+Each sky label's ring stays at the projected center of its field. At the widest zoom on a phone the outer fields land almost on the edges, so only the names move to fit. [skyLabels](src/app/sky-labels.ts) finds space for each whole hit area clear of the rings, the controls and the other names. A thin line connects a displaced name to its ring. [SkyLabels](src/app/SkyLabels.tsx) measures the targets and the parts of the interface marked with `data-compare-cover` or `data-sky-cover` when they resize. Panning uses those measurements without reading layout on each frame.
+
 Every change of view over time goes through [SkyMotion](src/viewer/motion.ts): drags and their glide, zooms, keyboard nudges and flights. It takes the time as an argument and touches no DOM, so `bun test` runs a whole flight in a loop. A flight or a nudge takes the sky out of the hand: a pointer still down lets go until it is pressed again, so it cannot drag the view back. [SkyControls](src/viewer/controls.ts) only turns pointer, wheel and key events into its calls.
 
 [Viewer](src/app/viewer.ts) follows the system's reduced motion preference, including changes while the atlas is open. With reduced motion, flights and zooms reach their targets at once, arrows pan in single steps and drags stop on release. Turning it on finishes a flight or zoom in progress and stops a glide where it is. A move can finish between frames, so Viewer reports the changed view to [ViewAddress](src/app/view-address.ts) before the motion ends. That way an immediate move away from home still puts coordinates in the link, and a flight home still drops them on arrival.
@@ -318,6 +320,7 @@ src/sky/                 coordinates, TAN projection, HEALPix
 src/viewer/              view model, motion (including reduced motion), controls, tile layers and lifetime, draw order, engine, render plan, blink's clock, renderer (no React)
 src/app/                 React shell: canvas, panel, About, layer list and side pickers, toolbar, readout, address and title, the compare view and its rules
 src/app/ImagePanel.tsx   observation groups, their sticky headings, the selected image's details and source links
+src/app/sky-labels.ts    where each sky label fits around the rings, controls and other names
 src/app/Toolbar.tsx      backdrop, sharing and its manual fallback, compare modes, zoom and home
 src/components/ui/       shared controls, including the labeled switch, popovers and tooltips
 worker/index.ts          the tile route and the link-preview rewrite
