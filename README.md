@@ -92,6 +92,10 @@ The view opens on the divider, with fade and blink beside it in a mode switch, a
 
 The panel shows a caption while comparing: the telescopes draw spikes, star sizes and saturation differently by design, and the Hubble and Webb images sit where ESA's coordinates put them, so a small offset at the divider is possible. A phone ([PHONE_QUERY](src/app/compare.ts)) offers the divider and fade, and a blink link opens there on the divider. The rules live in [src/app/compare.ts](src/app/compare.ts) and the tests run them. The components that apply them have no tests.
 
+### About
+
+[About](src/app/About.tsx) opens from the observation panel. Base UI gives the popover focus and measures the room around its button. On a short screen the whole popover scrolls inside that space, so Page Down reaches the source credits and independence statement.
+
 ### Backdrop
 
 The backdrop is a HiPS survey fetched from CDS in Strasbourg, drawn as HEALPix tiles by [HipsLayer](src/viewer/hips-layer.ts). The default is 2MASS color. It is public domain, uniform over the whole sky, and near-infrared like Roman, so the two line up star for star. DSS2 (visible light) and Gaia DR3 are one click away.
@@ -304,7 +308,7 @@ shared/brand.ts          approved copy, layer names and credits, and page titles
 shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
 src/viewer/              view model, motion, controls, tile layers and lifetime, draw order, engine, render plan, blink's clock, renderer (no React)
-src/app/                 React shell: canvas, panel, layer list and side pickers, toolbar, readout, address and title, the compare view and its rules
+src/app/                 React shell: canvas, panel, About, layer list and side pickers, toolbar, readout, address and title, the compare view and its rules
 src/app/Toolbar.tsx      backdrop, sharing and its manual fallback, compare modes, zoom and home
 worker/index.ts          the tile route and the link-preview rewrite
 worker/meta.ts           titles and descriptions for link previews

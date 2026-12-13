@@ -27,7 +27,12 @@ export function About() {
           </Button>
         }
       />
-      <PopoverContent align="start" sideOffset={8} className="w-80 max-w-[calc(100vw-2rem)]">
+      <PopoverContent
+        align="start"
+        sideOffset={8}
+        tabIndex={0}
+        className="focus-ring w-80 max-h-[calc(var(--available-height)-env(safe-area-inset-bottom))] max-w-[min(var(--available-width),100vw-2rem)] overflow-y-auto overscroll-contain wrap-anywhere"
+      >
         <PopoverHeader>
           <PopoverTitle>{DESCRIPTOR}</PopoverTitle>
           <PopoverDescription>{ABOUT}</PopoverDescription>
