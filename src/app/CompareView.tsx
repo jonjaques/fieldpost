@@ -379,7 +379,8 @@ function SideLabel({
   return (
     <Tooltip>
       <TooltipTrigger render={button} />
-      <TooltipContent side="bottom">{WHOLE_VIEW_HINT}</TooltipContent>
+      {/* Toward open sky: below the floating labels, and above the compact row, which has the footer under it. */}
+      <TooltipContent side={position === undefined ? 'top' : 'bottom'}>{WHOLE_VIEW_HINT}</TooltipContent>
     </Tooltip>
   );
 }

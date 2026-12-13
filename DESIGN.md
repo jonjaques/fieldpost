@@ -323,7 +323,7 @@ The sky itself is focusable (`role="application"`, named "Sky view") and describ
 With reduced motion, picking an observation or choosing "Show full sky" lands at once. Each arrow press pans one step and each zoom takes effect immediately. The sky stays under the pointer or fingers during a drag or pinch and stops on release.
 
 ### Tooltips and status
-Night Ink, 6.4px radius, 12px text, Tip lift, no border. Tooltips appear after a 300ms delay. Status plates wear the same plate: the bordered plate belongs to the readout, the instrument, and status is the tip that sits on it.
+Night Ink, 6.4px radius, 12px text, Tip lift, no border. Tooltips appear after a 300ms delay. A tooltip opens away from its control's neighbors, because it stays open under the pointer and would take a click meant for a control it covers. In the wide layout that is to the left of the toolbar's column and below a floating side label. In the compact layout it is above the zoom row and above a side label, where the sky is, and below Compare. Status plates wear the same plate: the bordered plate belongs to the readout, the instrument, and status is the tip that sits on it.
 
 - **Link copied:** "Link copied" over a short form of the link in 11px Mist monospace, so the sender can see which view went out. It sits beside the link control on wide screens or under the compact header. It stays up for 2 seconds.
 - **Sky status:** with a Mist icon above the readout or below the compact header, "Loading the sky…" (the icon spins unless reduced motion is set), "Some tiles couldn't load. Retrying." and "You're offline. Retrying when you reconnect." It is debounced, so ordinary panning never shows it.

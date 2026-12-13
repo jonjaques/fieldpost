@@ -32,11 +32,16 @@ import { LayerControls } from './LayerControls';
 import { LinkCopied } from './LinkCopied';
 import { useViewer, useViewerStore } from './viewer';
 
-function Tip({ label, children }: { label: ReactNode; children: ReactElement }) {
+/**
+ * A tooltip that opens away from the control's neighbors. A tooltip stays
+ * open while the pointer is on it, so one that opens over the next control
+ * takes the click meant for that control.
+ */
+function Tip({ label, side, children }: { label: ReactNode; side: 'left' | 'top'; children: ReactElement }) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent side="left">{label}</TooltipContent>
+      <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>
   );
 }
@@ -220,9 +225,11 @@ function Backdrop() {
 export function ZoomControls({ horizontal }: { horizontal: boolean }) {
   const viewer = useViewer();
   const shape = horizontal ? 'size-8 rounded-md' : 'pointer-coarse:size-11';
+  // Beside a column and above a row, so a tooltip never lies over the other two buttons.
+  const side = horizontal ? 'top' : 'left';
   return (
     <div className={cn(TOOL_GROUP, !horizontal && 'flex-col gap-0.5 p-1')}>
-      <Tip label="Zoom in">
+      <Tip label="Zoom in" side={side}>
         <Button
           variant="ghost"
           size="icon-lg"
@@ -233,7 +240,7 @@ export function ZoomControls({ horizontal }: { horizontal: boolean }) {
           <PlusIcon />
         </Button>
       </Tip>
-      <Tip label="Zoom out">
+      <Tip label="Zoom out" side={side}>
         <Button
           variant="ghost"
           size="icon-lg"
@@ -248,7 +255,7 @@ export function ZoomControls({ horizontal }: { horizontal: boolean }) {
         orientation={horizontal ? 'vertical' : 'horizontal'}
         className={horizontal ? 'mx-0.5 data-vertical:h-5' : 'my-0.5'}
       />
-      <Tip label="Show full sky">
+      <Tip label="Show full sky" side={side}>
         <Button
           variant="ghost"
           size="icon-lg"
