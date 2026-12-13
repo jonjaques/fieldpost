@@ -46,6 +46,8 @@ The home view fits the Roman layer only, so an image from another telescope neve
 
 The panel ([ImagePanel](src/app/ImagePanel.tsx)) opens with the layer controls ([LayerControls](src/app/LayerControls.tsx)), listed top first as in an image editor. Each row starts with a move button. The rest is one [switch](src/components/ui/switch.tsx), including the space between its name and track. Both controls are 44px tall on coarse pointers. Dragging uses [dnd-kit](https://dndkit.com), which also moves a layer from the keyboard (space or enter on the move button, then the arrows) and announces each step by the layer's place from the top. The order changes once, on the drop.
 
+The panel keeps each observation's name and date in full, wrapping the date onto its own line when needed. A layer switched off or on neither side while comparing says "Hidden" in its sticky heading. Its thumbnails dim and its text stays legible. Keyboard focus scrolls the row or detail link clear of that heading, including the focus ring.
+
 Under the controls the observations are grouped by layer, Roman first, in catalog order whatever the layer order, so a row never moves under the visitor's finger. Picking an observation whose layer is off switches the layer on. Picking one that a larger image from a layer above would hide, as Webb's Cosmic Cliffs covers nine tenths of Hubble's NGC 3324, moves its layer to the top ([orderShowing](shared/footprint.ts)), so the visitor sees the image they picked and its details, and the address carries the new order. Sky labels name only switched-on layers, and an image inside a larger one is named only as the larger one's label fades ([skyLabel](shared/footprint.ts)), so the home view names Roman's six fields and the Hubble and Webb images inside them appear as you zoom in.
 
 [SkyEngine](src/viewer/engine.ts) keeps each layer's pyramids in a group of its own and knows which layers are on. A switched-off layer draws nothing and requests no tiles: what it had in flight is aborted, and its loaded tiles are the first the shared budget lets go. Its base tiles stay, so switching it back on shows something at once.
@@ -315,6 +317,7 @@ shared/web-app-manifest.ts  app shortcuts for the web app manifest
 src/sky/                 coordinates, TAN projection, HEALPix
 src/viewer/              view model, motion (including reduced motion), controls, tile layers and lifetime, draw order, engine, render plan, blink's clock, renderer (no React)
 src/app/                 React shell: canvas, panel, About, layer list and side pickers, toolbar, readout, address and title, the compare view and its rules
+src/app/ImagePanel.tsx   observation groups, their sticky headings, the selected image's details and source links
 src/app/Toolbar.tsx      backdrop, sharing and its manual fallback, compare modes, zoom and home
 src/components/ui/       shared controls, including the labeled switch, popovers and tooltips
 worker/index.ts          the tile route and the link-preview rewrite

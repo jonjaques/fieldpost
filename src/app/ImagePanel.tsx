@@ -1,5 +1,5 @@
 import { ArrowUpRightIcon, ChevronDownIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
@@ -22,7 +22,7 @@ export function ImagePanel() {
   // Start collapsed on phones, where the list would cover most of the sky.
   const [open, setOpen] = useState(() => window.matchMedia('(min-width: 640px)').matches);
   const active = activeId ? CATALOG_BY_ID.get(activeId) : undefined;
-  // Rows are dimmed by the layers drawn: those switched on, or both sides while comparing.
+  // While comparing, the two sides decide which layers are visible.
   const layersDrawn = useViewerStore((state) => state.layers);
   const compare = useViewerStore((state) => state.compare);
   // Only the thumbnail comes from the tile layers, which know where tiles are served.
@@ -54,12 +54,11 @@ export function ImagePanel() {
         {/*
           The list's one toggle, on a row of its own so a narrow panel squeezes
           the label last. It names the observation in view, because a shared
-          link on a phone opens with the list collapsed. The collection name
-          shrinks before the title does. A Hubble or Webb observation is named
-          with its telescope instead, since it is not one of Roman's first images. The chevron sits in a 28px column, so
-          it lines up under the About button. On coarse pointers both this and
-          About grow 8px past their edges, so the rows sit 16px apart to keep
-          those targets from overlapping.
+          link on a phone opens with the list collapsed. The telescope can
+          take a second line, since a title alone may name several images.
+          The chevron sits in a 28px column under the About button. On coarse
+          pointers both targets grow 8px past their edges, so the rows sit
+          16px apart to keep them from overlapping.
         */}
         <button
           type="button"
@@ -67,23 +66,17 @@ export function ImagePanel() {
           aria-controls="observation-list"
           onClick={() => setOpen((value) => !value)}
           className={cn(
-            'col-span-2 flex h-6 w-full min-w-0 cursor-pointer items-center rounded-md ps-1 text-left text-xs text-muted-foreground transition-[background-color] focus-ring hover:bg-accent/50 pointer-coarse:h-7',
+            'col-span-2 flex min-h-6 w-full min-w-0 cursor-pointer items-center rounded-md ps-1 text-left text-xs text-muted-foreground transition-[background-color] focus-ring hover:bg-accent/50 pointer-coarse:min-h-7',
             TOUCH_TARGET,
           )}
         >
-          <span className="flex min-w-0 flex-1">
-            {active ? (
-              <>
-                <span className="min-w-0 truncate font-medium text-foreground">{active.title}</span>
-                <span className="min-w-0 shrink-[1000] truncate whitespace-pre">
-                  {' · '}
-                  {active.layer === 'roman' ? COLLECTION : LAYER_NAME[active.layer]}
-                </span>
-              </>
-            ) : (
-              <span className="min-w-0 truncate">{COLLECTION}</span>
-            )}
-          </span>
+          {active ? (
+            <ObservationLine detail={active.layer === 'roman' ? COLLECTION : LAYER_NAME[active.layer]}>
+              <span className="font-medium text-balance text-foreground">{active.title}</span>
+            </ObservationLine>
+          ) : (
+            <span className="min-w-0 flex-1">{COLLECTION}</span>
+          )}
           <span className="grid w-7 shrink-0 place-items-center text-foreground">
             <ChevronDownIcon aria-hidden className={cn('size-4 transition-transform', open && 'rotate-180')} />
           </span>
@@ -110,7 +103,15 @@ export function ImagePanel() {
             <p className="border-t px-3 py-2 text-xs leading-relaxed text-muted-foreground">{COMPARE_CAPTION}</p>
           )}
           {open && (
-            <div id="observation-list" className="flex flex-col gap-1.5 border-t p-1.5">
+            <div
+              id="observation-list"
+              // A row behind the sticky heading still counts as in view.
+              // Allow 28px for the heading and 6px at either edge for the ring.
+              className="flex flex-col gap-1.5 border-t p-1.5 [&_:is(button,a)]:scroll-mt-8.5 [&_:is(button,a)]:scroll-mb-1.5"
+              onFocus={({ target }) => {
+                if (target.matches(':focus-visible')) target.scrollIntoView({ block: 'nearest' });
+              }}
+            >
               {CATALOG_LAYERS.map((layer) => (
                 <LayerGroup
                   key={layer}
@@ -132,7 +133,7 @@ export function ImagePanel() {
  * One layer's observations under a header that names the telescope. The
  * header sticks to the top of the list while its rows scroll under it, so a
  * long list still says whose observations are in view. A layer that is not
- * drawn, switched off or on neither side, keeps its rows listed, dimmed.
+ * drawn, switched off or on neither side, keeps its rows listed and readable.
  * Picking one switches its layer back on (Viewer.flyToImage), or while
  * comparing puts it on a side.
  */
@@ -155,14 +156,15 @@ function LayerGroup({
         className="sticky top-0 z-10 truncate rounded-md bg-card px-2 py-1.5 text-xs font-semibold text-muted-foreground"
       >
         {LAYER_NAME[layer]}
+        {!drawn && <span className="font-normal"> · Hidden</span>}
       </h2>
-      <ul className="flex flex-col gap-0.5">
+      <ul className="flex flex-col gap-0.5 pt-1.5">
         {CATALOG.filter((image) => image.layer === layer).map((image) => (
           <ObservationRow
             key={image.id}
             image={image}
             active={image.id === activeId}
-            dimmed={!drawn}
+            drawn={drawn}
             thumbnail={thumbnails.get(image.id)}
           />
         ))}
@@ -174,12 +176,12 @@ function LayerGroup({
 function ObservationRow({
   image,
   active,
-  dimmed,
+  drawn,
   thumbnail,
 }: {
   image: CatalogImage;
   active: boolean;
-  dimmed: boolean;
+  drawn: boolean;
   thumbnail: string | undefined;
 }) {
   const viewer = useViewer();
@@ -190,9 +192,8 @@ function ObservationRow({
         aria-current={active ? 'true' : undefined}
         onClick={() => viewer.flyToImage(image.id)}
         className={cn(
-          'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-s-3 border-transparent py-1.5 ps-1 pe-1.5 text-left transition-[background-color,opacity] focus-ring hover:bg-accent/50',
+          'flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-s-3 border-transparent py-1.5 ps-1 pe-1.5 text-left transition-[background-color] focus-ring hover:bg-accent/50',
           active && 'border-primary bg-accent hover:bg-accent',
-          dimmed && 'opacity-60',
         )}
       >
         <img
@@ -204,17 +205,33 @@ function ObservationRow({
           onError={(event) => {
             event.currentTarget.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
           }}
-          className="size-11 shrink-0 rounded-md bg-muted object-cover"
+          className={cn('size-11 shrink-0 rounded-md bg-muted object-cover', !drawn && 'opacity-60')}
         />
         <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold">{image.title}</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {megapixels(image.width * image.height)} · {dateLabel(image.observed, image.released)}
-          </span>
+          <span className="block text-sm font-semibold text-balance">{image.title}</span>{' '}
+          <ObservationLine detail={dateLabel(image.observed, image.released)}>
+            {megapixels(image.width * image.height)}
+          </ObservationLine>
         </span>
       </button>
       {active && <ObservationDetails image={image} />}
     </li>
+  );
+}
+
+/**
+ * A date or telescope stays together when it wraps. The dot sits in the
+ * gap, outside the line's edge when the detail starts a line of its own.
+ */
+function ObservationLine({ children, detail }: { children: ReactNode; detail: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-wrap gap-x-3 overflow-x-clip text-xs text-muted-foreground">
+      {children}
+      <span className="relative">
+        <span className="absolute -start-2">{' · '}</span>
+        {detail}
+      </span>
+    </span>
   );
 }
 
@@ -225,7 +242,7 @@ function ObservationRow({
  */
 function ObservationDetails({ image }: { image: CatalogImage }) {
   const link =
-    'inline-flex items-center gap-1 self-start rounded-sm text-xs font-medium underline-offset-4 focus-ring hover:underline';
+    'inline-flex items-center gap-1 self-start rounded-sm text-xs font-medium underline-offset-4 focus-ring hover:underline pointer-coarse:min-h-11';
   return (
     <div className="flex flex-col gap-2 px-2 pt-1.5 pb-2">
       <p className="text-xs leading-relaxed text-muted-foreground">{image.blurb}</p>
@@ -245,7 +262,7 @@ function ObservationDetails({ image }: { image: CatalogImage }) {
             href={image.license.href}
             target="_blank"
             rel="noreferrer license"
-            className="rounded-sm font-medium text-foreground underline underline-offset-2 focus-ring"
+            className="inline-flex items-center rounded-sm font-medium text-foreground underline underline-offset-2 focus-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             {image.license.name}
           </a>
@@ -254,7 +271,7 @@ function ObservationDetails({ image }: { image: CatalogImage }) {
       {image.edits && <p className="text-[0.6875rem] leading-snug text-muted-foreground">{image.edits}</p>}
       <a href={image.source.href} target="_blank" rel="noreferrer" className={link}>
         {image.source.label}
-        <ArrowUpRightIcon className="size-3.5" />
+        <ArrowUpRightIcon aria-hidden className="size-3.5 shrink-0" />
       </a>
     </div>
   );

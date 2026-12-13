@@ -52,6 +52,7 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | Clipboard failure with selectable URL | Copy this URL to share your view. |
 | Home control, when it resets the camera to the overview | Show full sky |
 | Panel group header and layer switch label | Roman · Hubble · Webb |
+| Panel group header for a layer switched off or on neither side | {Telescope} · Hidden |
 | Layer list heading | Layers |
 | Layer list hint, plain view | The top layer draws over the ones below it. Drag to reorder. |
 | Layer move button, its name for assistive tech | Move {Telescope} |
