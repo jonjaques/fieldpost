@@ -73,7 +73,9 @@ function open(search: string) {
   const view = new SkyView();
   view.resize(1200, 800);
   view.set(link.view ?? homeView(view));
-  const motion = new SkyMotion(view, () => {});
+  const motion = new SkyMotion(view, (moved) => {
+    if (moved) address.frame();
+  });
   const replaced: string[] = [];
   const titles: string[] = [];
   const address = new ViewAddress(
@@ -150,6 +152,17 @@ describe('opening a page', () => {
 });
 
 describe('the home view', () => {
+  test('a flight that lands on the first frame still shares the observation', () => {
+    const page = open('?cmp=hubble,roman');
+    page.motion.flyTo(inOrion(), page.clock.now);
+    // A background tab can miss every intermediate frame.
+    page.clock.advance(4000);
+    page.frame();
+    expect(page.motion.busy).toBe(false);
+    expect(page.address.refitsHome).toBe(false);
+    expect(page.settled()).toBe(writeLink({ view: inOrion(), compare: readLink('?cmp=hubble,roman').compare }));
+  });
+
   test('a refit stays at home and its address names no coordinates', () => {
     const page = open('?bg=dss2');
     page.view.resize(600, 900);
@@ -194,10 +207,39 @@ describe('the home view', () => {
       expect(page.settled()).toBe(writeLink({ view: page.view.state }));
       expect(page.replaced.at(-1)).toContain('ra=');
     });
+
+    test(`with reduced motion, ${name} can be shared as soon as it ends`, () => {
+      const page = open('');
+      page.motion.reducedMotion = true;
+      move(page);
+      expect(page.motion.busy).toBe(false);
+      expect(page.refit()).toBe(false);
+      page.address.writeNow();
+      expect(page.replaced).toEqual([writeLink({ view: page.view.state })]);
+      page.frame();
+      expect(page.settled()).toBe(writeLink({ view: page.view.state }));
+    });
   }
 });
 
 describe('flying home', () => {
+  test('with reduced motion, landing home immediately drops the coordinates and allows refits', () => {
+    const page = open('?layers=roman');
+    page.motion.reducedMotion = true;
+    page.motion.flyTo(inOrion(), page.clock.now);
+    page.frame();
+    expect(page.settled()).toBe(writeLink({ view: inOrion(), layers: ROMAN }));
+    expect(page.titles.at(-1)).toBe(`Orion Nebula · ${BRAND_NAME}`);
+
+    page.motion.flyTo(homeView(page.view), page.clock.now, { onArrive: page.address.arrivedHome });
+    expect(page.address.refitsHome).toBe(true);
+    page.address.writeNow();
+    expect(page.replaced.at(-1)).toBe('?layers=roman');
+    page.frame();
+    expect(page.settled()).toBe('?layers=roman');
+    expect(page.titles.at(-1)).toBe(HOME_TITLE);
+  });
+
   test('is away while under way, and home on the frame it lands', () => {
     const page = open(AWAY);
     // The address it opened on is written back once, in the spelling writeLink uses.

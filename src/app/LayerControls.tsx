@@ -104,19 +104,18 @@ function LayerOrderList() {
 /**
  * One layer: its move button, its name and its switch. Only the move button
  * drags, so a tap on the name or the switch never starts one, and the rest
- * of the row scrolls the panel on a touch screen. The name labels the
- * switch, so the whole width past the move button toggles it. (dnd-kit calls
- * what drags a handle. Here that word is the divider's.)
+ * of the row scrolls the panel on a touch screen. The switch stretches to
+ * fill the row past the move button. (dnd-kit calls what drags a handle.
+ * Here that word is the divider's.)
  */
 function LayerRow({ layer, index, on }: { layer: LayerId; index: number; on: boolean }) {
   const viewer = useViewer();
   const { ref, handleRef: moveButtonRef, isDragging } = useSortable({ id: layer, index, modifiers: [RestrictToVerticalAxis] });
-  const switchId = `layer-switch-${layer}`;
   return (
     <li
       ref={ref}
       className={cn(
-        'flex items-center gap-1 rounded-md bg-card py-1 ps-0.5 pe-1.5 pointer-coarse:min-h-11',
+        'flex items-center rounded-md bg-card py-1 ps-0.5 pointer-coarse:p-0',
         isDragging && 'shadow-lg shadow-black/40 ring-1 ring-border',
       )}
     >
@@ -125,14 +124,17 @@ function LayerRow({ layer, index, on }: { layer: LayerId; index: number; on: boo
         type="button"
         aria-label={moveLayerLabel(layer)}
         // touch-none, so a finger on the move button drags the row rather than scrolling the panel.
-        className="grid size-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-[background-color,color] focus-ring hover:bg-accent/50 hover:text-foreground active:cursor-grabbing pointer-coarse:size-10"
+        className="grid size-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-[background-color,color] focus-ring hover:bg-accent/50 hover:text-foreground active:cursor-grabbing pointer-coarse:size-11"
       >
         <GripVerticalIcon aria-hidden className="size-4" />
       </button>
-      <label htmlFor={switchId} className="min-w-0 flex-1 cursor-pointer truncate text-sm font-medium">
+      <Switch
+        checked={on}
+        onCheckedChange={(checked) => viewer.setLayer(layer, checked)}
+        className="min-w-0 flex-1 self-stretch gap-1 ps-1 pe-1.5 text-sm font-medium"
+      >
         {LAYER_NAME[layer]}
-      </label>
-      <Switch id={switchId} checked={on} onCheckedChange={(checked) => viewer.setLayer(layer, checked)} />
+      </Switch>
     </li>
   );
 }

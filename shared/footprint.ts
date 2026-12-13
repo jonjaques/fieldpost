@@ -225,6 +225,17 @@ function holdersOf(footprint: Footprint, stack: readonly Footprint[]): Footprint
 }
 
 /**
+ * Whether one of two observations lies inside the other: the smaller one's
+ * center is in the larger one's footprint. The smaller one's sky label waits
+ * for the larger one's to fade (skyLabel), so the two are never both clear:
+ * their prominences add up to 1 at most. `stack` is the catalog's unless a
+ * test passes its own.
+ */
+export function nested(a: Footprint, b: Footprint, stack: readonly Footprint[] = STACK): boolean {
+  return holdersOf(a, stack).includes(b) || holdersOf(b, stack).includes(a);
+}
+
+/**
  * A field's sky label as the visitor sees it, with layers: labelFade, held
  * back by nesting. A label in a switched-off layer is gone. A label whose
  * center lies inside a larger, switched-on observation waits for that

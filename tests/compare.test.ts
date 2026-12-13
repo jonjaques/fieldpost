@@ -6,7 +6,9 @@ import {
   comparisonShowing,
   forScreen,
   compareBand,
+  controlLayout,
   handleCenter,
+  handleTrack,
   labelPlaces,
   modesFor,
   openingComparison,
@@ -196,6 +198,26 @@ describe('the divider’s handle', () => {
     expect(handleCenter(720, screen)).toBe(720);
   });
 
+  test('the divider uses the whole sky, including the margins beside its row', () => {
+    const sky = { start: -8, end: 659 };
+    const track = handleTrack('divider', sky, { start: 98, end: 553 });
+    expect(track).toEqual(sky);
+    expect((track.start + track.end) / 2 + 8).toBe(667 / 2);
+  });
+
+  test('every fade step moves the handle between the labels, including the first and last', () => {
+    const band = { start: 98, end: 553 };
+    const { start, end } = handleTrack('fade', { start: -8, end: 659 }, band);
+    expect(start).toBe(handleCenter(0, band));
+    expect(end).toBe(handleCenter(667, band));
+    let previous = start;
+    for (let percent = 5; percent <= 100; percent += 5) {
+      const x = handleCenter(start + (end - start) * percent / 100, band);
+      expect(x).toBeGreaterThan(previous);
+      previous = x;
+    }
+  });
+
   test('stays whole in the band at either end, so it can be taken back', () => {
     expect(handleCenter(0, screen)).toBe(34);
     expect(handleCenter(1440, screen)).toBe(1406);
@@ -233,23 +255,73 @@ describe('the side labels', () => {
 });
 
 describe('the band for the handle and labels', () => {
-  test('is the whole width with nothing in the way', () => {
-    expect(compareBand(1440, [], 300)).toEqual({ start: 0, end: 1440 });
+  test('reserves a row for the handle and side labels in the compact layout, with the labels below under 520px', () => {
+    expect(controlLayout(true, 320)).toBe('stacked');
+    expect(controlLayout(true, 390)).toBe('stacked');
+    expect(controlLayout(true, 519)).toBe('stacked');
+    expect(controlLayout(true, 520)).toBe('inline');
+    expect(controlLayout(true, 768)).toBe('inline');
+    // A short window is compact however wide it is.
+    expect(controlLayout(true, 1366)).toBe('inline');
+    expect(controlLayout(false, 960)).toBe('floating');
+    expect(controlLayout(false, 1280)).toBe('floating');
   });
 
-  test('keeps clear of the panel on the left and the toolbar on the right', () => {
-    const covers = [
-      { edge: 'left' as const, start: 16, end: 328 },
-      { edge: 'right' as const, start: 1256, end: 1424 },
-    ];
-    expect(compareBand(1440, covers, 300)).toEqual({ start: 328, end: 1256 });
+  test('takes compact from the page, never from a width of its own', () => {
+    // The wide layout floats before the page is measured, and at any width measured since.
+    expect(controlLayout(false, 0)).toBe('floating');
+    expect(controlLayout(false, 195)).toBe('floating');
+    // A page that is compact never floats, though it is 960px wide or more.
+    expect(controlLayout(true, 960)).toBe('inline');
   });
 
-  test('goes back to the whole width where what is left could not hold both labels', () => {
-    const covers = [
-      { edge: 'left' as const, start: 12, end: 300 },
-      { edge: 'right' as const, start: 318, end: 378 },
-    ];
-    expect(compareBand(390, covers, 210)).toEqual({ start: 0, end: 390 });
+  const labels = { left: 146, right: 161 };
+  const panel = { edge: 'left' as const, start: 16, end: 328 };
+  const toolbar = { edge: 'right' as const, start: 1256, end: 1424 };
+
+  test('floating, is the whole width with nothing in the way', () => {
+    expect(compareBand('floating', 1440, labels, [])).toEqual({ start: 0, end: 1440 });
+  });
+
+  test('floating, keeps clear of the panel on the left and the toolbar on the right', () => {
+    expect(compareBand('floating', 1440, labels, [panel, toolbar])).toEqual({ start: 328, end: 1256 });
+  });
+
+  test('floating, goes back to the whole width where what is left could not hold both labels', () => {
+    const between = (gap: number) =>
+      compareBand('floating', 1000, labels, [
+        { edge: 'left', start: 0, end: 300 },
+        { edge: 'right', start: 300 + gap, end: 1000 },
+      ]);
+    // Both labels, 12px at each end and 8px between them: 146 + 161 + 24 + 8.
+    expect(between(339)).toEqual({ start: 300, end: 639 });
+    expect(between(338)).toEqual({ start: 0, end: 1000 });
+  });
+
+  test('inline, lies between the side labels at the ends of the row, so the handle never covers one', () => {
+    const band = compareBand('inline', 568, labels, []);
+    expect(band).toEqual({ start: 146, end: 407 });
+    expect(handleCenter(0, band) - 22).toBeGreaterThan(146);
+    expect(handleCenter(568, band) + 22).toBeLessThan(407);
+    expect(handleCenter(284, band)).toBe(284);
+  });
+
+  test('inline, takes the whole row where the 44px handle would not fit between the labels', () => {
+    const row = (between: number) => compareBand('inline', 146 + between + 161, labels, []);
+    // The handle, 12px at each end and 8px to move in: 44 + 24 + 8.
+    expect(row(76)).toEqual({ start: 146, end: 222 });
+    expect(row(75)).toEqual({ start: 0, end: 382 });
+  });
+
+  test('stacked, is the whole row, since the labels sit below the handle', () => {
+    expect(compareBand('stacked', 374, labels, [])).toEqual({ start: 0, end: 374 });
+  });
+
+  test('only the floating layout keeps clear of the panel and the toolbar', () => {
+    expect(compareBand('inline', 944, labels, [panel, toolbar])).toEqual({ start: 146, end: 783 });
+    expect(compareBand('stacked', 374, { left: 60, right: 60 }, [{ edge: 'left', start: 0, end: 100 }])).toEqual({
+      start: 0,
+      end: 374,
+    });
   });
 });

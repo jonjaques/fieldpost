@@ -139,7 +139,7 @@ export const COMPARE_HINT = 'Compare two telescopes’ images of this view';
 
 /** The button that trades the compare view's sides. */
 export const SWAP_SIDES = 'Swap sides';
-/** SWAP_SIDES on a phone, under its icon, where the whole label does not fit. */
+/** SWAP_SIDES next to the mode switch on a phone. */
 export const SWAP_SIDES_SHORT = 'Swap';
 
 /** The name of the compare view's mode switch, for assistive tech. */

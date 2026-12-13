@@ -38,7 +38,7 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | Compare title, anywhere else | {Left telescope} and {Right telescope} compared · Fieldpost |
 | Compare control, and its tooltip | Compare · Compare two telescopes’ images of this view |
 | Compare mode switch, and its name for assistive tech | Divider · Fade · Blink (phones: Divider · Fade), named Compare mode |
-| Swap control | Swap sides (phones, under its icon: Swap) |
+| Swap control | Swap sides (phones show Swap next to the icon) |
 | Blink control | Play blink · Pause blink |
 | Divider or fade, as assistive tech reads it | {Left telescope} {share} percent, {Right telescope} {share} percent |
 | Side label | {Telescope} · {date of its image under the view, as its observation row gives it} |
@@ -47,11 +47,13 @@ Fieldpost lets people find a Roman observation on the full sky, zoom into a deta
 | Compare caption | Each telescope draws diffraction spikes, star sizes and saturation its own way, by design. Hubble and Webb images sit where ESA’s published coordinates put them, so a small offset at the divider is possible. |
 | A link whose comparison can’t be shown | Fieldpost can’t show the comparison this link asks for, so the view opens without comparing. |
 | Link control | Copy link to view |
+| Compact panel, settings and readout | Observations · View settings · Coordinates · Credits |
 | Success announcement | Link copied |
 | Arrival in an observation, for assistive tech | {Observation name} (Roman) · {Observation name}, {Telescope} (Hubble or Webb) |
 | Clipboard failure with selectable URL | Copy this URL to share your view. |
 | Home control, when it resets the camera to the overview | Show full sky |
 | Panel group header and layer switch label | Roman · Hubble · Webb |
+| Panel group header for a layer switched off or on neither side | {Telescope} · Hidden |
 | Layer list heading | Layers |
 | Layer list hint, plain view | The top layer draws over the ones below it. Drag to reorder. |
 | Layer move button, its name for assistive tech | Move {Telescope} |
@@ -91,8 +93,8 @@ Use the full telescope name on first mention in descriptive prose and “Roman�
 
 1. **Header.** Replace “Roman Sky” in the upper-left panel with the dark lockup at 120 px wide. Allow one quarter of the stamp height as clear space on each side. Minimum lockup width is 104 px. At smaller sizes, show only the stamp at 20–24 px. Place the current collection name underneath. Use the exact descriptor in About and on the brand-level share card.
 2. **Observation list.** Keep the thumbnail, object name, image size and observation date together. Select the row with a 3 px coral leading rule and a filled background. For a list of navigation buttons, set `aria-current="true"` on the current observation. Use the relevant native selected state if the existing component is a listbox.
-3. **Map and controls.** Keep the footprint at its true sky position and rotation. Leave imagery and scientific color mappings alone. Put text labels on solid ink. Use system sans for UI and tabular system monospace for the coordinate readout. Reserve coral for the active state, keyboard focus and the brand mark. Preserve the top-right backdrop selector, zoom, home and link controls.
-4. **Small screens.** Keep the collection collapsible and the share control reachable when collapsed. Give coarse-pointer controls a 44 px hit area. Coordinate labels may wrap onto two lines. Keep the observation and backdrop attribution reachable at every size.
+3. **Map and controls.** Keep the footprint at its true sky position and rotation. Leave imagery and scientific color mappings alone. Put text labels on solid ink. Use system sans for UI and tabular system monospace for the coordinate readout. Reserve coral for the active state, keyboard focus and the brand mark. Keep the backdrop, zoom, Home and link controls reachable.
+4. **Small screens.** Keep the collection collapsible and the share control reachable when collapsed. Keep the sky visible with separate 32 px controls around the edges and 44 px touch targets in panels where space permits. The field angle opens the full coordinates. Keep the observation and backdrop attribution reachable at every size.
 5. **Images and attribution.** Use the existing source credit strings and source links for each observation and sky survey. The stamp and wordmark identify Fieldpost. Agency and survey names identify the data sources. Carry source-specific credits onto any separately distributed image export.
 
 ## Share behavior
@@ -105,7 +107,7 @@ Use the fallback card immediately. If the app already renders per-view previews,
 
 ## Acceptance checks
 
-- The compact header reads “Fieldpost.” About and the default share card use the approved descriptor verbatim.
+- The compact header shows Fieldpost at home and the observation name and telescope in a close-up. About and the default share card use the approved descriptor verbatim.
 - At 16 px the favicon reads as a single stamp with a tilted opening. At 120 px the header lettering stays legible.
 - Against a bright sky region, labels retain a solid backing. The selected row has a visible edge. Keyboard focus remains visible on each control.
 - Copy an off-center deep view, reopen it in a fresh session, and compare the center, field of view, layer and selection. Repeat for an all-sky view with no selected object and an older URL.

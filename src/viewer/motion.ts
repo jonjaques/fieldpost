@@ -27,6 +27,12 @@ interface Flight {
   onArrive: (() => void) | undefined;
 }
 
+interface Zoom extends Point {
+  /** Field of view in degrees. */
+  target: number;
+  anchor: Vec3;
+}
+
 const ZOOM_EASE_MS = 90;
 /** The widest a fly-to pulls back. The flat-sky path asks for more on the longest trips. */
 const FLIGHT_MAX_FOV = MAX_FOV * 0.75;
@@ -47,7 +53,9 @@ const INERTIA_DECAY_MS = 320;
  * through the trip or after it.
  *
  * Every call that starts or changes motion asks for a frame through
- * `onChange`. The frame loop then calls `tick` until it returns false.
+ * `onChange`. The frame loop then calls `tick` until it returns false. A
+ * move that can finish between frames reports `onChange(true)` with the
+ * view already moved and `busy` still true, before any arrival callbacks.
  */
 export class SkyMotion {
   /** The pointers holding the sky, as of the last press, drag or release. Empty once they have let go. */
@@ -56,16 +64,32 @@ export class SkyMotion {
   private pinch: { distance: number; fov: number; anchor: Vec3 } | null = null;
   private samples: { t: number; x: number; y: number }[] = [];
   private inertia: { vx: number; vy: number } | null = null;
-  /** `target` is a field of view in degrees. */
-  private zoom: { target: number; anchor: Vec3; x: number; y: number } | null = null;
+  private zoom: Zoom | null = null;
   private flight: Flight | null = null;
+  private reduced = false;
   private lastTick = 0;
   private readonly arrivalListeners = new Set<() => void>();
 
   constructor(
     readonly view: SkyView,
-    private readonly onChange: () => void,
+    private readonly onChange: (moved?: boolean) => void,
   ) {}
+
+  /** Whether flights, zooms and nudges take one step and drags stop on release. */
+  get reducedMotion(): boolean {
+    return this.reduced;
+  }
+
+  /** Turning it on finishes flights and zooms and stops glides without letting go of a drag or pinch. */
+  set reducedMotion(reduced: boolean) {
+    if (this.reduced === reduced) return;
+    this.reduced = reduced;
+    if (!reduced) return;
+    this.samples = [];
+    this.inertia = null;
+    this.lastTick = 0;
+    if (this.flight || this.zoom) this.start();
+  }
 
   /** True while a pointer holds the sky or anything is still moving. */
   get busy(): boolean {
@@ -88,8 +112,7 @@ export class SkyMotion {
       // would give NaN when that tick comes at the start time, and send NaN to the view.
       const t = f.duration > 0 ? Math.min(1, (now - f.start) / f.duration) : 1;
       const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-      const { progress, fov } = f.path.at(e);
-      view.setGalactic(f.lonFrom + f.lonDelta * progress, f.latFrom + f.latDelta * progress, Math.min(f.maxFov, fov));
+      this.placeFlight(f, e);
       if (t >= 1) this.land(f);
     }
 
@@ -99,16 +122,13 @@ export class SkyMotion {
       const current = Math.log(view.fov);
       const next = current + (target - current) * (1 - Math.exp(-dt / ZOOM_EASE_MS));
       const done = Math.abs(target - next) < 1e-4;
-      view.set({ fov: done ? z.target : Math.exp(next) });
-      view.panToKeep(z.anchor, z.x, z.y);
+      this.placeZoom(z, done ? z.target : Math.exp(next));
       if (done) this.zoom = null;
     }
 
     if (this.inertia) {
       const v = this.inertia;
-      const cx = view.width / 2;
-      const cy = view.height / 2;
-      view.panToKeep(view.screenToWorld(cx, cy), cx + v.vx * dt, cy + v.vy * dt);
+      this.pan(v.vx * dt, v.vy * dt);
       const decay = Math.exp(-dt / INERTIA_DECAY_MS);
       v.vx *= decay;
       v.vy *= decay;
@@ -127,8 +147,9 @@ export class SkyMotion {
    * field and closes in at the end, so a deep close-up never whips across the sky.
    *
    * The flight lands when it reaches the target, and then runs `onArrive` and
-   * every arrival listener. It is cut short, running neither, by `stop`, a
-   * press, a zoom, a nudge or another flight.
+   * every arrival listener. With reduced motion this happens before flyTo
+   * returns, even with an explicit duration. A flight cut short by `stop`,
+   * a press, a zoom, a nudge or another flight runs neither callback.
    *
    * Pointers held down when it starts let go of the sky (see `stop`), so `busy`
    * is false the moment it lands.
@@ -156,7 +177,7 @@ export class SkyMotion {
       duration,
       onArrive,
     };
-    this.onChange();
+    this.start();
   }
 
   /**
@@ -170,7 +191,7 @@ export class SkyMotion {
   }
 
   /**
-   * Zoom by a factor (below 1 zooms in) about a viewport point, eased. Cuts
+   * Zoom by a factor (below 1 zooms in) about a viewport point. Cuts
    * a flight short and stops inertia. A zoom still easing keeps going from
    * its target, so steps add up.
    */
@@ -180,9 +201,9 @@ export class SkyMotion {
 
   /**
    * Zoom by `delta` in natural log of the field (below 0 zooms in) about the
-   * cursor, eased, as one wheel event does. Like zoomBy, but while the cursor
-   * stays within 2 px of the last wheel event the zoom keeps its anchor, so a
-   * long scroll homes in on one spot instead of drifting with rounding.
+   * cursor, as one wheel event does. While a zoom eases and the cursor stays
+   * within 2 px of the last wheel event, it keeps its anchor, so a long
+   * scroll homes in on one spot instead of drifting with rounding.
    */
   wheel(delta: number, x: number, y: number): void {
     const z = this.zoom;
@@ -192,15 +213,15 @@ export class SkyMotion {
   }
 
   /**
-   * Push the view, as an arrow key does: a glide that covers `dx` and `dy`
-   * times the short side of the viewport, in screen directions, and eases to
-   * a stop. Cancels everything else that moves, and held pointers let go.
+   * Push the view by `dx` and `dy` times the short side of the viewport,
+   * in screen directions, as an arrow key does. The view glides to a stop
+   * unless motion is reduced. Cancels other motion and releases held pointers.
    */
   nudge(dx: number, dy: number): void {
     const step = Math.min(this.view.width, this.view.height);
     this.stop();
     this.inertia = { vx: (dx * step) / INERTIA_DECAY_MS, vy: (dy * step) / INERTIA_DECAY_MS };
-    this.onChange();
+    this.start();
   }
 
   /**
@@ -230,10 +251,12 @@ export class SkyMotion {
       view.panToKeep(this.pinch.anchor, (a.x + b.x) / 2, (a.y + b.y) / 2);
     } else if (this.dragAnchor && a) {
       view.panToKeep(this.dragAnchor, a.x, a.y);
-      this.samples.push({ t: now, x: a.x, y: a.y });
-      while (this.samples.length > 2 && now - this.samples[0]!.t > 120) this.samples.shift();
+      if (!this.reduced) {
+        this.samples.push({ t: now, x: a.x, y: a.y });
+        while (this.samples.length > 2 && now - this.samples[0]!.t > 120) this.samples.shift();
+      }
     }
-    this.onChange();
+    this.onChange(true);
   }
 
   /**
@@ -276,8 +299,48 @@ export class SkyMotion {
     this.samples = [];
   }
 
+  /** Ask for the first frame, taking the whole step now if motion is reduced. */
+  private start(): void {
+    if (!this.reduced) {
+      this.onChange();
+      return;
+    }
+    const { flight, zoom, inertia } = this;
+    if (flight) {
+      this.placeFlight(flight, 1);
+      this.land(flight);
+      return;
+    }
+    if (zoom) this.placeZoom(zoom, zoom.target);
+    // Only a key can start a glide here. Its full distance is the integral of its decaying speed.
+    if (inertia) this.pan(inertia.vx * INERTIA_DECAY_MS, inertia.vy * INERTIA_DECAY_MS);
+    this.onChange(true);
+    this.inertia = null;
+    this.zoom = null;
+  }
+
+  private placeFlight(f: Flight, t: number): void {
+    const { progress, fov } = f.path.at(t);
+    this.view.setGalactic(f.lonFrom + f.lonDelta * progress, f.latFrom + f.latDelta * progress, Math.min(f.maxFov, fov));
+  }
+
+  private placeZoom(zoom: Zoom, fov: number): void {
+    this.view.set({ fov });
+    this.view.panToKeep(zoom.anchor, zoom.x, zoom.y);
+  }
+
+  private pan(dx: number, dy: number): void {
+    const { view } = this;
+    const cx = view.width / 2;
+    const cy = view.height / 2;
+    view.panToKeep(view.screenToWorld(cx, cy), cx + dx, cy + dy);
+  }
+
   /** The one way a flight ends with its arrival callbacks: cleared first, so `busy` no longer counts it. */
   private land(flight: Flight): void {
+    // A slow first frame can be the landing. Report the destination while
+    // busy so the share link leaves home even if no earlier frame moved.
+    this.onChange(true);
     this.flight = null;
     flight.onArrive?.();
     for (const listener of this.arrivalListeners) listener();
@@ -287,7 +350,7 @@ export class SkyMotion {
     this.flight = null;
     this.inertia = null;
     this.zoom = { target: clampFov(fov), anchor, x, y };
-    this.onChange();
+    this.start();
   }
 
   /** Re-anchor after the set of held pointers changes. */

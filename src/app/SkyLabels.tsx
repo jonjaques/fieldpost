@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { telescopeAfterTitle } from '../../shared/brand';
 import { CATALOG } from '../../shared/catalog';
-import { FOOTPRINTS, skyLabel } from '../../shared/footprint';
-import { useViewer } from './viewer';
+import { skyLabels, type Box } from './sky-labels';
+import { useViewer, useViewerStore } from './viewer';
 
 /**
  * Markers that show where each field sits on the sky. At the scale of a
@@ -20,40 +20,104 @@ import { useViewer } from './viewer';
  * kept out of the Tab order. Otherwise a keyboard user would tab through every
  * name twice and a screen reader would read each one twice.
  */
-export function SkyLabels() {
+export function SkyLabels({ compact }: { compact: boolean }) {
   const viewer = useViewer();
   const container = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<string, HTMLButtonElement>());
+  const lines = useRef(new Map<string, SVGPathElement>());
+  // A change of comparison controls can mount a new cover.
+  const mode = useViewerStore((state) => state.compare?.mode);
+  const phone = useViewerStore((state) => state.phone);
 
   // The labels sit above the sky, so scrolling over one would otherwise do nothing.
   useEffect(() => {
     if (container.current) return viewer.controls.listenForWheel(container.current);
   }, [viewer]);
 
-  useEffect(() => {
-    return viewer.engine.onFrame((view) => {
-      for (const footprint of FOOTPRINTS) {
-        const node = nodes.current.get(footprint.image.id);
-        if (!node) continue;
-        const at = view.worldToScreen(footprint.center);
-        const { radius, prominence } = skyLabel(footprint, view, viewer.engine.layers);
-        const onScreen =
-          at && at[0] > -40 && at[1] > -40 && at[0] < view.width + 40 && at[1] < view.height + 40;
-        if (!at || !onScreen || prominence === 0) {
-          node.style.visibility = 'hidden';
-          continue;
-        }
-        const ring = Math.max(18, radius * 1.5);
-        node.style.visibility = 'visible';
+  useLayoutEffect(() => {
+    const stage = container.current!;
+    const labels = [...nodes.current].map(([id, node]) => ({
+      id,
+      node,
+      tag: node.lastElementChild as HTMLElement,
+      line: lines.current.get(id)!,
+    }));
+    const sizes = new Map<string, DOMRectReadOnly>();
+    const overlays = [...document.querySelectorAll<HTMLElement>('[data-compare-cover], [data-sky-cover]')];
+    // The readout and attribution leave open sky between them on a wide screen.
+    const plates = overlays.flatMap((node) => (node.dataset.skyCover === 'bottom' ? [...node.children] : [node]));
+    let covers: Box[] = [];
+    const measure = () => {
+      const origin = stage.getBoundingClientRect();
+      for (const { id, tag } of labels) sizes.set(id, tag.getBoundingClientRect());
+      covers = plates.flatMap((node) => {
+        const rect = node.getBoundingClientRect();
+        if (!rect.width || !rect.height) return [];
+        return [
+          {
+            left: rect.left - origin.left,
+            top: rect.top - origin.top,
+            right: rect.right - origin.left,
+            bottom: rect.bottom - origin.top,
+          },
+        ];
+      });
+      viewer.invalidate();
+    };
+    // Transforms move the tags without resizing them. All layout reads stay
+    // here, even when a pan calls the frame listener sixty times a second.
+    const observer = new ResizeObserver(measure);
+    for (const node of [stage, ...plates, ...labels.map(({ tag }) => tag)]) observer.observe(node, { box: 'border-box' });
+    // The compare view's floating handle and side labels are covers that move
+    // without resizing: a drag, a key, a tap on a label, the panel opening and
+    // a longer date all reach them as a new inline `left`, some of them a
+    // commit after the resize that caused it. Measure when that changes. A
+    // pan leaves it alone, so it costs no layout read.
+    const moved = new MutationObserver(measure);
+    for (const node of overlays) {
+      if (node.dataset.skyCover === 'compare') moved.observe(node, { attributes: true, attributeFilter: ['style'] });
+    }
+
+    const unsubscribe = viewer.engine.onFrame((view) => {
+      const markers = skyLabels(view, viewer.engine.layers, sizes, covers);
+      for (const { id, node, tag, line } of labels) {
+        const marker = markers.get(id);
+        node.style.visibility = marker ? 'visible' : 'hidden';
+        if (!marker?.leader) line.removeAttribute('d');
+        if (!marker) continue;
+        const { x, y, diameter, prominence } = marker;
         node.style.opacity = String(prominence);
-        node.style.transform = `translate3d(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px, 0)`;
-        node.style.setProperty('--ring', `${ring.toFixed(1)}px`);
+        node.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        node.style.setProperty('--ring', `${diameter}px`);
+        tag.style.visibility = marker.tag ? '' : 'hidden';
+        if (marker.tag) tag.style.transform = `translate3d(${marker.tag.left - x}px, ${marker.tag.top - y}px, 0)`;
+        if (marker.leader) {
+          line.style.opacity = String(prominence);
+          line.setAttribute('d', marker.leader);
+        }
       }
     });
-  }, [viewer]);
+    return () => {
+      unsubscribe();
+      observer.disconnect();
+      moved.disconnect();
+    };
+  }, [viewer, mode, phone, compact]);
 
   return (
     <div ref={container} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* Keep the lines behind every name, including those of other fields. */}
+      <svg className="absolute inset-0 size-full stroke-foreground/70">
+        {CATALOG.map(({ id }) => (
+          <path
+            key={id}
+            ref={(line) => {
+              if (line) lines.current.set(id, line);
+              else lines.current.delete(id);
+            }}
+          />
+        ))}
+      </svg>
       {CATALOG.map((image) => (
         <button
           key={image.id}
@@ -71,17 +135,15 @@ export function SkyLabels() {
         >
           {/* Only the name takes clicks. The ring lies over the field itself, and a drag that starts there should move the sky. */}
           <span className="absolute top-0 left-0 size-(--ring) -translate-x-1/2 -translate-y-1/2 rounded-full border border-foreground/70 shadow-[0_0_0_1px_rgb(0_0_0/0.45)] transition-colors group-hover:border-foreground" />
-          {/*
-            Solid ink behind the name, so it stays legible on the brightest stretch of Milky Way.
-            On touch screens an invisible ::after grows the 20px tag to a 44px target. It reaches
-            12px up and down, which TOUCH_TARGET's 8px cannot, and the ring stays untouched.
-          */}
-          <span className="pointer-events-auto absolute top-[calc(var(--ring)/2+6px)] left-0 -translate-x-1/2 cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[background-color] group-hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3">
-            {image.title}
-            {/* Titles repeat across telescopes, as Orion does, so other layers say whose image it is. */}
-            {telescopeAfterTitle(image.layer) && (
-              <span className="font-normal text-muted-foreground"> · {telescopeAfterTitle(image.layer)}</span>
-            )}
+          {/* A real box, so the layout measures the whole touch target, even when the name wraps. */}
+          <span className="pointer-events-auto absolute top-0 left-0 flex w-max cursor-pointer items-center justify-center max-[360px]:max-w-32 pointer-coarse:min-h-8 pointer-coarse:min-w-11 min-[960px]:pointer-coarse:min-h-11">
+            <span className="rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold text-balance text-foreground transition-[background-color] group-hover:bg-accent">
+              {image.title}
+              {/* Titles repeat across telescopes, as Orion does, so other layers say whose image it is. */}
+              {telescopeAfterTitle(image.layer) && (
+                <span className="font-normal text-muted-foreground"> · {telescopeAfterTitle(image.layer)}</span>
+              )}
+            </span>
           </span>
         </button>
       ))}

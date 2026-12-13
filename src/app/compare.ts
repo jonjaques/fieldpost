@@ -129,6 +129,32 @@ export function sideImage(comparison: Comparison, side: Side, center: Vec3, fov:
   return (observationAt(center, fov, layer) ?? observationAt(center, undefined, layer))?.image ?? null;
 }
 
+const WIDE = 960;
+const TALL = 640;
+
+/** Keep the panel and tools off the sky where a permanent column would crowd it. */
+export const COMPACT_QUERY = `(width < ${WIDE}px), (height < ${TALL}px)`;
+
+/** Under this width the side labels need a line of their own to fit long dates. */
+const STACKED = 520;
+
+/** The three ways the handle and side labels are laid out (see controlLayout). */
+export type ControlLayout = 'floating' | 'inline' | 'stacked';
+
+/**
+ * How the handle and side labels are laid out. In the wide layout they float
+ * together, where they can clear both corner panels and the readout. The
+ * compact layout reserves them a row, and under 520px puts the labels on a
+ * second line under the handle.
+ *
+ * @param compact Whether the page is in its compact layout, from COMPACT_QUERY. The page reads that query once, so this takes its answer and never works compact out from a width of its own.
+ * @param width The page's width in CSS pixels, as measured. Only the compact layout reads it, so the wide layout holds before anything is measured.
+ */
+export function controlLayout(compact: boolean, width: number): ControlLayout {
+  if (!compact) return 'floating';
+  return width < STACKED ? 'stacked' : 'inline';
+}
+
 /**
  * The stretch of the screen the handle and the side labels may use, in CSS
  * pixels from its left edge: between the panel and the toolbar where they
@@ -151,6 +177,14 @@ const HANDLE_RADIUS = 22;
  */
 export function handleCenter(x: number, band: Band): number {
   return Math.min(band.end - LABEL_EDGE - HANDLE_RADIUS, Math.max(band.start + LABEL_EDGE + HANDLE_RADIUS, x));
+}
+
+/** The range of positions for 0 to 100 percent, in pixels from the controls' left edge. */
+export function handleTrack(mode: CompareMode, sky: Band, band: Band): Band {
+  // The divider must line up with the split on the canvas. Fade has its own
+  // track. Map the full range onto it so the ends have no dead travel.
+  if (mode === 'fade') return { start: handleCenter(band.start, band), end: handleCenter(band.end, band) };
+  return sky;
 }
 
 /** Space between a side's label and the divider's line, in CSS pixels. */
@@ -183,21 +217,58 @@ export function labelPlaces(x: number, band: Band, left: number, right: number):
 }
 
 /**
- * The band the handle and labels use (see Band): clear of each element that
- * covers the sky from the left or the right edge at their height, as long as
- * what is left still holds both labels. On a screen too narrow for that they
- * use the whole width and go over the interface, since the handle must
- * always be in reach.
+ * Something that covers the sky from one edge at the controls' height, as the
+ * stretch it covers in CSS pixels from the controls' left edge.
+ */
+export interface EdgeCover {
+  edge: 'left' | 'right';
+  start: number;
+  end: number;
+}
+
+/**
+ * The band the handle and labels use (see Band), which follows how they are
+ * laid out (controlLayout):
  *
- * @param width The screen's width.
- * @param covers The panel and the toolbar where they reach the handle's height, as the stretch each covers and the edge it hangs from.
- * @param needed The width both labels need side by side.
+ * - floating: clear of the panel and the toolbar, as long as what is left
+ *   still holds both labels side by side, or else the whole width.
+ * - inline: between the two labels at the ends of their row, so the handle
+ *   never covers one, as long as the handle fits between them, or else the
+ *   whole row.
+ * - stacked: the whole row, since the labels sit below the handle.
+ *
+ * @param width The controls' own width: the screen while floating, their row otherwise.
+ * @param labels Both labels' widths.
+ * @param covers The panel and the toolbar where they reach the controls' height. Only the floating layout keeps clear of them, since a row of its own has neither beside it.
  */
 export function compareBand(
+  layout: ControlLayout,
   width: number,
-  covers: readonly { edge: 'left' | 'right'; start: number; end: number }[],
-  needed: number,
+  labels: { left: number; right: number },
+  covers: readonly EdgeCover[],
 ): Band {
+  switch (layout) {
+    case 'floating':
+      return clearOf(width, covers, labels.left + labels.right);
+    case 'inline':
+      return clearOf(
+        width,
+        [
+          { edge: 'left', start: 0, end: labels.left },
+          { edge: 'right', start: width - labels.right, end: width },
+        ],
+        2 * HANDLE_RADIUS,
+      );
+    case 'stacked':
+      return { start: 0, end: width };
+  }
+}
+
+/**
+ * The stretch clear of every cover, or the whole width where that stretch
+ * could not hold `needed` with LABEL_EDGE at each end and LABEL_BETWEEN to spare.
+ */
+function clearOf(width: number, covers: readonly EdgeCover[], needed: number): Band {
   const band = { start: 0, end: width };
   for (const cover of covers) {
     if (cover.edge === 'left') band.start = Math.max(band.start, cover.end);

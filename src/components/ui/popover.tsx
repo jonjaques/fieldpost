@@ -1,6 +1,12 @@
 import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { cn } from "cn"
+import { XIcon } from "lucide-react"
+import { Button } from "./button"
+
+/** A Base UI popup can reverse mid-fade without restarting at full opacity. */
+const POPUP_FADE =
+  "transition-opacity duration-100 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none"
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />
@@ -8,6 +14,15 @@ function Popover({ ...props }: PopoverPrimitive.Root.Props) {
 
 function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
+}
+
+/** Keep a visible way to dismiss a panel that can fill a small screen. */
+function PopoverClose({ label }: { label: string }) {
+  return (
+    <PopoverPrimitive.Close render={<Button variant="ghost" size="icon" aria-label={label} />}>
+      <XIcon />
+    </PopoverPrimitive.Close>
+  )
 }
 
 function PopoverContent({
@@ -34,7 +49,8 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "z-50 flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-panel border bg-popover p-3 text-sm text-popover-foreground shadow-lg shadow-black/40 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "z-50 flex max-h-[calc(var(--available-height)-env(safe-area-inset-bottom))] w-72 max-w-[var(--available-width)] flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-panel border bg-popover p-3 text-sm text-popover-foreground shadow-lg shadow-black/40 outline-hidden",
+            POPUP_FADE,
             className
           )}
           {...props}
@@ -78,7 +94,9 @@ function PopoverDescription({
 }
 
 export {
+  POPUP_FADE,
   Popover,
+  PopoverClose,
   PopoverContent,
   PopoverDescription,
   PopoverHeader,

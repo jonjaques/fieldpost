@@ -13,22 +13,12 @@ import {
 } from '../../shared/brand';
 import { clampSplit, sideLayer, type Comparison, type Side } from '../../shared/compare';
 import type { BlinkPress } from '../viewer/blink';
-import { compareBand, handleCenter, labelPlaces, sideImage, splitAfterKey } from './compare';
+import { compareBand, controlLayout, handleCenter, handleTrack, labelPlaces, sideImage, splitAfterKey } from './compare';
 import { useViewer, useViewerStore, type Viewer } from './viewer';
 
-/**
- * How far down the screen the handle sits. Below the middle, where framing an
- * observation puts it, so the handle never covers what the visitor came to
- * see, and above the readout and the attribution.
- */
-const HANDLE_TOP = '64%';
-/** The side labels sit under the handle: half its 44px, then a gap. */
-const LABELS_TOP = `calc(${HANDLE_TOP} + 30px)`;
-/** The handle's share of the screen's height, as HANDLE_TOP. */
-const HANDLE_AT = 0.64;
-/** How far the handle and labels reach above and below the handle's middle, tooltips aside. */
-const ROW_ABOVE = 22;
-const ROW_BELOW = 50;
+// The floating strip starts 22px above the handle's center. Allow 38px
+// below that center for both the handle and the labels' touch padding.
+const LABELS_TOP = 22 + 38;
 
 /**
  * Marks what the handle and labels keep clear of: the panel
@@ -37,30 +27,42 @@ const ROW_BELOW = 50;
  */
 const COMPARE_COVER = 'data-compare-cover';
 
+/**
+ * Marks what sky labels keep clear of (SkyLabels). In a row of its own the
+ * whole row is marked. Floating, each control is marked instead, so a name
+ * avoids the handle and the side labels and not the empty strip of sky
+ * between them and the panels. They move by their inline `left`, which
+ * SkyLabels watches, since moving resizes nothing.
+ */
+const skyCover = (marked: boolean) => (marked ? { 'data-sky-cover': 'compare' } : undefined);
+
 /** Describes what a tap on a side's label does, for assistive tech. */
 const WHOLE_VIEW_HINT_ID = 'whole-view-hint';
 
 /** The Ring keyline that keeps a paper line apart from bright stars (DESIGN.md). */
 const KEYLINE = 'shadow-[0_0_0_1px_rgb(0_0_0/0.45)]';
 
+interface HandlePosition {
+  left: number;
+  floating: boolean;
+}
+
+function handleStyle(floating: boolean) {
+  return cn(
+    'pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-foreground bg-background text-foreground focus-ring',
+    floating ? 'top-5.5 size-11 border-2' : 'top-4.5 size-8 border after:absolute after:-inset-1',
+    KEYLINE,
+  );
+}
+
 /**
- * The divider's line, or the fade's track. It goes under the panel and the
- * toolbar, so they stay readable where it crosses them, and takes no input:
- * only the handle drags (CompareControls).
+ * The divider crosses the sky under the interface. Fade's track instead
+ * follows the handle in its own row (CompareControls).
  */
 export function CompareLine() {
   const compare = useViewerStore((state) => state.compare);
-  if (!compare || compare.mode === 'blink') return null;
+  if (compare?.mode !== 'divider') return null;
   const split = clampSplit(compare.split);
-  if (compare.mode === 'fade') {
-    return (
-      <div
-        aria-hidden
-        className={cn('pointer-events-none absolute inset-x-3 h-0.5 -translate-y-1/2 bg-foreground/60', KEYLINE)}
-        style={{ top: HANDLE_TOP }}
-      />
-    );
-  }
   // At either end one side has the whole view, and a line at the edge would only look like a frame.
   if (split <= 0 || split >= 100) return null;
   return (
@@ -73,9 +75,8 @@ export function CompareLine() {
 }
 
 /**
- * The compare view's controls over the sky: the handle and a label for each
- * side. It sits above the panel and the toolbar, so the handle can always be
- * taken, even pushed to an edge.
+ * A handle and two side labels. They float in open sky on a large screen,
+ * and have their own row above the compact footer.
  *
  * On the divider and the fade the handle is a slider. Only it drags, and it
  * holds the sky's controls meanwhile (SkyControls.hold), so a drag anywhere
@@ -83,12 +84,12 @@ export function CompareLine() {
  * that side the whole view, the way to compare without dragging. In blink
  * the handle's place holds play and pause, and the labels choose the side.
  */
-export function CompareControls() {
+export function CompareControls({ compact }: { compact: boolean }) {
   const compare = useViewerStore((state) => state.compare);
-  return compare ? <Controls compare={compare} /> : null;
+  return compare ? <Controls compare={compare} compact={compact} /> : null;
 }
 
-function Controls({ compare }: { compare: Comparison }) {
+function Controls({ compare, compact }: { compare: Comparison; compact: boolean }) {
   const viewer = useViewer();
   // Each frame the readout gets also renames the sides, as the view moves.
   useViewerStore((state) => state.frame);
@@ -96,11 +97,16 @@ function Controls({ compare }: { compare: Comparison }) {
   const left = useRef<HTMLButtonElement>(null);
   const right = useRef<HTMLButtonElement>(null);
   const blinking = compare.mode === 'blink';
-  const size = useSizes(stage, left, right, blinking);
-  const { band } = size;
+  const size = useSizes(stage, left, right, blinking, compact);
+  const { band, layout } = size;
+  const floating = layout === 'floating';
+  const sky = { start: -size.offset, end: size.width - size.offset };
+  const track = handleTrack(compare.mode, sky, band);
+  const travel = track.end - track.start;
 
   // Blink has no line: its play button and labels sit in the middle of the band.
-  const x = blinking ? (band.start + band.end) / 2 : (clampSplit(compare.split) / 100) * size.width;
+  const x = blinking ? (band.start + band.end) / 2 : track.start + (clampSplit(compare.split) / 100) * travel;
+  const position = { left: handleCenter(x, band), floating };
   const { leftEnd, rightStart } = labelPlaces(x, band, size.left, size.right);
   const { forward, fov } = viewer.engine.view;
   const label = (side: Side, ref: RefObject<HTMLButtonElement | null>, at: number) => (
@@ -110,18 +116,33 @@ function Controls({ compare }: { compare: Comparison }) {
       side={side}
       compare={compare}
       date={sideDate(sideImage(compare, side, forward, fov))}
-      style={{ left: at, top: LABELS_TOP }}
+      position={floating ? at : undefined}
     />
   );
 
   return (
     // Measured before anything shows, so the labels never flash in the wrong place.
-    <div ref={stage} className="pointer-events-none absolute inset-0" style={{ visibility: size.width ? undefined : 'hidden' }}>
-      {blinking ? (
-        <BlinkButton left={handleCenter(x, band)} />
-      ) : (
-        <Handle compare={compare} stage={stage} left={handleCenter(x, band)} />
+    <div
+      ref={stage}
+      {...skyCover(!floating)}
+      className={cn(
+        'pointer-events-none shrink-0',
+        floating
+          ? 'absolute inset-x-0 top-[calc(64%-22px)] h-23'
+          : 'relative flex justify-between gap-2',
+        layout === 'stacked' && 'grid grid-cols-2 justify-items-center pt-10',
       )}
+      style={{ visibility: size.width ? undefined : 'hidden' }}
+    >
+      {compare.mode === 'fade' && (
+        <div
+          aria-hidden
+          {...skyCover(floating)}
+          className={cn('absolute h-0.5 -translate-y-1/2 bg-foreground/60', floating ? 'top-5.5' : 'top-4.5', KEYLINE)}
+          style={{ left: track.start, width: Math.max(0, travel) }}
+        />
+      )}
+      {blinking ? <BlinkButton {...position} /> : <Handle compare={compare} travel={travel} {...position} />}
       {label('left', left, leftEnd - size.left)}
       {label('right', right, rightStart)}
       <span id={WHOLE_VIEW_HINT_ID} hidden>
@@ -132,36 +153,51 @@ function Controls({ compare }: { compare: Comparison }) {
 }
 
 /**
- * The stage's width, both labels' widths and the band they may use (see
- * compareBand), kept up to date as any of them changes, the panel opening
- * and closing included. `blinking` is there because the labels are new
- * elements in blink, without their tooltips, and need observing afresh.
+ * The page's width, where the controls start in it, both labels' widths and
+ * the band they may use (see compareBand), kept up to date as any of them
+ * changes, the panel opening and closing included. `blinking` is there
+ * because the labels are new elements in blink, without their tooltips, and
+ * need observing afresh.
+ *
+ * The page is the nearest `main`, which the divider's line and the canvas
+ * fill, and `compact` is the page's own answer (COMPACT_QUERY). The window's
+ * innerWidth is not used: a pinch zoom shrinks it on iOS while the line
+ * stays put, so the handle would leave the line and drag at the wrong scale.
  */
 function useSizes(
   stage: RefObject<HTMLElement | null>,
   left: RefObject<HTMLElement | null>,
   right: RefObject<HTMLElement | null>,
   blinking: boolean,
+  compact: boolean,
 ) {
-  const [size, setSize] = useState({ width: 0, left: 0, right: 0, band: { start: 0, end: 0 } });
+  const [size, setSize] = useState({ width: 0, offset: 0, left: 0, right: 0, band: { start: 0, end: 0 } });
+  // Until the first measure the width is 0. Nothing shows before then.
+  const layout = controlLayout(compact, size.width);
   useLayoutEffect(() => {
+    const main = stage.current?.closest('main');
     const covers = [...document.querySelectorAll<HTMLElement>(`[${COMPARE_COVER}]`)];
     const measure = () => {
       const node = stage.current;
-      if (!node) return;
+      if (!node || !main) return;
       const rect = node.getBoundingClientRect();
-      const middle = rect.top + rect.height * HANDLE_AT;
+      const page = main.getBoundingClientRect();
+      // The layout this width calls for. When it differs from the one drawn,
+      // the next render draws it and this effect measures the labels again.
+      const measured = controlLayout(compact, page.width);
       const reaching = covers.flatMap((cover) => {
         const box = cover.getBoundingClientRect();
-        if (box.width === 0 || box.bottom < middle - ROW_ABOVE || box.top > middle + ROW_BELOW) return [];
+        if (box.width === 0 || box.bottom < rect.top || box.top > rect.bottom) return [];
         const edge = cover.getAttribute(COMPARE_COVER) === 'right' ? ('right' as const) : ('left' as const);
         return [{ edge, start: box.left - rect.left, end: box.right - rect.left }];
       });
       const widths = { left: left.current?.offsetWidth ?? 0, right: right.current?.offsetWidth ?? 0 };
-      const band = compareBand(rect.width, reaching, widths.left + widths.right);
-      const next = { width: rect.width, ...widths, band };
+      const band = compareBand(measured, rect.width, widths, reaching);
+      // Both rects are in the same coordinates, whichever viewport the browser measures from.
+      const next = { width: page.width, offset: rect.left - page.left, ...widths, band };
       setSize((prev) =>
         prev.width === next.width &&
+        prev.offset === next.offset &&
         prev.left === next.left &&
         prev.right === next.right &&
         prev.band.start === band.start &&
@@ -172,10 +208,12 @@ function useSizes(
     };
     measure();
     const observer = new ResizeObserver(measure);
-    for (const node of [stage.current, left.current, right.current, ...covers]) if (node) observer.observe(node);
+    for (const node of [main, stage.current, left.current, right.current, ...covers]) {
+      if (node) observer.observe(node);
+    }
     return () => observer.disconnect();
-  }, [stage, left, right, blinking]);
-  return size;
+  }, [stage, left, right, blinking, compact, layout]);
+  return { ...size, layout };
 }
 
 /**
@@ -184,28 +222,25 @@ function useSizes(
  * edge (splitAfterKey). A drag keeps the handle where it was taken rather
  * than jumping its middle to the pointer.
  */
-function Handle({ compare, stage, left }: { compare: Comparison; stage: RefObject<HTMLElement | null>; left: number }) {
+function Handle({ compare, travel, left, floating }: HandlePosition & { compare: Comparison; travel: number }) {
   const viewer = useViewer();
-  const drag = useRef<{ pointer: number; offset: number; split: number; release: () => void } | null>(null);
+  const drag = useRef<{ pointer: number; origin: number; step: number; split: number; release: () => void } | null>(null);
   // A handle that goes mid-drag, as when the back button ends the comparison, lets the sky go.
   useEffect(() => () => drag.current?.release(), []);
 
-  const splitAt = (clientX: number, offset: number) => {
-    const rect = stage.current!.getBoundingClientRect();
-    return clampSplit(((clientX + offset - rect.left) / rect.width) * 100);
-  };
-
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (drag.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (travel <= 0 || drag.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
     // No text selection and no compatibility mouse events. Focus stays where
     // it was: focusing the handle from script would show the keyboard's ring.
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    const rect = stage.current!.getBoundingClientRect();
-    const line = rect.left + (clampSplit(compare.split) / 100) * rect.width;
+    // Hold the scale for the whole gesture. A label can change width if
+    // the sky is still moving when the drag starts.
+    const step = 100 / travel;
     drag.current = {
       pointer: event.pointerId,
-      offset: line - event.clientX,
+      origin: compare.split - event.clientX * step,
+      step,
       split: compare.split,
       release: viewer.controls.hold(),
     };
@@ -214,7 +249,7 @@ function Handle({ compare, stage, left }: { compare: Comparison; stage: RefObjec
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
     if (!current || event.pointerId !== current.pointer) return;
-    current.split = splitAt(event.clientX, current.offset);
+    current.split = clampSplit(current.origin + event.clientX * current.step);
     viewer.setSplit(current.split, false);
   };
 
@@ -251,11 +286,9 @@ function Handle({ compare, stage, left }: { compare: Comparison; stage: RefObjec
       onPointerCancel={onPointerEnd}
       onLostPointerCapture={onPointerEnd}
       onKeyDown={onKeyDown}
-      className={cn(
-        'pointer-events-auto absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center rounded-full border-2 border-foreground bg-background text-foreground focus-ring',
-        KEYLINE,
-      )}
-      style={{ left, top: HANDLE_TOP }}
+      {...skyCover(floating)}
+      className={cn(handleStyle(floating), 'cursor-ew-resize touch-none')}
+      style={{ left }}
     >
       <ChevronsLeftRightIcon aria-hidden className="size-5" />
     </div>
@@ -281,7 +314,7 @@ function cancelSpaceClick(event: KeyboardEvent): void {
 }
 
 /** Play and pause, in the handle's place while blinking. Paused until pressed: a link never opens playing. */
-function BlinkButton({ left }: { left: number }) {
+function BlinkButton({ left, floating }: HandlePosition) {
   const viewer = useViewer();
   const playing = useViewerStore((state) => state.blink.playing);
   return (
@@ -291,11 +324,9 @@ function BlinkButton({ left }: { left: number }) {
       onClick={() => viewer.blinkPress({ kind: 'toggle' })}
       onKeyDown={(event) => pressByKey(event, viewer, { kind: 'toggle' })}
       onKeyUp={cancelSpaceClick}
-      className={cn(
-        'pointer-events-auto absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 border-foreground bg-background text-foreground transition-[background-color] focus-ring hover:bg-accent',
-        KEYLINE,
-      )}
-      style={{ left, top: HANDLE_TOP }}
+      {...skyCover(floating)}
+      className={cn(handleStyle(floating), 'cursor-pointer transition-[background-color] hover:bg-accent')}
+      style={{ left }}
     >
       {playing ? <PauseIcon aria-hidden className="size-5" /> : <PlayIcon aria-hidden className="size-5" />}
     </button>
@@ -313,13 +344,13 @@ function SideLabel({
   side,
   compare,
   date,
-  style,
+  position,
 }: {
   ref: RefObject<HTMLButtonElement | null>;
   side: Side;
   compare: Comparison;
   date: string;
-  style: { left: number; top: string };
+  position: number | undefined;
 }) {
   const viewer = useViewer();
   const showing = useViewerStore((state) => state.blink.showing);
@@ -333,18 +364,19 @@ function SideLabel({
       onClick={() => viewer.showSide(side)}
       onKeyDown={blinking ? (event) => pressByKey(event, viewer, { kind: 'show', side }) : undefined}
       onKeyUp={blinking ? cancelSpaceClick : undefined}
+      {...skyCover(position !== undefined)}
       className={cn(
-        'pointer-events-auto absolute flex cursor-pointer items-baseline rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground transition-[background-color] focus-ring hover:bg-accent',
+        'pointer-events-auto flex cursor-pointer rounded-sm bg-background px-1.5 py-0.5 text-xs font-semibold text-foreground transition-[background-color] focus-ring hover:bg-accent',
         'aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90',
-        // Grows the 20px tag to a 44px target on touch screens, as a sky label's
-        // name does. Not TOUCH_TARGET, whose `relative` would undo `absolute`.
-        'pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3',
+        position === undefined
+          ? 'min-h-9 flex-col items-center justify-center px-2 leading-tight'
+          : 'absolute items-baseline whitespace-nowrap pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3',
       )}
-      style={style}
+      style={position === undefined ? undefined : { left: position, top: LABELS_TOP }}
     >
       {LAYER_NAME[sideLayer(compare, side)]}
-      <span className="font-normal whitespace-pre text-muted-foreground in-aria-pressed:text-primary-foreground">
-        {' · '}
+      <span className="font-normal text-muted-foreground in-aria-pressed:text-primary-foreground">
+        <span className={position === undefined ? 'sr-only' : 'whitespace-pre'}>{' · '}</span>
         {date}
       </span>
     </button>
@@ -353,7 +385,8 @@ function SideLabel({
   return (
     <Tooltip>
       <TooltipTrigger render={button} />
-      <TooltipContent side="bottom">{WHOLE_VIEW_HINT}</TooltipContent>
+      {/* Toward open sky: below the floating labels, and above the compact row, which has the footer under it. */}
+      <TooltipContent side={position === undefined ? 'top' : 'bottom'}>{WHOLE_VIEW_HINT}</TooltipContent>
     </Tooltip>
   );
 }

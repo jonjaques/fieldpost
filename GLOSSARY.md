@@ -38,6 +38,10 @@ _Avoid_: handle, grip, drag handle
 The order observations are drawn in where they overlap, bottom to top: by the layer order, then the larger footprint under the smaller. The selected observation follows it too.
 _Avoid_: z-order, depth
 
+**Nested**:
+Two observations are nested when the smaller one's center lies inside the larger one's footprint. The smaller one's sky label waits for the larger one's to fade, so the two are never both clear, and neither pushes the other's name aside.
+_Avoid_: child, contained, overlapping
+
 **Backdrop**:
 The all-sky survey drawn behind the observations.
 _Avoid_: background, base map
@@ -86,6 +90,16 @@ _Avoid_: transition, jump
 **Arrival**:
 The moment a flight ends on its target.
 
+### The layout
+
+**Compact layout**:
+How the page is arranged on a screen under 960px wide or under 640px tall, to keep the center clear for the image: a row of small controls along the top, a footer along the bottom with the field angle, Credits, zoom and Home, and the observations, View settings, readout and attribution opened on demand. Every phone gets it, and so does a short laptop window.
+_Avoid_: mobile layout, phone layout
+
+**Wide layout**:
+How the page is arranged on any larger screen: the panel and the toolbar stay open in the top corners, with the readout and the attribution along the bottom.
+_Avoid_: desktop layout
+
 ### Comparing
 
 **Compare view**:
@@ -117,7 +131,7 @@ The round control that moves the divider, or the fade along its track, and the o
 _Avoid_: thumb, grip, knob
 
 **Side label**:
-The tag under the handle that names a side's layer and the date of its image under the view. A tap on it gives that side the whole view, or in blink shows that side.
+The tag beside or below the handle that names a side's layer and the date of its image under the view. A tap on it gives that side the whole view, or in blink shows that side.
 _Avoid_: caption, badge, legend
 
 **Cut**:
@@ -125,7 +139,7 @@ Blink's change from one side to the other, instant and never faded.
 _Avoid_: flash, swap, transition
 
 **Band**:
-The stretch of the screen the handle and the side labels keep to, between the panel and the toolbar where those reach down to the handle's height.
+The stretch of the screen the handle and the side labels keep to: between the panel and the toolbar in the wide layout, or a row of their own above the footer in the compact layout.
 
 ### Links
 

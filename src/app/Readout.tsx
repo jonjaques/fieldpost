@@ -1,10 +1,51 @@
 import { Popover } from '@base-ui/react/popover';
+import { ChevronUpIcon, CrosshairIcon } from 'lucide-react';
 import { useRef, type RefObject } from 'react';
+import { Button } from '@/components/ui/button';
+import { POPUP_FADE, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import { Separator } from '@/components/ui/separator';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
 import { LAYER_NAME } from '../../shared/brand';
 import { CATALOG_BY_ID } from '../../shared/catalog';
 import { formatAngle, formatDec, formatRa } from '../sky/coords';
+import { Attribution } from './Attribution';
 import { useViewerStore } from './viewer';
+
+/** Keep the field of view visible and both detailed plates one tap away on a small screen. */
+export function ViewDetails() {
+  const field = useViewerStore((state) => state.frame && formatAngle(state.frame.fov));
+  return (
+    <div className="pointer-events-auto flex items-center rounded-lg border bg-card p-0.5 shadow-lg shadow-black/40">
+      <Popover.Root>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="ghost"
+              aria-label={field ? `Coordinates, field ${field}` : 'Coordinates'}
+              className="gap-1 rounded-md px-2 font-mono text-xs tabular-nums"
+            />
+          }
+        >
+          <CrosshairIcon />
+          {field}
+          <ChevronUpIcon className="size-3 text-muted-foreground" />
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start" sideOffset={8} className="w-fit border-none p-0">
+          <PopoverTitle className="sr-only">Coordinates</PopoverTitle>
+          <Readout />
+        </PopoverContent>
+      </Popover.Root>
+      <Separator orientation="vertical" className="data-vertical:h-4" />
+      <Popover.Root>
+        <PopoverTrigger render={<Button variant="ghost" className="rounded-md px-2 text-xs" />}>Credits</PopoverTrigger>
+        <PopoverContent side="top" align="start" sideOffset={8} className="gap-1">
+          <PopoverTitle>Credits</PopoverTitle>
+          <Attribution compact />
+        </PopoverContent>
+      </Popover.Root>
+    </div>
+  );
+}
 
 /** Where the view is pointed and how wide it is, in the units astronomers use. */
 export function Readout() {
@@ -61,7 +102,12 @@ function ZoomKey({ plate, telescope }: { plate: RefObject<HTMLDListElement | nul
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner anchor={plate} side="top" align="start" sideOffset={8} className="isolate z-50">
-          <Popover.Popup className="max-w-[calc(100vw-2rem)] origin-(--transform-origin) rounded-md bg-background px-3 py-1.5 text-xs text-foreground shadow-md shadow-black/40 outline-hidden data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0">
+          <Popover.Popup
+            className={cn(
+              'max-w-[calc(100vw-2rem)] rounded-md bg-background px-3 py-1.5 text-xs text-foreground shadow-md shadow-black/40 outline-hidden',
+              POPUP_FADE,
+            )}
+          >
             100% is one {telescope} pixel per screen pixel
           </Popover.Popup>
         </Popover.Positioner>

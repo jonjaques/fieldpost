@@ -107,6 +107,7 @@ export class Viewer {
   /** Wakes the frame loop when blink's next cut falls due. */
   private blinkTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly phone = window.matchMedia(PHONE_QUERY);
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   /**
    * `element` takes the pointer and keyboard input for the sky. `canvas` sits
@@ -125,7 +126,12 @@ export class Viewer {
     this.applyComparison();
     // A link that names a view goes there. A bare address opens on the home view.
     if (link.view) this.engine.view.set(link.view);
-    this.motion = new SkyMotion(this.engine.view, () => this.invalidate());
+    this.motion = new SkyMotion(this.engine.view, (moved) => {
+      // A move can finish between draws. The address needs to see it while
+      // motion is busy, or the view would still count as home.
+      if (moved) this.address.frame();
+      this.invalidate();
+    });
     this.address = new ViewAddress(
       {
         home: link.view === null,
@@ -160,6 +166,8 @@ export class Viewer {
     this.publishComparison();
     if (link.compareRefused) this.showNotice(COMPARE_REFUSED);
     this.phone.addEventListener('change', this.onPhoneChange);
+    this.onMotionPreferenceChange();
+    this.reducedMotion.addEventListener('change', this.onMotionPreferenceChange);
     window.addEventListener('popstate', this.onPopState);
     window.addEventListener('online', this.onOnline);
     window.addEventListener('offline', this.updateStatus);
@@ -440,6 +448,10 @@ export class Viewer {
     this.applyComparison();
   };
 
+  private readonly onMotionPreferenceChange = (): void => {
+    this.motion.reducedMotion = this.reducedMotion.matches;
+  };
+
   private showNotice(notice: string): void {
     clearTimeout(this.noticeTimer);
     useViewerStore.setState({ notice });
@@ -524,6 +536,7 @@ export class Viewer {
     clearTimeout(this.noticeTimer);
     clearTimeout(this.blinkTimer);
     this.phone.removeEventListener('change', this.onPhoneChange);
+    this.reducedMotion.removeEventListener('change', this.onMotionPreferenceChange);
     window.removeEventListener('popstate', this.onPopState);
     window.removeEventListener('online', this.onOnline);
     window.removeEventListener('offline', this.updateStatus);
