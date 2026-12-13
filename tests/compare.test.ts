@@ -255,15 +255,24 @@ describe('the side labels', () => {
 });
 
 describe('the band for the handle and labels', () => {
-  test('reserves a row for the side labels when they would cover the toolbar or credits', () => {
-    expect(controlLayout(320, 568)).toBe('stacked');
-    expect(controlLayout(390, 844)).toBe('stacked');
-    expect(controlLayout(768, 1024)).toBe('inline');
-    expect(controlLayout(667, 375)).toBe('inline');
-    expect(controlLayout(1280, 480)).toBe('inline');
-    expect(controlLayout(1024, 639)).toBe('inline');
-    expect(controlLayout(960, 640)).toBe('floating');
-    expect(controlLayout(1280, 800)).toBe('floating');
+  test('reserves a row for the handle and side labels in the compact layout, with the labels below under 520px', () => {
+    expect(controlLayout(true, 320)).toBe('stacked');
+    expect(controlLayout(true, 390)).toBe('stacked');
+    expect(controlLayout(true, 519)).toBe('stacked');
+    expect(controlLayout(true, 520)).toBe('inline');
+    expect(controlLayout(true, 768)).toBe('inline');
+    // A short window is compact however wide it is.
+    expect(controlLayout(true, 1366)).toBe('inline');
+    expect(controlLayout(false, 960)).toBe('floating');
+    expect(controlLayout(false, 1280)).toBe('floating');
+  });
+
+  test('takes compact from the page, never from a width of its own', () => {
+    // The wide layout floats before the page is measured, and at any width measured since.
+    expect(controlLayout(false, 0)).toBe('floating');
+    expect(controlLayout(false, 195)).toBe('floating');
+    // A page that is compact never floats, though it is 960px wide or more.
+    expect(controlLayout(true, 960)).toBe('inline');
   });
 
   test('the inline handle stays between the side labels even at the two extremes', () => {

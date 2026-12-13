@@ -84,7 +84,7 @@ export function App() {
                 </div>
                 {compact && status}
               </div>
-              <CompareControls />
+              <CompareControls compact={compact} />
               <div data-sky-cover="bottom" className="flex shrink-0 items-end justify-between gap-2">
                 {compact ? (
                   <ViewDetails />

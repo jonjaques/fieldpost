@@ -135,15 +135,24 @@ const TALL = 640;
 /** Keep the panel and tools off the sky where a permanent column would crowd it. */
 export const COMPACT_QUERY = `(width < ${WIDE}px), (height < ${TALL}px)`;
 
+/** Under this width the side labels need a line of their own to fit long dates. */
+const STACKED = 520;
+
+/** The three ways the handle and side labels are laid out (see controlLayout). */
+export type ControlLayout = 'floating' | 'inline' | 'stacked';
+
 /**
- * The handle and both labels float together only where they can clear both
- * corner panels and the readout. Otherwise the layout reserves them a row.
- * Below 520px the labels need a second line under the handle to fit long dates.
+ * How the handle and side labels are laid out. In the wide layout they float
+ * together, where they can clear both corner panels and the readout. The
+ * compact layout reserves them a row, and under 520px puts the labels on a
+ * second line under the handle.
+ *
+ * @param compact Whether the page is in its compact layout, from COMPACT_QUERY. The page reads that query once, so this takes its answer and never works compact out from a width of its own.
+ * @param width The page's width in CSS pixels, as measured. Only the compact layout reads it, so the wide layout holds before anything is measured.
  */
-export function controlLayout(width: number, height: number): 'floating' | 'inline' | 'stacked' {
-  if (width < 520) return 'stacked';
-  if (width < WIDE || height < TALL) return 'inline';
-  return 'floating';
+export function controlLayout(compact: boolean, width: number): ControlLayout {
+  if (!compact) return 'floating';
+  return width < STACKED ? 'stacked' : 'inline';
 }
 
 /**

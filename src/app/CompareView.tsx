@@ -75,12 +75,12 @@ export function CompareLine() {
  * that side the whole view, the way to compare without dragging. In blink
  * the handle's place holds play and pause, and the labels choose the side.
  */
-export function CompareControls() {
+export function CompareControls({ compact }: { compact: boolean }) {
   const compare = useViewerStore((state) => state.compare);
-  return compare ? <Controls compare={compare} /> : null;
+  return compare ? <Controls compare={compare} compact={compact} /> : null;
 }
 
-function Controls({ compare }: { compare: Comparison }) {
+function Controls({ compare, compact }: { compare: Comparison; compact: boolean }) {
   const viewer = useViewer();
   // Each frame the readout gets also renames the sides, as the view moves.
   useViewerStore((state) => state.frame);
@@ -88,7 +88,7 @@ function Controls({ compare }: { compare: Comparison }) {
   const left = useRef<HTMLButtonElement>(null);
   const right = useRef<HTMLButtonElement>(null);
   const blinking = compare.mode === 'blink';
-  const size = useSizes(stage, left, right, blinking);
+  const size = useSizes(stage, left, right, blinking, compact);
   const { band, layout } = size;
   const floating = layout === 'floating';
   const sky = { start: -size.offset, end: size.width - size.offset };
@@ -143,30 +143,40 @@ function Controls({ compare }: { compare: Comparison }) {
 }
 
 /**
- * The stage's width, both labels' widths and the band they may use (see
- * compareBand), kept up to date as any of them changes, the panel opening
- * and closing included. `blinking` is there because the labels are new
- * elements in blink, without their tooltips, and need observing afresh.
+ * The page's width, where the controls start in it, both labels' widths and
+ * the band they may use (see compareBand), kept up to date as any of them
+ * changes, the panel opening and closing included. `blinking` is there
+ * because the labels are new elements in blink, without their tooltips, and
+ * need observing afresh.
+ *
+ * The page is the nearest `main`, which the divider's line and the canvas
+ * fill, and `compact` is the page's own answer (COMPACT_QUERY). The window's
+ * innerWidth is not used: a pinch zoom shrinks it on iOS while the line
+ * stays put, so the handle would leave the line and drag at the wrong scale.
  */
 function useSizes(
   stage: RefObject<HTMLElement | null>,
   left: RefObject<HTMLElement | null>,
   right: RefObject<HTMLElement | null>,
   blinking: boolean,
+  compact: boolean,
 ) {
-  const [size, setSize] = useState({
-    width: 0, offset: 0, left: 0, right: 0, band: { start: 0, end: 0 },
-    layout: controlLayout(window.innerWidth, window.innerHeight),
-  });
+  const [size, setSize] = useState({ width: 0, offset: 0, left: 0, right: 0, band: { start: 0, end: 0 } });
+  // Until the first measure the width is 0. Nothing shows before then.
+  const layout = controlLayout(compact, size.width);
   useLayoutEffect(() => {
-    const covers = size.layout === 'floating'
+    const main = stage.current?.closest('main');
+    const covers = layout === 'floating'
       ? [...document.querySelectorAll<HTMLElement>(`[${COMPARE_COVER}]`)]
       : [];
     const measure = () => {
       const node = stage.current;
-      if (!node) return;
+      if (!node || !main) return;
       const rect = node.getBoundingClientRect();
-      const layout = controlLayout(window.innerWidth, window.innerHeight);
+      const page = main.getBoundingClientRect();
+      // The layout this width calls for. When it differs from the one drawn,
+      // the next render draws it and this effect measures the labels again.
+      const measured = controlLayout(compact, page.width);
       const reaching = covers.flatMap((cover) => {
         const box = cover.getBoundingClientRect();
         if (box.width === 0 || box.bottom < rect.top || box.top > rect.bottom) return [];
@@ -174,17 +184,17 @@ function useSizes(
         return [{ edge, start: box.left - rect.left, end: box.right - rect.left }];
       });
       const widths = { left: left.current?.offsetWidth ?? 0, right: right.current?.offsetWidth ?? 0 };
-      const band = layout === 'inline'
+      const band = measured === 'inline'
         ? compareBand(rect.width, [
             { edge: 'left', start: 0, end: widths.left },
             { edge: 'right', start: rect.width - widths.right, end: rect.width },
           ], 44)
-        : compareBand(rect.width, layout === 'floating' ? reaching : [], widths.left + widths.right);
-      const next = { width: window.innerWidth, offset: rect.left, ...widths, band, layout };
+        : compareBand(rect.width, measured === 'floating' ? reaching : [], widths.left + widths.right);
+      // Both rects are in the same coordinates, whichever viewport the browser measures from.
+      const next = { width: page.width, offset: rect.left - page.left, ...widths, band };
       setSize((prev) =>
         prev.width === next.width &&
         prev.offset === next.offset &&
-        prev.layout === next.layout &&
         prev.left === next.left &&
         prev.right === next.right &&
         prev.band.start === band.start &&
@@ -195,12 +205,12 @@ function useSizes(
     };
     measure();
     const observer = new ResizeObserver(measure);
-    for (const node of [stage.current?.closest('main'), stage.current, left.current, right.current, ...covers]) {
+    for (const node of [main, stage.current, left.current, right.current, ...covers]) {
       if (node) observer.observe(node);
     }
     return () => observer.disconnect();
-  }, [stage, left, right, blinking, size.layout]);
-  return size;
+  }, [stage, left, right, blinking, compact, layout]);
+  return { ...size, layout };
 }
 
 /**
