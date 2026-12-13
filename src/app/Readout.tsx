@@ -1,5 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
 import { useRef, type RefObject } from 'react';
+import { POPUP_FADE } from '@/components/ui/popover';
 import { cn, TOUCH_TARGET } from '@/lib/utils';
 import { LAYER_NAME } from '../../shared/brand';
 import { CATALOG_BY_ID } from '../../shared/catalog';
@@ -61,7 +62,12 @@ function ZoomKey({ plate, telescope }: { plate: RefObject<HTMLDListElement | nul
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner anchor={plate} side="top" align="start" sideOffset={8} className="isolate z-50">
-          <Popover.Popup className="max-w-[calc(100vw-2rem)] origin-(--transform-origin) rounded-md bg-background px-3 py-1.5 text-xs text-foreground shadow-md shadow-black/40 outline-hidden data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0">
+          <Popover.Popup
+            className={cn(
+              'max-w-[calc(100vw-2rem)] rounded-md bg-background px-3 py-1.5 text-xs text-foreground shadow-md shadow-black/40 outline-hidden',
+              POPUP_FADE,
+            )}
+          >
             100% is one {telescope} pixel per screen pixel
           </Popover.Popup>
         </Popover.Positioner>
